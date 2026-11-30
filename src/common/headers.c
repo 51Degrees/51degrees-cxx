@@ -41,23 +41,15 @@ static bool isHeaderValid(const char* value) {
 }
 
 /**
- * True if the value does not exist in the headers collection already, 
- * otherwise false.
- */
-static bool isUnique(Headers* headers, const char* value) {
-	for (uint32_t i = 0; i < headers->count; i++) {
-		if (StringCompare(headers->items[i].name, value) == 0) {
-			return false;
-		}
-	}
-	return true;
-}
-
-/**
  * Free the members of the header, leaving them null. A header that fails part
  * way through is freed here and then again with the array that holds it.
  */
 static void freeHeader(Header* header) {
+	if (header->otherHeaderIds != NULL) {
+		Free((void*)header->otherHeaderIds);
+		header->otherHeaderIds = NULL;
+		header->otherHeaderIdsCount = 0;
+	}
 	if (header->name != NULL) {
 		Free((void*)header->name);
 		header->name = NULL;
@@ -85,6 +77,8 @@ static void initHeaders(Headers* headers) {
 		h->name = NULL;
 		h->pseudoHeaders = NULL;
 		h->segmentHeaders = NULL;
+		h->otherHeaderIds = NULL;
+		h->otherHeaderIdsCount = 0;
 	}
 }
 
@@ -265,8 +259,41 @@ static Header* getHeader(Headers* headers, const char* name, size_t length) {
 }
 
 /**
+ * Adds the unique id to the data set header that already holds the same name,
+ * so that the id finds the header. Header names are case-insensitive (RFC 9110
+ * section 5.1), so a data set holding the name in two cases has one header.
+ */
+static bool addHeaderId(
+	Header* header,
+	HeaderID headerId,
+	Exception* exception) {
+	HeaderID* ids;
+	(void)exception; // Not used when exceptions are disabled.
+	if (HeaderHasUniqueId(header, headerId)) {
+		return true;
+	}
+	ids = (HeaderID*)Malloc(
+		sizeof(HeaderID) * (header->otherHeaderIdsCount + 1));
+	if (ids == NULL) {
+		EXCEPTION_SET(INSUFFICIENT_MEMORY);
+		return false;
+	}
+	if (header->otherHeaderIds != NULL) {
+		memcpy(
+			ids,
+			header->otherHeaderIds,
+			sizeof(HeaderID) * header->otherHeaderIdsCount);
+		Free((void*)header->otherHeaderIds);
+	}
+	ids[header->otherHeaderIdsCount++] = headerId;
+	header->otherHeaderIds = ids;
+	return true;
+}
+
+/**
  * Adds headers returned from the state and get method. The capacity of the
  * headers must be sufficient for the data set headers that will be returned.
+ * A name already added under another unique id adds that id to the header.
  */
 static bool addHeadersFromDataSet(
 	void* state,
@@ -276,6 +303,8 @@ static bool addHeadersFromDataSet(
 	Item item;
     long headerId;
 	const char* name;
+	size_t length;
+	Header* existing;
 	uint32_t index = 0;
 	DataReset(&item.data);
 
@@ -291,23 +320,39 @@ static bool addHeadersFromDataSet(
 			}
 			return false;
 		}
-		if (isHeaderValid(name) && isUnique(headers, name)) {
+		if (isHeaderValid(name)) {
+			length = strlen(name);
+			existing = getHeader(headers, name, length);
+			if (existing != NULL) {
 
-			// Set the next header from the data set name item aborting if 
-			// there was a problem.
-			if (setHeaderFromDataSet(
-				&headers->items[headers->count],
-				name,
-				strlen(name),
-				(HeaderID)headerId,
-				headers->capacity,
-				exception) == false) {
-				COLLECTION_RELEASE(item.collection, &item);
-				return false;
+				// The name is already a header, perhaps in another case, so
+				// the unique id also finds that header.
+				if (addHeaderId(
+					existing,
+					(HeaderID)headerId,
+					exception) == false) {
+					COLLECTION_RELEASE(item.collection, &item);
+					return false;
+				}
 			}
+			else {
 
-			// Move to the next available header to be populated.
-			headers->count++;
+				// Set the next header from the data set name item aborting if
+				// there was a problem.
+				if (setHeaderFromDataSet(
+					&headers->items[headers->count],
+					name,
+					length,
+					(HeaderID)headerId,
+					headers->capacity,
+					exception) == false) {
+					COLLECTION_RELEASE(item.collection, &item);
+					return false;
+				}
+
+				// Move to the next available header to be populated.
+				headers->count++;
+			}
 		}
 
 		// Release the header name item before moving to the next one.
@@ -378,6 +423,13 @@ static Header* copyHeader(
 		freeHeader(copied);
 		return NULL;
 	}
+
+	// Move the other unique ids rather than copy them, as the source is freed
+	// once every header is copied.
+	copied->otherHeaderIds = source->otherHeaderIds;
+	copied->otherHeaderIdsCount = source->otherHeaderIdsCount;
+	source->otherHeaderIds = NULL;
+	source->otherHeaderIdsCount = 0;
 	return copied;
 }
 
@@ -635,11 +687,28 @@ fiftyoneDegreesHeader* fiftyoneDegreesHeadersGetHeaderFromUniqueId(
 	HeaderID uniqueId) {
 	uint32_t i;
 	for (i = 0; i < headers->count; i++) {
-		if (headers->items[i].headerId == uniqueId) {
+		if (HeaderHasUniqueId(&headers->items[i], uniqueId)) {
 			return &headers->items[i];
 		}
 	}
 	return (Header*)NULL;
+}
+
+bool fiftyoneDegreesHeaderHasUniqueId(
+	fiftyoneDegreesHeader *header,
+	fiftyoneDegreesHeaderID uniqueId) {
+	if (header->isDataSet == false) {
+		return false;
+	}
+	if (header->headerId == uniqueId) {
+		return true;
+	}
+	for (uint32_t i = 0; i < header->otherHeaderIdsCount; i++) {
+		if (header->otherHeaderIds[i] == uniqueId) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void fiftyoneDegreesHeadersFree(fiftyoneDegreesHeaders *headers) {

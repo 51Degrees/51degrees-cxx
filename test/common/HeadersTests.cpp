@@ -687,3 +687,103 @@ TEST_F(HeadersTests, PseudoHeaders_EachNameNotRead_IsReported) {
 	}
 	EXPECT_EQ((size_t)0, fiftyoneDegreesUnsetMemoryTracking());
 }
+
+// ----------------------------------------------------------------------
+// Check that names differing only in case give one header, which the unique
+// id of every one of the names finds, as HTTP field names are
+// case-insensitive (RFC 9110 section 5.1)
+// ----------------------------------------------------------------------
+const char* testHeaders_CaseVariants[] = {
+	"x-Device-User-Agent",
+	"User-Agent",
+	"X-Device-User-Agent",
+	"X-DEVICE-USER-AGENT",
+};
+
+TEST_F(HeadersTests, CaseVariants_EveryIdFindsOneHeader) {
+	CreateHeaders(
+		testHeaders_CaseVariants,
+		sizeof(testHeaders_CaseVariants) / sizeof(const char*),
+		false);
+	ASSERT_EQ(2u, headers->count);
+	Header *variants = &headers->items[0];
+	Header *userAgent = &headers->items[1];
+	EXPECT_STREQ("x-Device-User-Agent", variants->name);
+	EXPECT_STREQ("User-Agent", userAgent->name);
+	EXPECT_EQ(2u, variants->otherHeaderIdsCount);
+	EXPECT_EQ(0u, userAgent->otherHeaderIdsCount);
+	const uint32_t *ids = container.strings->getState()->offsets;
+	for (uint32_t i : { 0u, 2u, 3u }) {
+		EXPECT_EQ(
+			variants,
+			fiftyoneDegreesHeadersGetHeaderFromUniqueId(headers, ids[i])) <<
+			testHeaders_CaseVariants[i];
+		EXPECT_TRUE(fiftyoneDegreesHeaderHasUniqueId(variants, ids[i])) <<
+			testHeaders_CaseVariants[i];
+		EXPECT_FALSE(fiftyoneDegreesHeaderHasUniqueId(userAgent, ids[i])) <<
+			testHeaders_CaseVariants[i];
+	}
+	EXPECT_EQ(
+		userAgent,
+		fiftyoneDegreesHeadersGetHeaderFromUniqueId(headers, ids[1]));
+	EXPECT_FALSE(fiftyoneDegreesHeaderHasUniqueId(variants, ids[1]));
+}
+
+// ----------------------------------------------------------------------
+// Check that a header added for a segment of a pseudo header, which is not
+// from the data set, has no unique id
+// ----------------------------------------------------------------------
+TEST_F(HeadersTests, PseudoHeadersMissing_SegmentHasNoUniqueId) {
+	CreateHeaders(
+		testHeaders_PseudoHeadersMissing,
+		sizeof(testHeaders_PseudoHeadersMissing) / sizeof(const char*),
+		false);
+	ASSERT_EQ(3u, headers->count);
+	for (uint32_t i = 1; i < headers->count; i++) {
+		ASSERT_FALSE(headers->items[i].isDataSet);
+		EXPECT_FALSE(fiftyoneDegreesHeaderHasUniqueId(
+			&headers->items[i],
+			headers->items[i].headerId)) << headers->items[i].name;
+	}
+	EXPECT_EQ(
+		&headers->items[0],
+		fiftyoneDegreesHeadersGetHeaderFromUniqueId(
+			headers,
+			container.strings->getState()->offsets[0]));
+}
+
+// ----------------------------------------------------------------------
+// Check that each allocation failing in turn while headers with names
+// differing only in case are created is reported, and that nothing is left
+// allocated
+// ----------------------------------------------------------------------
+TEST_F(HeadersTests, CaseVariants_EachAllocationFails_FreesAll) {
+	fiftyoneDegreesSetUpMemoryTracking();
+	{
+		StringCollection strings(
+			testHeaders_CaseVariants,
+			sizeof(testHeaders_CaseVariants) / sizeof(const char*));
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		Headers *created = createWithFailure(strings, 0, exception);
+		const int calls = mallocCalls;
+		ASSERT_NE(nullptr, created);
+		fiftyoneDegreesHeadersFree(created);
+		for (int n = 1; n <= calls; n++) {
+			FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+			const size_t allocated =
+				fiftyoneDegreesMemoryTrackingGetAllocated();
+			created = createWithFailure(strings, n, exception);
+			EXPECT_EQ(nullptr, created) <<
+				"Allocation " << n << " of " << calls;
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+				exception->status) << "Allocation " << n << " of " << calls;
+			if (created != nullptr) {
+				fiftyoneDegreesHeadersFree(created);
+			}
+			EXPECT_EQ(allocated, fiftyoneDegreesMemoryTrackingGetAllocated()) <<
+				"Allocation " << n << " of " << calls;
+		}
+	}
+	EXPECT_EQ((size_t)0, fiftyoneDegreesUnsetMemoryTracking());
+}

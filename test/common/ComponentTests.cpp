@@ -24,18 +24,25 @@
  * @file ComponentTests.cpp
  * @brief Tests the list of components a data set builds from its collection
  * when the list cannot be allocated, and when the collection holds fewer
- * components than the list is asked for and there is no exception.
+ * components than the list is asked for and there is no exception. Also tests
+ * the headers a component's keys name, including names differing only in
+ * case and a key that names no header.
  */
 
 #include "pch.h"
 #include <array>
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
 #include <vector>
 #include "Base.hpp"
+#include "HeadersContainer.hpp"
 #include "TestUtils_SizeManager.hpp"
 extern "C" {
 #include "../../src/common/fiftyone.h"
 #include "../../src/common/collectionKeyTypes.h"
 #include "../../src/common/component.h"
+#include "../../src/common/evidence.h"
 #include "../../src/common/list.h"
 }
 #include "VariableSizeCollection.hpp"
@@ -169,4 +176,167 @@ TEST_F(ComponentTests, GetKeyValuePair_IndexEqualToCount_ReturnsNull) {
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_COLLECTION_INDEX_OUT_OF_RANGE,
 		exception->status);
+}
+
+/** Header names, the first and last differing only in case. */
+static const char *caseVariantNames[] = {
+	"x-Device-User-Agent",
+	"User-Agent",
+	"X-Device-User-Agent",
+};
+
+/** The number of names in caseVariantNames. */
+static const int caseVariantNamesCount =
+	sizeof(caseVariantNames) / sizeof(const char*);
+
+/**
+ * Gets the bytes of a component with a key for each header id, as a data file
+ * holds them. The value of each key is its index.
+ */
+static std::vector<unsigned char> componentWithKeys(
+	const std::vector<uint32_t> &keys) {
+	const size_t head = offsetof(fiftyoneDegreesComponent, firstKeyValuePair);
+	std::vector<unsigned char> bytes(
+		head + keys.size() * sizeof(fiftyoneDegreesComponentKeyValuePair),
+		0);
+	const uint16_t count = (uint16_t)keys.size();
+	memcpy(
+		bytes.data() + offsetof(fiftyoneDegreesComponent, keyValuesCount),
+		&count,
+		sizeof(count));
+	for (size_t i = 0; i < keys.size(); i++) {
+		const fiftyoneDegreesComponentKeyValuePair pair = {
+			keys[i],
+			(uint32_t)i };
+		memcpy(bytes.data() + head + i * sizeof(pair), &pair, sizeof(pair));
+	}
+	return bytes;
+}
+
+/** Records the header of each pair the iteration calls back with. */
+static bool recordHeader(
+	void *state,
+	fiftyoneDegreesEvidenceKeyValuePair *pair) {
+	((std::vector<fiftyoneDegreesHeader*>*)state)->push_back(pair->header);
+	return true;
+}
+
+/**
+ * Test that a component whose keys hold the same header name in two cases
+ * gets the one header for that name for both keys, and no null entry.
+ */
+TEST_F(ComponentTests, GetHeaders_CaseVariantKeys_FindOneHeader) {
+	HeadersContainer container;
+	container.CreateHeaders(caseVariantNames, caseVariantNamesCount, false);
+	ASSERT_NE(nullptr, container.headers);
+	ASSERT_EQ(2u, container.headers->count);
+	fiftyoneDegreesHeader *variants = &container.headers->items[0];
+	fiftyoneDegreesHeader *userAgent = &container.headers->items[1];
+	const uint32_t *ids = container.strings->getState()->offsets;
+	std::vector<unsigned char> bytes =
+		componentWithKeys({ ids[0], ids[2], ids[1] });
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	fiftyoneDegreesHeaderPtrs *headers = fiftyoneDegreesComponentGetHeaders(
+		(fiftyoneDegreesComponent*)bytes.data(),
+		container.headers,
+		exception);
+	ASSERT_NE(nullptr, headers);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+	ASSERT_EQ(3u, headers->count);
+	EXPECT_EQ(variants, headers->items[0]);
+	EXPECT_EQ(variants, headers->items[1]);
+	EXPECT_EQ(userAgent, headers->items[2]);
+	fiftyoneDegreesFree(headers);
+	container.Dealloc();
+}
+
+/**
+ * Test that evidence is found for every header of a component whose keys hold
+ * the same header name in two cases. The pairs have their header set, as
+ * detection sets it before it reads the component's headers.
+ */
+TEST_F(ComponentTests, GetHeaders_CaseVariantKeys_EvidenceFound) {
+	HeadersContainer container;
+	container.CreateHeaders(caseVariantNames, caseVariantNamesCount, false);
+	ASSERT_NE(nullptr, container.headers);
+	ASSERT_EQ(2u, container.headers->count);
+	fiftyoneDegreesHeader *variants = &container.headers->items[0];
+	fiftyoneDegreesHeader *userAgent = &container.headers->items[1];
+	const uint32_t *ids = container.strings->getState()->offsets;
+	std::vector<unsigned char> bytes =
+		componentWithKeys({ ids[0], ids[2], ids[1] });
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	fiftyoneDegreesHeaderPtrs *headers = fiftyoneDegreesComponentGetHeaders(
+		(fiftyoneDegreesComponent*)bytes.data(),
+		container.headers,
+		exception);
+	ASSERT_NE(nullptr, headers);
+	fiftyoneDegreesEvidenceKeyValuePairArray *evidence =
+		fiftyoneDegreesEvidenceCreate(2);
+	ASSERT_NE(nullptr, evidence);
+	fiftyoneDegreesEvidenceAddString(
+		evidence,
+		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+		"user-agent",
+		"Mozilla/5.0")->header = userAgent;
+	fiftyoneDegreesEvidenceAddString(
+		evidence,
+		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+		"X-DEVICE-USER-AGENT",
+		"Device")->header = variants;
+	std::vector<fiftyoneDegreesHeader*> found;
+	char buffer[64];
+	fiftyoneDegreesEvidenceIterateForHeaders(
+		evidence,
+		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+		headers,
+		buffer,
+		sizeof(buffer),
+		&found,
+		recordHeader);
+	EXPECT_EQ(
+		(std::vector<fiftyoneDegreesHeader*>{ variants, variants, userAgent }),
+		found);
+	fiftyoneDegreesEvidenceFree(evidence);
+	fiftyoneDegreesFree(headers);
+	container.Dealloc();
+}
+
+/**
+ * Test that a component with a key that is the unique id of no header gives
+ * no array, with corrupt data in the exception, rather than an array with a
+ * null entry, and that nothing is left allocated.
+ */
+TEST_F(ComponentTests, GetHeaders_KeyNamesNoHeader_ReturnsNull) {
+	fiftyoneDegreesSetUpMemoryTracking();
+	{
+		HeadersContainer container;
+		container.CreateHeaders(
+			caseVariantNames,
+			caseVariantNamesCount,
+			false);
+		ASSERT_NE(nullptr, container.headers);
+		const uint32_t *ids = container.strings->getState()->offsets;
+		std::vector<unsigned char> bytes =
+			componentWithKeys({ ids[1], UINT32_MAX });
+		for (const bool withException : { true, false }) {
+			FIFTYONE_DEGREES_EXCEPTION_CREATE;
+			fiftyoneDegreesHeaderPtrs *headers =
+				fiftyoneDegreesComponentGetHeaders(
+					(fiftyoneDegreesComponent*)bytes.data(),
+					container.headers,
+					withException ? exception : nullptr);
+			EXPECT_EQ(nullptr, headers);
+			if (withException) {
+				EXPECT_EQ(
+					FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+					exception->status);
+			}
+			if (headers != nullptr) {
+				fiftyoneDegreesFree(headers);
+			}
+		}
+		container.Dealloc();
+	}
+	EXPECT_EQ((size_t)0, fiftyoneDegreesUnsetMemoryTracking());
 }

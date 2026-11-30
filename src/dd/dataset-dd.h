@@ -51,8 +51,10 @@
  */
 typedef struct fiftyone_degrees_dataset_device_detection_t {
 	fiftyoneDegreesDataSetBase b; /**< Base structure members */
-	uint32_t uniqueUserAgentHeaderIndex; /**< The unique HTTP header for the 
-										 field name "User-Agent" */
+	uint32_t uniqueUserAgentHeaderIndex; /**< The unique HTTP header for the
+										 field name "User-Agent", or a value
+										 not less than the count of unique
+										 headers if there is none */
 	fiftyoneDegreesHeaderPtrArray *ghevHeaders; /**< Array of get high entropy 
 											    values headers that must all be 
 											    present to prevent the 

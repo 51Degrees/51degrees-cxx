@@ -2336,6 +2336,20 @@ static StatusCode initIndicesPropertyProfile(
 	return status;
 }
 
+// True if every key of the component is the unique id of a header, which
+// tells a component whose headers could not be found from one whose array
+// could not be allocated, with or without an exception.
+static bool hasHeaderForEveryKey(Component* component, Headers* headers) {
+	for (uint16_t i = 0; i < component->keyValuesCount; i++) {
+		const ComponentKeyValuePair* keyValue =
+			(&component->firstKeyValuePair) + i;
+		if (HeadersGetHeaderFromUniqueId(headers, keyValue->key) == NULL) {
+			return false;
+		}
+	}
+	return true;
+}
+
 static StatusCode initComponentHeaders(
 	DataSetHash* dataSet,
 	Exception* exception) {
@@ -2354,12 +2368,16 @@ static StatusCode initComponentHeaders(
 
 	// For each component get the headers array.
 	for (uint32_t i = 0; i < dataSet->componentsList.count; i++) {
+		Component* component = COMPONENT(dataSet, i);
 		dataSet->componentHeaders[i] = ComponentGetHeaders(
-			COMPONENT(dataSet, i), 
-			dataSet->b.b.uniqueHeaders, 
+			component,
+			dataSet->b.b.uniqueHeaders,
 			exception);
 		if (dataSet->componentHeaders[i] == NULL) {
-			return INSUFFICIENT_MEMORY;
+			return hasHeaderForEveryKey(
+				component,
+				dataSet->b.b.uniqueHeaders) ?
+				INSUFFICIENT_MEMORY : CORRUPT_DATA;
 		}
 	}
 	return SUCCESS;
@@ -3624,17 +3642,18 @@ static bool addProfileById(
 	return false;
 }
 
-// Returns the root node for the header id from the component if one exists.
-static HashRootNodes* getRootNodesForComponentHeaderId(
+// Returns the root nodes of the component's first key that holds the name of
+// the header, in any case, if one exists.
+static HashRootNodes* getRootNodesForComponentHeader(
 	DataSetHash* dataSet,
 	Component* component,
-	HeaderID* headerId,
+	Header* header,
 	Item* item,
 	Exception* exception) {
 	ComponentKeyValuePair* graphKey;
 	for (int i = 0; i < component->keyValuesCount; i++) {
 		graphKey = (ComponentKeyValuePair*)&component->firstKeyValuePair + i;
-		if (*headerId == graphKey->key) {
+		if (HeaderHasUniqueId(header, graphKey->key)) {
 			return getRootNodes(
 				dataSet,
 				graphKey->value,
@@ -3736,10 +3755,10 @@ static bool setResultForComponentHeader(
 	// Get the root nodes for the component and header.
 	Item rootNodesItem;
 	DataReset(&rootNodesItem.data);
-	HashRootNodes* rootNodes = getRootNodesForComponentHeaderId(
+	HashRootNodes* rootNodes = getRootNodesForComponentHeader(
 		dataSet,
 		component,
-		&header->headerId,
+		header,
 		&rootNodesItem,
 		exception);
 	if (rootNodes != NULL && EXCEPTION_OKAY) {
@@ -4332,6 +4351,13 @@ static void resultsHashFromEvidence_setSpecialHeaders(
 	} while (false); // once
 }
 
+// The data set's User-Agent header, or NULL if it has no header of that name.
+static Header* getUserAgentHeader(DataSetHash* dataSet) {
+	Headers* headers = dataSet->b.b.uniqueHeaders;
+	return dataSet->b.uniqueUserAgentHeaderIndex < headers->count ?
+		&headers->items[dataSet->b.uniqueUserAgentHeaderIndex] : NULL;
+}
+
 static bool resultsHashFromEvidence_setEvidenceHeader_callback(
 	void* state,
 	fiftyoneDegreesEvidenceKeyValuePair* pair) {
@@ -4339,13 +4365,13 @@ static bool resultsHashFromEvidence_setEvidenceHeader_callback(
 	detectionComponentState* s = (detectionComponentState*)state;
 
 	// Get the User-Agent header to avoid iterating over all possible headers
-	// for a very common header.	
-	Header* ua = &s->dataSet->b.b.uniqueHeaders->items[
-		s->dataSet->b.uniqueUserAgentHeaderIndex];
+	// for a very common header.
+	Header* ua = getUserAgentHeader(s->dataSet);
 
 	// If the UA header then avoid iterating all headers. If not then find
 	// the header index.
-	if (pair->item.keyLength == ua->nameLength &&
+	if (ua != NULL &&
+		pair->item.keyLength == ua->nameLength &&
 		StringCompareLength(pair->item.key, ua->name, ua->nameLength) == 0) {
 		pair->header = ua;
 	}
@@ -4785,8 +4811,9 @@ void fiftyoneDegreesResultsHashFromUserAgent(
 	// allocation on this hot, UA-only detection path. EvidenceAddPair fills the
 	// item and never grows the array (capacity 1, one pair), so no 'next' block
 	// is allocated and there is nothing to free.
-	Header* uaHeader = &dataSet->b.b.uniqueHeaders->items[
-		dataSet->b.uniqueUserAgentHeaderIndex];
+	// Data with no User-Agent header gives the pair the name, which no
+	// header of the data set then matches.
+	Header* uaHeader = getUserAgentHeader(dataSet);
 	// Zero-initialise: EvidenceAddPair sets prefix, item, parsedValue and
 	// header but not parsedLength, which would otherwise be stack garbage.
 	EvidenceKeyValuePair pairStorage;
@@ -4800,8 +4827,8 @@ void fiftyoneDegreesResultsHashFromUserAgent(
 	evidence.prev = NULL;
 
 	KeyValuePair uaPair = {
-		uaHeader->name,
-		uaHeader->nameLength,
+		uaHeader == NULL ? "User-Agent" : uaHeader->name,
+		uaHeader == NULL ? sizeof("User-Agent") - 1 : uaHeader->nameLength,
 		userAgent,
 		userAgentLength };
 	EvidenceAddPair(

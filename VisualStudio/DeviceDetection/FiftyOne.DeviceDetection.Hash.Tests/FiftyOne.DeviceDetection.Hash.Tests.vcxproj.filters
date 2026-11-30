@@ -34,6 +34,7 @@
     <ClCompile Include="..\..\..\test\dd\hash\HashDefaultValueReloadTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashMemLeakReloadFromFileTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashInitFailureTests.cpp" />
+    <ClCompile Include="..\..\..\test\dd\hash\HashHeaderCaseTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashSizeManagerFromMemoryTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\ExampleCPPHashGettingStartedTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashReloadTests.cpp" />
