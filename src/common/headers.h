@@ -153,6 +153,11 @@ struct fiftyone_degrees_header_t {
 	fiftyoneDegreesHeaderPtrs* segmentHeaders; /**< Array of pointers to raw
 												  headers that form this pseudo
 												  header */
+	fiftyoneDegreesHeaderID* otherHeaderIds; /**< Unique ids of the other
+											 strings in the data set that hold
+											 this name ignoring case, or NULL
+											 if there are none */
+	uint32_t otherHeaderIdsCount; /**< Number of ids in otherHeaderIds */
 };
 
 #define FIFTYONE_DEGREES_HEADERS_MEMBERS \
@@ -222,10 +227,11 @@ EXTERNAL int fiftyoneDegreesHeaderGetIndex(
 
 /**
  * Gets a pointer to the header in the headers structure with a unique id
- * matching the one provided. If the headers structure does not contain a
- * header with the unique id, NULL will be returned.
- * This method assumes that the headers in the structure are unique, if they
- * are not, then the first matching header will be returned.
+ * matching the one provided. Header names are case-insensitive, so a data set
+ * that holds the same name more than once, for example `X-Device-User-Agent`
+ * and `x-Device-User-Agent`, has one header with a unique id for each, and
+ * every one of those ids returns that header. If the headers structure does
+ * not contain a header with the unique id, NULL will be returned.
  * @param headers pointer to the headers structure to search
  * @param uniqueId id to search for
  * @return pointer to the matching header, or NULL
@@ -233,6 +239,17 @@ EXTERNAL int fiftyoneDegreesHeaderGetIndex(
 EXTERNAL fiftyoneDegreesHeader* fiftyoneDegreesHeadersGetHeaderFromUniqueId(
 	fiftyoneDegreesHeaders *headers,
     fiftyoneDegreesHeaderID uniqueId);
+
+/**
+ * Determines if the unique id is one of the header's, either its headerId or
+ * one of its otherHeaderIds. Only a header from the data set has unique ids.
+ * @param header to check
+ * @param uniqueId id of a string in the data set
+ * @return true if the string holds the name of the header, otherwise false
+ */
+EXTERNAL bool fiftyoneDegreesHeaderHasUniqueId(
+	fiftyoneDegreesHeader *header,
+	fiftyoneDegreesHeaderID uniqueId);
 
 /**
  * Frees the memory allocated by the #fiftyoneDegreesHeadersCreate method.

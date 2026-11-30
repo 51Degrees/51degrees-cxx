@@ -163,7 +163,8 @@ fiftyoneDegreesHeaderPtrs* fiftyoneDegreesComponentGetHeaders(
 	fiftyoneDegreesException* exception) {
 	const ComponentKeyValuePair* keyValue;
 	HeaderPtrs* componentHeaders;
-	
+	Header* header;
+
 	// Create an array of header pointers.
 	FIFTYONE_DEGREES_ARRAY_CREATE(
 		fiftyoneDegreesHeaderPtr,
@@ -175,15 +176,22 @@ fiftyoneDegreesHeaderPtrs* fiftyoneDegreesComponentGetHeaders(
 	}
 
 	// Add the header from the headers array that relate to each header if the
-	// component considers.
+	// component considers. A lookup reads every header in the array, so a key
+	// that names no header means the data cannot be used.
 	for (uint32_t i = 0; i < component->keyValuesCount; i++) {
 		keyValue = ComponentGetKeyValuePair(
-			component, 
-			(uint16_t)i, 
+			component,
+			(uint16_t)i,
 			exception);
-		componentHeaders->items[i] = 
+		header = keyValue == NULL ?
+			NULL :
 			HeadersGetHeaderFromUniqueId(headers, keyValue->key);
-		componentHeaders->count++;
+		if (header == NULL) {
+			EXCEPTION_SET(CORRUPT_DATA);
+			Free(componentHeaders);
+			return NULL;
+		}
+		componentHeaders->items[componentHeaders->count++] = header;
 	}
 	assert(componentHeaders->count == componentHeaders->capacity);
 

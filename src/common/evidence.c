@@ -402,6 +402,11 @@ bool fiftyoneDegreesEvidenceIterateForHeaders(
 	for (uint32_t i = 0; i < headers->count; i++) {
 		header = headers->items[i];
 
+		// A missing header has no name to find evidence by.
+		if (header == NULL) {
+			continue;
+		}
+
 		// Try and process the header as a standard header.
 		if (processHeader(
 			evidence,
