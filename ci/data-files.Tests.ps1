@@ -1,7 +1,8 @@
 # Checks that no CI job downloads a data file itself. The jobs take the free
-# data files from common-ci's fetch-assets step, which fetches them or
-# restores them from the asset cache, and the examples, whose own download is
-# what a fresh clone tests, get them from a local server holding those files.
+# data files from common-ci's fetch-assets step, which restores them from the
+# one shared copy that common-ci's Nightly Shared Assets workflow downloads
+# each day, and the examples, whose own download is what a fresh clone tests,
+# get them from a local server holding those files.
 BeforeAll {
     $script:Workflows = Join-Path $PSScriptRoot '../.github/workflows'
     $script:FetchAssets = 'uses: 51Degrees/common-ci/actions/fetch-assets@'
@@ -71,31 +72,29 @@ Describe 'examples.yml' {
         $script:Steps = @(Get-FetchSteps 'examples.yml')
     }
 
-    It 'fetches the free files once, then restores them in each examples job' {
-        $Steps.Count | Should -Be 2
-        $Steps[0].Lazy | Should -Be 'true'
-        $Steps[1].Lazy | Should -BeNullOrEmpty
-        foreach ($step in $Steps) {
-            $step.Cache | Should -Be 'true'
-            $step.Assets -join '|' | Should -Be ($FreeFiles -join '|')
-        }
-        (Get-LineOf 'examples.yml' '^\s+needs: fetch$') | Should -BeGreaterThan $Steps[0].Line
-        (Get-LineOf 'examples.yml' '^\s+needs: fetch$') | Should -BeLessThan $Steps[1].Line
+    # The shared copy is the one download, so no job fetches for the others
+    # and nothing is kept in this repository's Actions cache.
+    It 'restores the free files from the shared copy in each examples job' {
+        $Steps.Count | Should -Be 1
+        $Steps[0].Cache | Should -BeNullOrEmpty
+        $Steps[0].Lazy | Should -BeNullOrEmpty
+        $Steps[0].Assets -join '|' | Should -Be ($FreeFiles -join '|')
+        (Get-LineOf 'examples.yml' '^\s+needs: fetch$') | Should -Be -1
     }
 
     It 'points the data file links at the local server before an example runs' {
         $serve = Get-LineOf 'examples.yml' '\./ci/serve-data-files\.ps1 -Assets assets -Data data'
         $run = Get-LineOf 'examples.yml' 'Start-Process -FilePath \(Resolve-Path \$exe\)'
-        $serve | Should -BeGreaterThan $Steps[1].Line
+        $serve | Should -BeGreaterThan $Steps[0].Line
         $serve | Should -BeLessThan $run
     }
 }
 
 Describe 'thread-sanitizer.yml' {
-    It 'fetches the Device Detection files before the tests are built' {
+    It 'restores the Device Detection files before the tests are built' {
         $steps = @(Get-FetchSteps 'thread-sanitizer.yml')
         $steps.Count | Should -Be 1
-        $steps[0].Cache | Should -Be 'true'
+        $steps[0].Cache | Should -BeNullOrEmpty
         $steps[0].Assets -join '|' | Should -Be ($FreeFiles[0..1] -join '|')
         $build = Get-LineOf 'thread-sanitizer.yml' 'name: Build the tests'
         $steps[0].Line | Should -BeLessThan $build
