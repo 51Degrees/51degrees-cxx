@@ -756,8 +756,8 @@ TEST_F(HashCTests, ReloadFromFile_NoMemoryForHandle) {
 }
 
 /*
- * The same for a reload from memory, which leaves the memory with the
- * caller.
+ * The same for a reload from memory. The fixture's configuration leaves the
+ * memory with the caller, so the test frees it.
  */
 TEST_F(HashCTests, ReloadFromMemory_NoMemoryForHandle) {
 	MemoryReader reader;
