@@ -315,8 +315,9 @@ sanitizers, takes up to 212 minutes on the hosted runners when every test runs,
 and common-ci gives 120 unless told otherwise. The hosted runners stop any job
 at 360 minutes. The scheduled Nightly Pipeline runs the workflow file on the
 default branch, `main`, so a change to its limit reaches the scheduled run
-only once it is released into `main`. A run started by hand on `rc` uses
-`rc`'s file.
+only once it is released into `main`. A Pull Requests run started by hand on
+`rc` uses `rc`'s file. Never start the Nightly Pipeline by hand on `rc`, as
+its Publish job can tag the branch it runs on with the next version.
 
 An entry with `InstallCheck` also runs `ci/check-install.ps1` after its build.
 It builds an archive of the commit with the tests and examples off, offline on
