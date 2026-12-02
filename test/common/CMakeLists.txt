@@ -51,3 +51,23 @@ fiftyone_add_common_tests(CommonTests "" "")
 if (_51DEGREES_COMMON_CXX_BUILD_TESTING_IPI)
 	fiftyone_add_common_tests(CommonTestsIpi -ipi "Ipi.")
 endif()
+
+# A program that leaks one allocation made with the tracking allocator, and a
+# test that the leak sanitizer reports it. The tests link the address
+# sanitizer, whose leak checker runs on Linux, everywhere but with MSVC, MinGW
+# or the thread sanitizer.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT MINGW AND
+	NOT _51DEGREES_WITH_TSAN)
+	add_executable(TrackedLeak ${CMAKE_CURRENT_LIST_DIR}/leak/TrackedLeak.c)
+	target_compile_options(TrackedLeak PRIVATE ${COMPILE_OPTION_DEBUG}
+		"-Wall" "-Wextra" ${_51DEGREES_WERROR})
+	target_link_options(TrackedLeak PRIVATE "-fsanitize=address")
+	target_link_libraries(TrackedLeak fiftyone-common-c)
+	set_target_properties(TrackedLeak PROPERTIES FOLDER "Tests")
+	add_test(NAME TrackedLeakIsReported COMMAND ${CMAKE_COMMAND}
+		-DPROGRAM=$<TARGET_FILE:TrackedLeak>
+		-DLOG=${CMAKE_CURRENT_BINARY_DIR}/tracked-leak
+		-P ${CMAKE_CURRENT_LIST_DIR}/leak/TrackedLeakTests.cmake)
+	set_tests_properties(TrackedLeakIsReported PROPERTIES LABELS common)
+	add_dependencies(CommonTests TrackedLeak)
+endif()
