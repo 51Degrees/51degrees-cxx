@@ -188,6 +188,110 @@ TEST_F(ResourceManager, ResourceReplace_HandleInUse) {
 		"The new resource was not closed.";
 }
 
+/** Allocates nothing, as when no memory is left. */
+static void* FIFTYONE_DEGREES_CALL_CONV failingMallocAligned(
+	int /*alignment*/,
+	size_t /*size*/) {
+	return NULL;
+}
+
+/** Makes every aligned allocation fail while it is in scope. */
+class NoAlignedMemory {
+public:
+	NoAlignedMemory() : previous(fiftyoneDegreesMallocAligned) {
+		fiftyoneDegreesMallocAligned = failingMallocAligned;
+	}
+	~NoAlignedMemory() {
+		fiftyoneDegreesMallocAligned = previous;
+	}
+private:
+	fiftyoneDegreesMallocAlignedFunction previous;
+};
+
+/** Sets the boolean resource to true when the manager frees it. */
+static void setFreed(void *resourcePtr) {
+	*(bool*)resourcePtr = true;
+}
+
+/**
+ * A manager whose handle cannot be allocated has no active handle, and the
+ * resource stays with the caller, who reports that there was not enough
+ * memory and frees the resource.
+ */
+TEST(ResourceManagerNoMemory, Init) {
+	fiftyoneDegreesResourceManager manager;
+	bool freed = false;
+	fiftyoneDegreesResourceHandle *handle =
+		(fiftyoneDegreesResourceHandle*)&freed;
+	{
+		NoAlignedMemory noMemory;
+		fiftyoneDegreesResourceManagerInit(&manager, &freed, &handle, setFreed);
+	}
+	EXPECT_EQ(nullptr, (void*)handle) <<
+		"The handle is NULL when it cannot be allocated.";
+	EXPECT_EQ(nullptr, (void*)manager.active) <<
+		"The manager has no active handle.";
+	EXPECT_FALSE(freed) << "The resource stays with the caller.";
+}
+
+/**
+ * A replacement whose handle cannot be allocated changes nothing. The new
+ * handle is NULL, so the caller can report that there was not enough memory,
+ * and the resource in use stays in use.
+ */
+TEST_F(ResourceManager, ResourceReplace_NoMemory) {
+	bool newResource = false;
+	fiftyoneDegreesResourceHandle *newHandle = resourceHandle;
+	{
+		NoAlignedMemory noMemory;
+		fiftyoneDegreesResourceReplace(
+			&manager,
+			(void*)&newResource,
+			&newHandle);
+	}
+	EXPECT_EQ(nullptr, (void*)newHandle) <<
+		"The new handle is NULL when it cannot be allocated.";
+	EXPECT_EQ((void*)resourceHandle, (void*)manager.active) <<
+		"The handle in use stays active.";
+	EXPECT_FALSE(resource) << "The resource in use was freed.";
+	EXPECT_FALSE(newResource) << "The new resource stays with the caller.";
+	fiftyoneDegreesResourceHandle *handle =
+		fiftyoneDegreesResourceHandleIncUse(&manager);
+	EXPECT_EQ((void*)&resource, (void*)handle->resource) <<
+		"The manager still gives the resource in use.";
+	fiftyoneDegreesResourceHandleDecUse(handle);
+}
+
+/**
+ * Freeing a manager allocates nothing, so it frees the resource when no
+ * memory is left, and leaves the manager with no active handle.
+ */
+TEST_F(ResourceManager, Free_NoMemory) {
+	{
+		NoAlignedMemory noMemory;
+		disposeManager();
+	}
+	EXPECT_TRUE(resource) << "The resource was not freed.";
+	EXPECT_EQ(nullptr, (void*)manager.active) <<
+		"The manager has no active handle once it is freed.";
+}
+
+/**
+ * Freeing a manager when no memory is left still keeps a resource in use
+ * until its last release.
+ */
+TEST_F(ResourceManager, Free_NoMemory_HandleInUse) {
+	fiftyoneDegreesResourceHandle *handle =
+		fiftyoneDegreesResourceHandleIncUse(&manager);
+	{
+		NoAlignedMemory noMemory;
+		disposeManager();
+	}
+	EXPECT_FALSE(resource) << "The resource was freed while in use.";
+	fiftyoneDegreesResourceHandleDecUse(handle);
+	EXPECT_TRUE(resource) << "The resource was not freed at its release.";
+}
+
 // Number of threads
 #define THREAD_COUNT 8
 // Number of Inc/Dec per thread
