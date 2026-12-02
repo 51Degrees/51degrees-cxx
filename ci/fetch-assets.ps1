@@ -1,6 +1,5 @@
 param (
-    # The products to fetch for. Every product when not given, which is how
-    # the asset cache is filled.
+    # The products to fetch for, every product when not given.
     [string[]]$Products,
     # A build only entry runs nothing, so it needs no data files.
     [bool]$BuildOnly,
@@ -19,10 +18,11 @@ if ($BuildOnly) {
 $Products = $Products ? $Products : $AllProducts
 $data = "$PSScriptRoot/../data"
 
-# Every data file the tests read is an asset, kept in ./assets, which the run
-# caches once, so a test job restores the files rather than downloading them.
-# The licensed files are downloaded with the license key in
-# _51DEGREES_LICENSE_KEY.
+# Every data file the tests read is an asset in ./assets. In GitHub Actions
+# common-ci restores them from its one shared copy, which its Nightly Shared
+# Assets workflow downloads each day, so no job downloads a data file.
+# Elsewhere common-ci's steps/fetch-assets.ps1 downloads a missing one, the
+# licensed files with the license key in _51DEGREES_LICENSE_KEY.
 
 # Points an example's data file variable at a file this script has put in
 # place, so that no example downloads a data file in CI. It's set in this
