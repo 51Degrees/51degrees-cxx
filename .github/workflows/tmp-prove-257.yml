@@ -1,0 +1,22 @@
+name: Temporary build of pull request 257
+
+# Builds pull request 257 as the Pull Requests workflow's dry run does, without building the other pull requests.
+on:
+  push:
+    branches:
+      - 'tmp/prove-257'
+
+jobs:
+  Build:
+    uses: 51Degrees/common-ci/.github/workflows/nightly-pull-request.yml@main
+    with:
+      repo-name: 51degrees-cxx
+      org-name: 51Degrees
+      pull-request-id: 257
+      dryrun: 'true'
+      branch: rc
+      cache-assets: true
+      build-test-timeout-minutes: 170
+      fail-fast: false
+      full-matrix: false
+    secrets: inherit
