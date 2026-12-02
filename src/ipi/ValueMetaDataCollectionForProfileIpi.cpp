@@ -23,6 +23,8 @@
 #include "ValueMetaDataCollectionForProfileIpi.hpp"
 #include "fiftyone.h"
 #include "../common/collectionKeyTypes.h"
+#include <stdexcept>
+#include "../common/Exceptions.hpp"
 
 using namespace FiftyoneDegrees::IpIntelligence;
 
@@ -63,6 +65,8 @@ ValueMetaDataCollectionForProfileIpi::ValueMetaDataCollectionForProfileIpi(
 	ProfileMetaData *profile) : ValueMetaDataCollectionBaseIpi(manager) {
 	EXCEPTION_CREATE;
 	DataReset(&profileItem.data);
+	profileItem.handle = nullptr;
+	profileItem.collection = nullptr;
 	// The key of an IP Intelligence profile is its offset in the profiles
 	// collection.
 	const CollectionKey profileKey = {
@@ -75,6 +79,17 @@ ValueMetaDataCollectionForProfileIpi::ValueMetaDataCollectionForProfileIpi(
 		&profileItem,
 		exception);
 	EXCEPTION_THROW;
+	// A full profiles cache gives no profile and no exception, and every
+	// method of the collection reads the profile. The destructor does not
+	// run when the constructor throws, so any cache entry held is released
+	// here.
+	if (profileItem.data.ptr == nullptr) {
+		COLLECTION_RELEASE(dataSet->profiles, &profileItem);
+		throw std::runtime_error(
+			"The profile could not be read from the data set, which happens "
+			"when every entry in the profiles cache is in use, for example by "
+			"collections of values not yet released.");
+	}
 }
 
 ValueMetaDataCollectionForProfileIpi::~ValueMetaDataCollectionForProfileIpi() {
