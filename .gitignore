@@ -14,7 +14,7 @@ lib/
 googletest*/
 
 # CMake files written by an in-source build. The modules in cmake/ and the
-# scripts in test/dd/tools/ are source.
+# scripts in test/dd/tools/ and test/common/leak/ are source.
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
@@ -24,6 +24,7 @@ Makefile
 **/*.cmake
 !/cmake/*.cmake
 !/test/dd/tools/*.cmake
+!/test/common/leak/*.cmake
 **/DartConfiguration.tcl
 **/CMakeScripts/
 **/*.ninja*
