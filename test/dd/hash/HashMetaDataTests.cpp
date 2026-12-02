@@ -1260,9 +1260,24 @@ TEST_F(HashMetaDataTests, NullArgumentThrows) {
 }
 
 /**
- * A profile the profiles cache cannot load is given as null, and the metadata
- * throws invalid_argument when given it. Once the values collections are
- * released, the same profile loads.
+ * Gets the profile at the index, or null when the collection gives null or
+ * throws because it cannot load it.
+ */
+static Common::ProfileMetaData *getProfileOrNull(
+	Profiles *profiles,
+	uint32_t index) {
+	try {
+		return profiles->getByIndex(index);
+	}
+	catch (const Common::StatusCodeException &) {
+		return nullptr;
+	}
+}
+
+/**
+ * A profile the full profiles cache cannot load is not given, and the
+ * metadata throws invalid_argument when given null in its place. Once the
+ * values collections are released, the same profile loads.
  */
 TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
 	const uint32_t capacity = 4;
@@ -1275,7 +1290,7 @@ TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
 		uint32_t index = 0;
 		for (; index < profiles->getSize(); index++) {
 			unique_ptr<Common::ProfileMetaData> profile(
-				profiles->getByIndex(index));
+				getProfileOrNull(profiles.get(), index));
 			if (profile == nullptr) {
 				break;
 			}
@@ -1283,7 +1298,7 @@ TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
 		}
 		EXPECT_EQ(capacity, index);
 		unique_ptr<Common::ProfileMetaData> missing(
-			profiles->getByIndex(index));
+			getProfileOrNull(profiles.get(), index));
 		ASSERT_TRUE(missing == nullptr);
 		EXPECT_THROW(
 			metaData.getValuesForProfile(missing.get()),
@@ -1295,5 +1310,39 @@ TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
 		unique_ptr<Common::ProfileMetaData> loaded(
 			profiles->getByIndex(index));
 		EXPECT_TRUE(loaded != nullptr);
+	});
+}
+
+/**
+ * The values of a profile that a full profiles cache cannot load are not
+ * given, as the collection would have no profile to read. Getting them throws,
+ * and they are given once the cache has room again.
+ */
+TEST_F(HashMetaDataTests, ValuesForProfileFromAFullCache) {
+	const uint32_t capacity = 4;
+	eachDataFile([capacity](const string &path) {
+		const auto manager = openHashMetaData(path, nullptr, capacity);
+		Hash::MetaDataHash metaData(manager);
+		unique_ptr<Profiles> profiles(metaData.getProfiles());
+		ASSERT_GT(profiles->getSize(), capacity);
+		vector<unique_ptr<Common::ProfileMetaData>> loaded;
+		for (uint32_t index = 0; index <= capacity; index++) {
+			loaded.emplace_back(profiles->getByIndex(index));
+			ASSERT_TRUE(loaded.back() != nullptr);
+		}
+		vector<unique_ptr<Values>> held;
+		for (uint32_t index = 0; index < capacity; index++) {
+			held.emplace_back(
+				metaData.getValuesForProfile(loaded[index].get()));
+		}
+		EXPECT_THROW(
+			unique_ptr<Values>(
+				metaData.getValuesForProfile(loaded[capacity].get())),
+			Common::StatusCodeException);
+		held.clear();
+		unique_ptr<Values> values(
+			metaData.getValuesForProfile(loaded[capacity].get()));
+		ASSERT_TRUE(values != nullptr);
+		EXPECT_GT(values->getSize(), 0u);
 	});
 }
