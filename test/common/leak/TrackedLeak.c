@@ -28,15 +28,7 @@
 
 #include "../../../src/common/memory.h"
 
-/*
- * Allocates and drops the memory in a function of its own, so nothing main
- * still holds points to it when the program ends.
- */
-static __attribute__((noinline)) int leak(void) {
-	return fiftyoneDegreesMalloc(1000) != NULL;
-}
-
 int main(void) {
 	fiftyoneDegreesSetUpMemoryTracking();
-	return leak() ? 0 : 1;
+	return fiftyoneDegreesMalloc(1000) != NULL ? 0 : 1;
 }
