@@ -210,7 +210,9 @@ typedef struct fiftyone_degrees_resource_manager_t {
  * to manage access to.
  * The resourceHandle parameter must point to the handle within the resource
  * under management so that the handle can be assigned to the resource before
- * the resource is placed under management.
+ * the resource is placed under management. If there is not enough memory for
+ * the handle, the handle is set to NULL, the manager has no active handle,
+ * and the resource stays with the caller.
  *
  * @param manager the resource manager to initialise with the resource
  * @param resource pointer to the resource which the manager should manage
@@ -227,7 +229,8 @@ EXTERNAL void fiftyoneDegreesResourceManagerInit(
 /**
  * Frees any data associated with the manager and releases the manager. The
  * resource, and the memory of a handle still in use, are freed when the last
- * use is released. It must not run at the same time as
+ * use is released. It allocates no memory, and leaves the manager with no
+ * active handle. It must not run at the same time as
  * #fiftyoneDegreesResourceHandleIncUse or #fiftyoneDegreesResourceReplace
  * for the same manager, and neither may be called after it.
  *
@@ -272,7 +275,8 @@ EXTERNAL int32_t fiftyoneDegreesResourceHandleGetUse(
  * not being used it will be freed. Otherwise it is left to the decrement 
  * function to free the resource when the usage count is zero. The memory of
  * the replaced handle itself, a few tens of bytes, is kept until the manager
- * is freed, because a thread can still be reading it.
+ * is freed, because a thread can still be reading it. If there is not enough
+ * memory for the new handle, it is set to NULL and the manager is unchanged.
  * @param manager the resource manager to initialise with the resource
  * @param newResource pointer to the resource which the manager should manage
  * access to
