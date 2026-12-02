@@ -308,11 +308,12 @@ The repeated Debug builds and macOS run only when `rc` itself or the release
 pull request is built, which `.github/workflows/release-pull-request.yml`
 does on every entry.
 
-Each build and test job gets 225 minutes, set by `build-test-timeout-minutes`
+Each build and test job gets 300 minutes, set by `build-test-timeout-minutes`
 in the workflows that build pull requests, `rc` and the release pull request,
 because the sanitizer build, with the address and undefined behaviour
-sanitizers, takes about 176 minutes and common-ci gives 120 unless told
-otherwise.
+sanitizers, takes from 155 to 212 minutes on the hosted runners and common-ci
+gives 120 unless told otherwise. The hosted runners stop any job at 360
+minutes.
 
 An entry with `InstallCheck` also runs `ci/check-install.ps1` after its build.
 It builds an archive of the commit with the tests and examples off, offline on
