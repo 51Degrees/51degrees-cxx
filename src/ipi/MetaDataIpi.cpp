@@ -21,9 +21,21 @@
  * ********************************************************************* */
 
 #include "MetaDataIpi.hpp"
+#include <stdexcept>
+#include <string>
 
 using namespace FiftyoneDegrees::Common;
 using namespace FiftyoneDegrees::IpIntelligence;
+
+/**
+ * Throws invalid_argument when an argument is null, as each method that takes
+ * metadata reads it. A collection gives null for an item it could not load.
+ */
+static void requireArgument(const void *argument, const char *name) {
+	if (argument == nullptr) {
+		throw std::invalid_argument(std::string(name) + " must not be null");
+	}
+}
 
 // Define the default profile id of a dynamic component
 #define DYNAMIC_COMPONENT_DEFAULT_PROFILE_ID 0
@@ -59,6 +71,7 @@ Collection<uint32_t, ProfileMetaData>* MetaDataIpi::getProfiles() const
 Collection<ValueMetaDataKey, ValueMetaData>*
 MetaDataIpi::getValuesForProperty(
 	PropertyMetaData *property) const {
+	requireArgument(property, "property");
 	return new ValueMetaDataCollectionForPropertyIpi(
 		manager.get(),
 		property);
@@ -67,6 +80,7 @@ MetaDataIpi::getValuesForProperty(
 Collection<ValueMetaDataKey, ValueMetaData>*
 MetaDataIpi::getValuesForProfile(
 	ProfileMetaData *profile) const {
+	requireArgument(profile, "profile");
 	const shared_ptr<fiftyoneDegreesResourceManager> managerRef = manager;
 	fiftyoneDegreesResourceManager* const managerPtr = managerRef.get();
 	return new ValueMetaDataCollectionForProfileIpi(
@@ -76,6 +90,7 @@ MetaDataIpi::getValuesForProfile(
 
 ComponentMetaData* MetaDataIpi::getComponentForProfile(
 	ProfileMetaData *profile) const {
+	requireArgument(profile, "profile");
 	ComponentMetaData *result = nullptr;
 	Collection<::byte, ComponentMetaData> *components = getComponents();
 	if (components != nullptr) {
@@ -87,6 +102,7 @@ ComponentMetaData* MetaDataIpi::getComponentForProfile(
 
 ComponentMetaData* MetaDataIpi::getComponentForProperty(
 	PropertyMetaData *property) const {
+	requireArgument(property, "property");
 	ComponentMetaData *result = nullptr;
 	Collection<::byte, ComponentMetaData> *components = getComponents();
 	if (components != nullptr) {
@@ -98,6 +114,7 @@ ComponentMetaData* MetaDataIpi::getComponentForProperty(
 
 ProfileMetaData* MetaDataIpi::getDefaultProfileForComponent(
 	ComponentMetaData *component) const {
+	requireArgument(component, "component");
 	ProfileMetaData *result = nullptr;
 	Collection<uint32_t, ProfileMetaData> *profiles = getProfiles();
 	if (profiles != nullptr) {
@@ -112,6 +129,7 @@ ProfileMetaData* MetaDataIpi::getDefaultProfileForComponent(
 
 ValueMetaData* MetaDataIpi::getDefaultValueForProperty(
 	PropertyMetaData *property) const {
+	requireArgument(property, "property");
 	ValueMetaDataCollectionIpi values(manager.get());
 	return values.getDefaultForProperty(property->getName());
 }
@@ -119,6 +137,7 @@ ValueMetaData* MetaDataIpi::getDefaultValueForProperty(
 Collection<string, PropertyMetaData>*
 MetaDataIpi::getPropertiesForComponent(
 	ComponentMetaData *component) const {
+	requireArgument(component, "component");
 	return new PropertyMetaDataCollectionForComponentIpi(
 		manager.get(),
 		component);
@@ -127,6 +146,7 @@ MetaDataIpi::getPropertiesForComponent(
 Collection<string, PropertyMetaData>*
 MetaDataIpi::getEvidencePropertiesForProperty(
 	PropertyMetaData *property) const {
+	requireArgument(property, "property");
 	return new PropertyMetaDataCollectionForPropertyIpi(
 		manager.get(),
 		property);
@@ -134,6 +154,7 @@ MetaDataIpi::getEvidencePropertiesForProperty(
 
 PropertyMetaData* MetaDataIpi::getPropertyForValue(
 	ValueMetaData *value) const {
+	requireArgument(value, "value");
 	PropertyMetaData *result = nullptr;
 	Collection<string, PropertyMetaData> *properties = getProperties();
 	if (properties != nullptr) {

@@ -21,9 +21,21 @@
  * ********************************************************************* */
 
 #include "MetaDataHash.hpp"
+#include <stdexcept>
+#include <string>
 
 using namespace FiftyoneDegrees::Common;
 using namespace FiftyoneDegrees::DeviceDetection::Hash;
+
+/**
+ * Throws invalid_argument when an argument is null, as each method that takes
+ * metadata reads it. A collection gives null for an item it could not load.
+ */
+static void requireArgument(const void *argument, const char *name) {
+	if (argument == nullptr) {
+		throw std::invalid_argument(std::string(name) + " must not be null");
+	}
+}
 
 MetaDataHash::MetaDataHash(
 	shared_ptr<fiftyoneDegreesResourceManager> manager)
@@ -56,6 +68,7 @@ Collection<uint32_t, ProfileMetaData>* MetaDataHash::getProfiles() const
 Collection<ValueMetaDataKey, ValueMetaData>*
 MetaDataHash::getValuesForProperty(
 	PropertyMetaData *property) const {
+	requireArgument(property, "property");
 	return new ValueMetaDataCollectionForPropertyHash(
 		manager.get(),
 		property);
@@ -64,6 +77,7 @@ MetaDataHash::getValuesForProperty(
 Collection<ValueMetaDataKey, ValueMetaData>*
 MetaDataHash::getValuesForProfile(
 	ProfileMetaData *profile) const {
+	requireArgument(profile, "profile");
 	return new ValueMetaDataCollectionForProfileHash(
 		manager.get(),
 		profile);
@@ -71,6 +85,7 @@ MetaDataHash::getValuesForProfile(
 
 ComponentMetaData* MetaDataHash::getComponentForProfile(
 	ProfileMetaData *profile) const {
+	requireArgument(profile, "profile");
 	ComponentMetaData *result = nullptr;
 	Collection<byte, ComponentMetaData> *components = getComponents();
 	if (components != nullptr) {
@@ -82,6 +97,7 @@ ComponentMetaData* MetaDataHash::getComponentForProfile(
 
 ComponentMetaData* MetaDataHash::getComponentForProperty(
 	PropertyMetaData *property) const {
+	requireArgument(property, "property");
 	ComponentMetaData *result = nullptr;
 	Collection<byte, ComponentMetaData> *components = getComponents();
 	if (components != nullptr) {
@@ -93,6 +109,7 @@ ComponentMetaData* MetaDataHash::getComponentForProperty(
 
 ProfileMetaData* MetaDataHash::getDefaultProfileForComponent(
 	ComponentMetaData *component) const {
+	requireArgument(component, "component");
 	ProfileMetaData *result = nullptr;
 	Collection<uint32_t, ProfileMetaData> *profiles = getProfiles();
 	if (profiles != nullptr) {
@@ -104,6 +121,7 @@ ProfileMetaData* MetaDataHash::getDefaultProfileForComponent(
 
 ValueMetaData* MetaDataHash::getDefaultValueForProperty(
 	PropertyMetaData *property) const {
+	requireArgument(property, "property");
 	ValueMetaDataCollectionHash values(manager.get());
 	return values.getDefaultForProperty(property->getName());
 }
@@ -111,6 +129,7 @@ ValueMetaData* MetaDataHash::getDefaultValueForProperty(
 Collection<string, PropertyMetaData>*
 MetaDataHash::getPropertiesForComponent(
 	ComponentMetaData *component) const {
+	requireArgument(component, "component");
 	return new PropertyMetaDataCollectionForComponentHash(
 		manager.get(),
 		component);
@@ -119,6 +138,7 @@ MetaDataHash::getPropertiesForComponent(
 Collection<string, PropertyMetaData>*
 MetaDataHash::getEvidencePropertiesForProperty(
 	PropertyMetaData *property) const {
+	requireArgument(property, "property");
 	return new PropertyMetaDataCollectionForPropertyHash(
 		manager.get(),
 		property);
@@ -126,6 +146,7 @@ MetaDataHash::getEvidencePropertiesForProperty(
 
 PropertyMetaData* MetaDataHash::getPropertyForValue(
 	ValueMetaData *value) const {
+	requireArgument(value, "value");
 	PropertyMetaData *result = nullptr;
 	Collection<string, PropertyMetaData> *properties = getProperties();
 	if (properties != nullptr) {
