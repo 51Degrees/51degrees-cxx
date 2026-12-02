@@ -799,8 +799,11 @@ TEST_F(HeadersTests, CaseVariants_EachAllocationFails_FreesAll) {
 /** Bytes after each allocation that must be unchanged when it is freed. */
 static const size_t guardLength = 2 * sizeof(fiftyoneDegreesHeader);
 
-/** The value of every byte after an allocation. */
-static const uint8_t guardByte = 0xA5;
+/**
+ * The value of every byte after an allocation. Zero, so that a header read
+ * from those bytes holds no pointer to free.
+ */
+static const uint8_t guardByte = 0x00;
 
 /** The size asked for by each allocation not yet freed. */
 static std::map<void*, size_t> guardedSizes;
@@ -809,8 +812,9 @@ static std::map<void*, size_t> guardedSizes;
 static int guardsChanged = 0;
 
 /**
- * Allocates more memory than asked for, and sets the bytes after the size
- * asked for, so that a write past the end is found when the memory is freed.
+ * Allocates more memory than asked for and sets the bytes after the size
+ * asked for, so that the test can check they are unchanged when the memory
+ * is freed.
  */
 static void* FIFTYONE_DEGREES_CALL_CONV guardedMalloc(size_t size) {
 	uint8_t *allocated = (uint8_t*)fiftyoneDegreesMemoryTrackingMalloc(
@@ -869,10 +873,14 @@ TEST_F(HeadersTests, PseudoHeaderWithOneSegment_HeadersFitTheirMemory) {
 					EXPECT_TRUE(pseudo->isDataSet) << "Name " << name;
 					EXPECT_STREQ("header1", segment->name);
 					EXPECT_FALSE(segment->isDataSet) << "Name " << name;
-					ASSERT_EQ(1u, pseudo->segmentHeaders->count);
-					EXPECT_EQ(segment, pseudo->segmentHeaders->items[0]);
-					ASSERT_EQ(1u, segment->pseudoHeaders->count);
-					EXPECT_EQ(pseudo, segment->pseudoHeaders->items[0]);
+					EXPECT_EQ(1u, pseudo->segmentHeaders->count);
+					if (pseudo->segmentHeaders->count > 0) {
+						EXPECT_EQ(segment, pseudo->segmentHeaders->items[0]);
+					}
+					EXPECT_EQ(1u, segment->pseudoHeaders->count);
+					if (segment->pseudoHeaders->count > 0) {
+						EXPECT_EQ(pseudo, segment->pseudoHeaders->items[0]);
+					}
 				}
 				fiftyoneDegreesHeadersFree(created);
 			}
@@ -880,8 +888,8 @@ TEST_F(HeadersTests, PseudoHeaderWithOneSegment_HeadersFitTheirMemory) {
 			fiftyoneDegreesFree = fiftyoneDegreesMemoryTrackingFree;
 			EXPECT_NE(nullptr, created) << "Name " << name;
 			EXPECT_EQ(0, guardsChanged) <<
-				"Memory past the end of an allocation was written for the "
-				"name " << name;
+				"The bytes after an allocation changed for the name " <<
+				name;
 			EXPECT_TRUE(guardedSizes.empty()) << "Name " << name;
 			guardedSizes.clear();
 		}

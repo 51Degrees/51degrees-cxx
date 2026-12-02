@@ -132,8 +132,9 @@ static int countAllSegments(void* state, HeadersGetMethod get) {
 			count += segments;
 
 			// A name holding a separator is a pseudo header, whatever number
-			// of segments it has, and addHeadersFromHeader adds a header for
-			// the full name as well as for each segment, so count it too.
+			// of segments it has. addHeadersFromDataSet adds a header for the
+			// full name and addHeadersFromHeader one for each segment, so the
+			// full name is counted as well as the segments.
 			if (strchr(name, PSEUDO_HEADER_SEP) != NULL) {
 				count++;
 			}
