@@ -86,12 +86,18 @@ static const char *ipiMetaDataNoName = "NoSuchName51Degrees";
 /**
  * A manager over the properties named, or all when none are, with the least
  * memory so the collections read the file, which the metadata shares and
- * which is freed with it.
+ * which is freed with it. A profile cache capacity above zero reads the
+ * profiles through one cache shard of that many entries.
  */
 static std::shared_ptr<fiftyoneDegreesResourceManager> openIpiMetaData(
 	const string &path,
-	const char *requiredProperties) {
+	const char *requiredProperties,
+	uint32_t profileCacheCapacity = 0) {
 	fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiLowMemoryConfig;
+	if (profileCacheCapacity > 0) {
+		config.profiles.capacity = profileCacheCapacity;
+		config.profiles.concurrency = 1;
+	}
 	fiftyoneDegreesPropertiesRequired properties =
 		fiftyoneDegreesPropertiesDefault;
 	properties.string = requiredProperties;
@@ -1364,5 +1370,41 @@ TEST_F(IpiMetaDataTests, NullArgumentThrows) {
 		EXPECT_THROW(
 			metaData.getPropertyForValue(nullptr),
 			std::invalid_argument);
+	});
+}
+
+/**
+ * The values of a profile that a full profiles cache cannot load are not
+ * given, as the collection would have no profile to read. Getting them throws
+ * runtime_error, and they are given once the cache has room again.
+ */
+TEST_F(IpiMetaDataTests, ValuesForProfileFromAFullCache) {
+	const uint32_t capacity = 4;
+	eachDataFile([capacity](const string &path) {
+		const auto manager = openIpiMetaData(path, nullptr, capacity);
+		Ipi::MetaDataIpi metaData(manager);
+		unique_ptr<Profiles> profiles(metaData.getProfiles());
+		ASSERT_GT(profiles->getSize(), capacity);
+		vector<unique_ptr<Common::ProfileMetaData>> loaded;
+		for (uint32_t index = 0; index <= capacity; index++) {
+			loaded.emplace_back(profiles->getByIndex(index));
+			ASSERT_TRUE(loaded.back() != nullptr);
+		}
+		const uint32_t expected = unique_ptr<Values>(
+			metaData.getValuesForProfile(loaded[capacity].get()))->getSize();
+		vector<unique_ptr<Values>> held;
+		for (uint32_t index = 0; index < capacity; index++) {
+			held.emplace_back(
+				metaData.getValuesForProfile(loaded[index].get()));
+		}
+		EXPECT_THROW(
+			unique_ptr<Values>(
+				metaData.getValuesForProfile(loaded[capacity].get())),
+			std::runtime_error);
+		held.clear();
+		unique_ptr<Values> values(
+			metaData.getValuesForProfile(loaded[capacity].get()));
+		ASSERT_TRUE(values != nullptr);
+		EXPECT_EQ(expected, values->getSize());
 	});
 }
