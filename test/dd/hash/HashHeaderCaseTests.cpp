@@ -326,9 +326,12 @@ TEST_F(HashHeaderCaseTests, CaseVariant_EveryComponentHeaderFound) {
 			dataSet->componentsList.items[c].data.ptr;
 		fiftyoneDegreesHeaderPtrs *componentHeaders =
 			dataSet->componentHeaders[c];
-		EXPECT_EQ(component->keyValuesCount, componentHeaders->count);
+		// The component is packed, so the count is copied out before the
+		// comparison, which takes its arguments by reference.
+		const uint16_t keyValuesCount = component->keyValuesCount;
+		EXPECT_EQ(keyValuesCount, componentHeaders->count);
 		for (uint16_t k = 0;
-			k < component->keyValuesCount && k < componentHeaders->count;
+			k < keyValuesCount && k < componentHeaders->count;
 			k++) {
 			const uint32_t key = pairAt(component, k).key;
 			EXPECT_NE(nullptr, componentHeaders->items[k]) <<
