@@ -193,6 +193,16 @@ static int getShardFromPointer(void *pointer) {
 }
 
 /**
+ * Returns the key the tracker records an allocation under, the address with
+ * every bit inverted. The record then holds nothing that points to the
+ * memory, so the address sanitizer's leak checker still reports memory the
+ * tracker records but nothing else points to.
+ */
+static int64_t getKeyFromPointer(void *pointer) {
+	return (int64_t)~(uint64_t)(uintptr_t)pointer;
+}
+
+/**
  * Creates the tracker's locks and trees the first time any thread needs
  * them. A thread that finds another setting up waits for it, which takes
  * only as long as creating the locks.
@@ -263,7 +273,7 @@ static void trackAllocation(void* pointer, size_t size) {
 	assert(record != NULL);
 	assert(shard < FIFTYONE_DEGREES_MEMORY_TRACKER_SHARDS);
 	fiftyoneDegreesTreeNodeInit(&record->tree, &state.roots[shard]);
-	record->tree.key = (int64_t)(intptr_t)pointer;
+	record->tree.key = getKeyFromPointer(pointer);
 	record->size = size;
 
 	// A record for the same address is left from memory the standard free
@@ -299,7 +309,7 @@ static void untrackAllocation(void *pointer) {
 	SHARD_LOCK(shard);
 	record = (allocation*)fiftyoneDegreesTreeFind(
 		&state.roots[shard],
-		(int64_t)(intptr_t)pointer);
+		getKeyFromPointer(pointer));
 	// Memory the tracker did not allocate has no record, as when another
 	// thread frees memory it allocated before the size functions pointed the
 	// allocation functions here. It is freed without being counted.
