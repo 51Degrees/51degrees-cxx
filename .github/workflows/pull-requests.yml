@@ -30,8 +30,9 @@ jobs:
       skip-lite-tests: ${{ inputs.skip-lite-tests || false }}
       cache-assets: true
       # The sanitizer build, with the address and undefined behaviour
-      # sanitizers, takes from 155 to 212 minutes on the hosted runners, so
-      # each build and test job gets 300 rather than common-ci's 120.
+      # sanitizers, takes up to 212 minutes on the hosted runners when every
+      # test runs, so each build and test job gets 300 rather than common-ci's
+      # 120.
       build-test-timeout-minutes: 300
       # Each pull request is built on the configurations its changes need,
       # as ci/select-options.ps1 chooses, and one that fails does not cancel
