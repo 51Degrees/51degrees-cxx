@@ -22,6 +22,7 @@
 
 #include "ValueMetaDataCollectionForProfileHash.hpp"
 #include "fiftyone.h"
+#include "../../common/Exceptions.hpp"
 
 using namespace FiftyoneDegrees::DeviceDetection::Hash;
 
@@ -70,6 +71,12 @@ ValueMetaDataCollectionForProfileHash::ValueMetaDataCollectionForProfileHash(
 		&profileItem,
 		exception);
 	EXCEPTION_THROW;
+	// A full profiles cache gives no profile and no exception, and every
+	// method of the collection reads the profile.
+	if (profileItem.data.ptr == nullptr) {
+		throw FiftyoneDegrees::Common::StatusCodeException(
+			FIFTYONE_DEGREES_STATUS_COLLECTION_FAILURE);
+	}
 }
 
 ValueMetaDataCollectionForProfileHash::~ValueMetaDataCollectionForProfileHash() {

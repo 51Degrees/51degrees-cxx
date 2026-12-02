@@ -29,7 +29,8 @@ using namespace FiftyoneDegrees::DeviceDetection::Hash;
 
 /**
  * Throws invalid_argument when an argument is null, as each method that takes
- * metadata reads it. A collection gives null for an item it could not load.
+ * metadata reads it. A collection can give null, for example for a key it
+ * does not hold.
  */
 static void requireArgument(const void *argument, const char *name) {
 	if (argument == nullptr) {
