@@ -1,0 +1,22 @@
+name: Temporary build of pull request 260
+
+# Builds pull request 260 on every configuration, with the 225 minute job limit that the sanitizer build needs once pull request 255 adds the undefined behaviour sanitizer.
+on:
+  push:
+    branches:
+      - 'tmp/prove-260'
+
+jobs:
+  Build:
+    uses: 51Degrees/common-ci/.github/workflows/nightly-pull-request.yml@main
+    with:
+      repo-name: 51degrees-cxx
+      org-name: 51Degrees
+      pull-request-id: 260
+      dryrun: 'true'
+      branch: rc
+      cache-assets: true
+      build-test-timeout-minutes: 225
+      fail-fast: false
+      full-matrix: true
+    secrets: inherit
