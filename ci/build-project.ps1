@@ -46,7 +46,7 @@ if ($BuildMethod -eq "cmake") {
         "-D_51DEGREES_IPI_SYMBOLS=$(OnOff $IpiSymbols)"
         "-D_51DEGREES_CXX_BOTH_PRODUCTS=$(OnOff $CxxBothProducts)"
         "-D_51DEGREES_WITH_ASAN=$(OnOff $Asan)"
-        # Every sanitizer build also checks for undefined behaviour.
+        # Every AddressSanitizer build also checks for undefined behaviour.
         "-D_51DEGREES_WITH_UBSAN=$(OnOff $Asan)"
     )
     # The tests read the exception that ExceptionsDisabled removes, so the

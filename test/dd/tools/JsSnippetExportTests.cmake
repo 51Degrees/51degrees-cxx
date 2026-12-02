@@ -4,12 +4,17 @@
 cmake_minimum_required(VERSION 3.24)
 
 # Runs the tool, which must exit with the code given and report success only
-# when that code is 0.
+# when that code is 0. A sanitizer report also ends the tool with exit code 1,
+# so a report in the output fails the check whatever the code.
 function(expectExit code)
 	execute_process(COMMAND "${TOOL}" ${ARGN}
 		RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 	string(FIND "${output}" "Export complete!" complete)
-	if (NOT result STREQUAL code)
+	string(REGEX MATCH "runtime error: |(ERROR|SUMMARY): [A-Za-z]+Sanitizer"
+		sanitizer "${output}")
+	if (sanitizer)
+		message(SEND_ERROR "Sanitizer report: ${ARGN}\n${output}")
+	elseif (NOT result STREQUAL code)
 		message(SEND_ERROR "Exit '${result}', expected ${code}: ${ARGN}\n${output}")
 	elseif (code EQUAL 0 AND complete EQUAL -1)
 		message(SEND_ERROR "No success message: ${ARGN}\n${output}")
