@@ -33,6 +33,16 @@ if (_51DEGREES_WITH_ASAN AND NOT CMAKE_HOST_WIN32)
 	add_link_options(-fsanitize=address)
 endif()
 
+# Opt-in UndefinedBehaviorSanitizer, applied in the same way, which CI adds to
+# the AddressSanitizer build. Its first report ends the program, so the test
+# that caused it fails rather than passing with the report in its output.
+option(_51DEGREES_WITH_UBSAN
+	"Build with UndefinedBehaviorSanitizer (compile + link)" OFF)
+if (_51DEGREES_WITH_UBSAN AND NOT CMAKE_HOST_WIN32)
+	add_compile_options(-fsanitize=undefined -fno-sanitize-recover=undefined)
+	add_link_options(-fsanitize=undefined)
+endif()
+
 # Opt-in ThreadSanitizer, applied in the same way. It can't be combined with
 # AddressSanitizer in one build. Debug builds count test coverage, and the
 # counters are updated atomically so that ThreadSanitizer doesn't report them
