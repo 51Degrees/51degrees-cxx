@@ -56,6 +56,7 @@ workflow of this repository reads a secret by name.
 | `_51DEGREES_WARNINGS_AS_ERRORS` | `ON` when the environment variable of the same name is `true`, otherwise `OFF` | Makes compiler warnings errors, in the libraries, examples, tools and tests, and in `test/install/examples` |
 | `_51DEGREES_WITH_ASAN` | `OFF` | Builds every target with AddressSanitizer |
 | `_51DEGREES_WITH_TSAN` | `OFF` | Builds every target with ThreadSanitizer. Can't be on with `_51DEGREES_WITH_ASAN` |
+| `_51DEGREES_WITH_UBSAN` | `OFF`, and `ON` in CI wherever `_51DEGREES_WITH_ASAN` is | On hosts other than Windows, builds every target with UndefinedBehaviorSanitizer, whose first report ends the program |
 | `_51DEGREES_EXPECTED_VERSION` | Empty | In `test/install`, the version the installed package must report |
 | `_51DEGREES_EXAMPLES` | Empty | In `test/install/examples`, the copy of the examples folder to build against the install |
 
