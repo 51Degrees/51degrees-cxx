@@ -4,10 +4,10 @@
 add_executable(CachePerf ${CMAKE_CURRENT_LIST_DIR}/performance/CachePerf.c)
 target_link_libraries(CachePerf fiftyone-common-c)
 if (MSVC)
-	target_compile_options(CachePerf PRIVATE "/W4" "/WX")
-	target_link_options(CachePerf PRIVATE "/WX")
+	target_compile_options(CachePerf PRIVATE "/W4" ${_51DEGREES_WX})
+	target_link_options(CachePerf PRIVATE ${_51DEGREES_WX})
 else ()
-	target_compile_options(CachePerf PRIVATE ${COMPILE_OPTION_DEBUG} "-Wall" "-Wextra" "-Werror")
+	target_compile_options(CachePerf PRIVATE ${COMPILE_OPTION_DEBUG} "-Wall" "-Wextra" ${_51DEGREES_WERROR})
 endif()
 set_target_properties(CachePerf PROPERTIES FOLDER "Examples/Common")
 
@@ -19,10 +19,10 @@ FILE(GLOB COM_TEST_H ${CMAKE_CURRENT_LIST_DIR}/*.hpp ${CMAKE_CURRENT_LIST_DIR}/*
 function(fiftyone_add_common_tests name suffix prefix)
 	add_executable(${name} ${COM_TEST_SRC} ${COM_TEST_H})
 	if (MSVC)
-		target_compile_options(${name} PRIVATE "/W4" "/WX")
-		target_link_options(${name} PRIVATE "/WX")
+		target_compile_options(${name} PRIVATE "/W4" ${_51DEGREES_WX})
+		target_link_options(${name} PRIVATE ${_51DEGREES_WX})
 	else ()
-		target_compile_options(${name} PRIVATE ${COMPILE_OPTION_DEBUG} "-Wall" "-Wextra" "-Werror")
+		target_compile_options(${name} PRIVATE ${COMPILE_OPTION_DEBUG} "-Wall" "-Wextra" ${_51DEGREES_WERROR})
 		# The AddressSanitizer runtime can't be loaded beside the
 		# ThreadSanitizer one.
 		if (NOT MINGW AND NOT _51DEGREES_WITH_TSAN)
@@ -50,4 +50,22 @@ endfunction()
 fiftyone_add_common_tests(CommonTests "" "")
 if (_51DEGREES_COMMON_CXX_BUILD_TESTING_IPI)
 	fiftyone_add_common_tests(CommonTestsIpi -ipi "Ipi.")
+endif()
+
+# A program that leaks one allocation made with the tracking allocator, and a
+# test that the leak sanitizer reports it. The leak checker runs on Linux, and
+# not beside the thread sanitizer.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT _51DEGREES_WITH_TSAN)
+	add_executable(TrackedLeak ${CMAKE_CURRENT_LIST_DIR}/leak/TrackedLeak.c)
+	target_compile_options(TrackedLeak PRIVATE ${COMPILE_OPTION_DEBUG}
+		"-Wall" "-Wextra" ${_51DEGREES_WERROR})
+	target_link_options(TrackedLeak PRIVATE "-fsanitize=address")
+	target_link_libraries(TrackedLeak fiftyone-common-c)
+	set_target_properties(TrackedLeak PROPERTIES FOLDER "Tests")
+	add_test(NAME TrackedLeakIsReported COMMAND ${CMAKE_COMMAND}
+		-DPROGRAM=$<TARGET_FILE:TrackedLeak>
+		-DLOG=${CMAKE_CURRENT_BINARY_DIR}/tracked-leak
+		-P ${CMAKE_CURRENT_LIST_DIR}/leak/TrackedLeakTests.cmake)
+	set_tests_properties(TrackedLeakIsReported PROPERTIES LABELS common)
+	add_dependencies(CommonTests TrackedLeak)
 endif()

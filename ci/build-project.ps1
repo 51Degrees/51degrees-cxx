@@ -20,6 +20,10 @@ param(
 $ErrorActionPreference = "Stop"
 . $PSScriptRoot/products.ps1
 
+# A warning fails every CMake build this script runs, check-install.ps1's
+# included, as the default of the CMake option of the same name.
+$env:_51DEGREES_WARNINGS_AS_ERRORS = 'true'
+
 $Products = Get-Products -Products $Products -RepoPath $RepoName -Branch $Branch
 if (!$Products) {
     Write-Output "Nothing in '$Name' is affected by this change"
@@ -42,6 +46,8 @@ if ($BuildMethod -eq "cmake") {
         "-D_51DEGREES_IPI_SYMBOLS=$(OnOff $IpiSymbols)"
         "-D_51DEGREES_CXX_BOTH_PRODUCTS=$(OnOff $CxxBothProducts)"
         "-D_51DEGREES_WITH_ASAN=$(OnOff $Asan)"
+        # Every AddressSanitizer build also checks for undefined behaviour.
+        "-D_51DEGREES_WITH_UBSAN=$(OnOff $Asan)"
     )
     # The tests read the exception that ExceptionsDisabled removes, so the
     # entry that turns it on is BuildOnly as well.

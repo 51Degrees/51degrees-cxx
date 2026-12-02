@@ -22,6 +22,9 @@
 
 #include "ValueMetaDataCollectionForProfileHash.hpp"
 #include "fiftyone.h"
+#include <stdexcept>
+#include <string>
+#include "../../common/Exceptions.hpp"
 
 using namespace FiftyoneDegrees::DeviceDetection::Hash;
 
@@ -63,6 +66,8 @@ ValueMetaDataCollectionForProfileHash::ValueMetaDataCollectionForProfileHash(
 	ProfileMetaData *profile) : ValueMetaDataCollectionBaseHash(manager) {
 	EXCEPTION_CREATE;
 	DataReset(&profileItem.data);
+	profileItem.handle = nullptr;
+	profileItem.collection = nullptr;
 	ProfileGetByProfileId(
 		dataSet->profileOffsets,
 		dataSet->profiles,
@@ -70,6 +75,19 @@ ValueMetaDataCollectionForProfileHash::ValueMetaDataCollectionForProfileHash(
 		&profileItem,
 		exception);
 	EXCEPTION_THROW;
+	// A profile id the data set does not hold, or a full profiles cache,
+	// gives no profile and no exception, and every method of the collection
+	// reads the profile. The destructor does not run when the constructor
+	// throws, so any cache entry held is released here.
+	if (profileItem.data.ptr == nullptr) {
+		COLLECTION_RELEASE(dataSet->profiles, &profileItem);
+		throw std::runtime_error(
+			"The profile with id " + std::to_string(profile->getProfileId()) +
+			" could not be read from the data set. Either the data set "
+			"holds no profile with that id, or every entry in the profiles "
+			"cache is in use, for example by collections of values not yet "
+			"released.");
+	}
 }
 
 ValueMetaDataCollectionForProfileHash::~ValueMetaDataCollectionForProfileHash() {

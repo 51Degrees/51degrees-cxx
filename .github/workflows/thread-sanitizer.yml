@@ -13,6 +13,7 @@ on:
       - 'src/**'
       - 'test/**'
       - 'CMakeLists.txt'
+      - 'cmake/**'
       - '.github/workflows/thread-sanitizer.yml'
   workflow_dispatch:
 
@@ -31,14 +32,13 @@ jobs:
           submodules: recursive
 
       # The tests read the free Lite data file and the evidence, which
-      # common-ci's fetch-assets step fetches or restores from the asset cache.
-      - name: Fetch the free Device Detection data files
+      # common-ci's fetch-assets step restores from the one shared copy.
+      - name: Restore the free Device Detection data files
         uses: 51Degrees/common-ci/actions/fetch-assets@main
         with:
           assets: |
             51Degrees-LiteV4.1.hash
             20000 Evidence Records.yml
-          cache: 'true'
 
       - name: Put the data files where the tests look for them
         shell: pwsh
@@ -47,6 +47,9 @@ jobs:
             'assets/20000 Evidence Records.yml' -Destination data/device-detection
 
       - name: Build the tests with ThreadSanitizer
+        # A warning fails the build, as it does every build 51Degrees runs.
+        env:
+          _51DEGREES_WARNINGS_AS_ERRORS: 'true'
         shell: bash
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Debug -D_51DEGREES_WITH_TSAN=ON \

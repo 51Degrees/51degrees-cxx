@@ -184,10 +184,12 @@ describes.
   evidence files get Windows line endings. So do not build and test in WSL
   from a checkout made on Windows, because the Linux tests then read IP
   addresses ending in a carriage return and fail. Clone again inside WSL.
-- **Warnings are errors.** `CMakeLists.txt` sets
-  `CMAKE_COMPILE_WARNING_AS_ERROR`, and the Device Detection examples build
-  with `-Werror` or `/WX`, so a compiler newer than the one CI uses can stop the
-  build on a new warning.
+- **Warnings are errors in CI.** `_51DEGREES_WARNINGS_AS_ERRORS`, set as a
+  CMake option or as an environment variable holding `true`, turns on
+  `CMAKE_COMPILE_WARNING_AS_ERROR` and each target's own `-Werror` or `/WX`.
+  The CI scripts and workflows set it, so CI fails on a warning. A build
+  without it shows warnings and carries on. Every warning is still fixed, so
+  build with it on before pushing.
 - **Memory.** `GettingStartedC` loads the whole IP Intelligence data file into
   memory (`IpiInMemoryConfig`), so it needs about 0.5 GB free.
 - **What CI does not test.** CI builds IP Intelligence on Windows and Linux,
@@ -283,10 +285,11 @@ Those names are fixed. `data` is the data repository, a submodule at the root,
 which holds a `<file>.link` for each free data file rather than the file.
 `data/get-data-files.ps1` and `data/get-data-files.sh` download them, and an
 example whose file is missing runs the script for it. The enterprise files used
-in CI are fetched by `ci/fetch-assets.ps1` and are never committed. CI takes
-every data file from common-ci's assets, which each run caches once, so no test
-job downloads one. A file added to the data repository needs an entry in
-common-ci's `steps/fetch-assets.ps1` before CI can use it.
+in CI are put in place by `ci/fetch-assets.ps1` and are never committed. CI takes
+every data file from common-ci's shared copy, which its Nightly Shared Assets
+workflow downloads once a day, so no test job downloads one. A data file CI
+needs must be named in common-ci's `steps/shared-assets.psd1`, and a free one
+also in `steps/free-assets.psd1`, before CI can use it.
 
 ## CI
 
@@ -305,9 +308,11 @@ The repeated Debug builds and macOS run only when `rc` itself or the release
 pull request is built, which `.github/workflows/release-pull-request.yml`
 does on every entry.
 
-Each build and test job gets 170 minutes, set by `build-test-timeout-minutes`
-in the workflows that build pull requests, because the sanitizer build takes
-up to 135 minutes and common-ci gives 120 unless told otherwise.
+Each build and test job gets 225 minutes, set by `build-test-timeout-minutes`
+in the workflows that build pull requests, `rc` and the release pull request,
+because the sanitizer build, with the address and undefined behaviour
+sanitizers, takes about 176 minutes and common-ci gives 120 unless told
+otherwise.
 
 An entry with `InstallCheck` also runs `ci/check-install.ps1` after its build.
 It builds an archive of the commit with the tests and examples off, offline on
@@ -317,11 +322,12 @@ and runs the getting started examples.
 
 `.github/workflows/examples.yml` builds the examples from a fresh clone and
 runs each one from the root with no settings, on Ubuntu and Windows, so each
-finds or downloads the free data file it needs. The Ubuntu job downloads them,
-which tests the download, and saves them to a cache keyed on the data links.
-The other jobs restore them when the cache has an entry they can read, which a
-pull request has once one of its own runs or a run on the default branch has
-saved it, and download them otherwise. It fails an example that exits
+finds or downloads the free data file it needs. Each job restores the free
+data files from common-ci's shared copy and serves them from a local server,
+`ci/serve-data-files.ps1`, which the data links then point at. An example that
+downloads its file does so as it would from a fresh clone and gets the
+restored file, and nothing asks the Distributor for one.
+It fails an example that exits
 with an error or whose output does not end with the `Find out more` section.
 It is the only check of what a
 fresh clone does, as the other builds give the tests the Enterprise files. It

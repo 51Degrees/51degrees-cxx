@@ -24,6 +24,8 @@
 #include "Base.hpp"
 #include "StringCollection.hpp"
 #include "HeadersContainer.hpp"
+#include <cstring>
+#include <map>
 
 extern "C" {
 #include "../../src/common/headers.h"
@@ -686,4 +688,211 @@ TEST_F(HeadersTests, PseudoHeaders_EachNameNotRead_IsReported) {
 		}
 	}
 	EXPECT_EQ((size_t)0, fiftyoneDegreesUnsetMemoryTracking());
+}
+
+// ----------------------------------------------------------------------
+// Check that names differing only in case give one header, which the unique
+// id of every one of the names finds, as HTTP field names are
+// case-insensitive (RFC 9110 section 5.1)
+// ----------------------------------------------------------------------
+const char* testHeaders_CaseVariants[] = {
+	"x-Device-User-Agent",
+	"User-Agent",
+	"X-Device-User-Agent",
+	"X-DEVICE-USER-AGENT",
+};
+
+TEST_F(HeadersTests, CaseVariants_EveryIdFindsOneHeader) {
+	CreateHeaders(
+		testHeaders_CaseVariants,
+		sizeof(testHeaders_CaseVariants) / sizeof(const char*),
+		false);
+	ASSERT_EQ(2u, headers->count);
+	Header *variants = &headers->items[0];
+	Header *userAgent = &headers->items[1];
+	EXPECT_STREQ("x-Device-User-Agent", variants->name);
+	EXPECT_STREQ("User-Agent", userAgent->name);
+	EXPECT_EQ(2u, variants->otherHeaderIdsCount);
+	EXPECT_EQ(0u, userAgent->otherHeaderIdsCount);
+	const uint32_t *ids = container.strings->getState()->offsets;
+	for (uint32_t i : { 0u, 2u, 3u }) {
+		EXPECT_EQ(
+			variants,
+			fiftyoneDegreesHeadersGetHeaderFromUniqueId(headers, ids[i])) <<
+			testHeaders_CaseVariants[i];
+		EXPECT_TRUE(fiftyoneDegreesHeaderHasUniqueId(variants, ids[i])) <<
+			testHeaders_CaseVariants[i];
+		EXPECT_FALSE(fiftyoneDegreesHeaderHasUniqueId(userAgent, ids[i])) <<
+			testHeaders_CaseVariants[i];
+	}
+	EXPECT_EQ(
+		userAgent,
+		fiftyoneDegreesHeadersGetHeaderFromUniqueId(headers, ids[1]));
+	EXPECT_FALSE(fiftyoneDegreesHeaderHasUniqueId(variants, ids[1]));
+}
+
+// ----------------------------------------------------------------------
+// Check that a header added for a segment of a pseudo header, which is not
+// from the data set, has no unique id
+// ----------------------------------------------------------------------
+TEST_F(HeadersTests, PseudoHeadersMissing_SegmentHasNoUniqueId) {
+	CreateHeaders(
+		testHeaders_PseudoHeadersMissing,
+		sizeof(testHeaders_PseudoHeadersMissing) / sizeof(const char*),
+		false);
+	ASSERT_EQ(3u, headers->count);
+	for (uint32_t i = 1; i < headers->count; i++) {
+		ASSERT_FALSE(headers->items[i].isDataSet);
+		EXPECT_FALSE(fiftyoneDegreesHeaderHasUniqueId(
+			&headers->items[i],
+			headers->items[i].headerId)) << headers->items[i].name;
+	}
+	EXPECT_EQ(
+		&headers->items[0],
+		fiftyoneDegreesHeadersGetHeaderFromUniqueId(
+			headers,
+			container.strings->getState()->offsets[0]));
+}
+
+// ----------------------------------------------------------------------
+// Check that each allocation failing in turn while headers with names
+// differing only in case are created is reported, and that nothing is left
+// allocated
+// ----------------------------------------------------------------------
+TEST_F(HeadersTests, CaseVariants_EachAllocationFails_FreesAll) {
+	fiftyoneDegreesSetUpMemoryTracking();
+	{
+		StringCollection strings(
+			testHeaders_CaseVariants,
+			sizeof(testHeaders_CaseVariants) / sizeof(const char*));
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		Headers *created = createWithFailure(strings, 0, exception);
+		const int calls = mallocCalls;
+		ASSERT_NE(nullptr, created);
+		fiftyoneDegreesHeadersFree(created);
+		for (int n = 1; n <= calls; n++) {
+			FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+			const size_t allocated =
+				fiftyoneDegreesMemoryTrackingGetAllocated();
+			created = createWithFailure(strings, n, exception);
+			EXPECT_EQ(nullptr, created) <<
+				"Allocation " << n << " of " << calls;
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+				exception->status) << "Allocation " << n << " of " << calls;
+			if (created != nullptr) {
+				fiftyoneDegreesHeadersFree(created);
+			}
+			EXPECT_EQ(allocated, fiftyoneDegreesMemoryTrackingGetAllocated()) <<
+				"Allocation " << n << " of " << calls;
+		}
+	}
+	EXPECT_EQ((size_t)0, fiftyoneDegreesUnsetMemoryTracking());
+}
+
+// ----------------------------------------------------------------------
+// Check that a name with one segment and a separator before or after it,
+// whose segment is not a name in the data set, gives a header for the name
+// and one for the segment, held within the memory allocated for them
+// ----------------------------------------------------------------------
+
+/** Bytes after each allocation that must be unchanged when it is freed. */
+static const size_t guardLength = 2 * sizeof(fiftyoneDegreesHeader);
+
+/**
+ * The value of every byte after an allocation. Zero, so that a header read
+ * from those bytes holds no pointer to free.
+ */
+static const uint8_t guardByte = 0x00;
+
+/** The size asked for by each allocation not yet freed. */
+static std::map<void*, size_t> guardedSizes;
+
+/** The allocations freed with a byte after them changed. */
+static int guardsChanged = 0;
+
+/**
+ * Allocates more memory than asked for and sets the bytes after the size
+ * asked for, so that the test can check they are unchanged when the memory
+ * is freed.
+ */
+static void* FIFTYONE_DEGREES_CALL_CONV guardedMalloc(size_t size) {
+	uint8_t *allocated = (uint8_t*)fiftyoneDegreesMemoryTrackingMalloc(
+		size + guardLength);
+	if (allocated != nullptr) {
+		memset(allocated + size, guardByte, guardLength);
+		guardedSizes[allocated] = size;
+	}
+	return allocated;
+}
+
+/**
+ * Counts the allocation if any byte after the size asked for has changed,
+ * then frees it.
+ */
+static void FIFTYONE_DEGREES_CALL_CONV guardedFree(void *pointer) {
+	const auto found = guardedSizes.find(pointer);
+	if (found != guardedSizes.end()) {
+		const uint8_t *guard = (const uint8_t*)pointer + found->second;
+		for (size_t i = 0; i < guardLength; i++) {
+			if (guard[i] != guardByte) {
+				guardsChanged++;
+				break;
+			}
+		}
+		guardedSizes.erase(found);
+	}
+	fiftyoneDegreesMemoryTrackingFree(pointer);
+}
+
+TEST_F(HeadersTests, PseudoHeaderWithOneSegment_HeadersFitTheirMemory) {
+	const char* names[] = {
+		"\x1Fheader1",
+		"header1\x1F",
+		"\x1F\x1Fheader1\x1F",
+	};
+	for (const char *name : names) {
+		fiftyoneDegreesSetUpMemoryTracking();
+		{
+			StringCollection strings(&name, 1);
+			FIFTYONE_DEGREES_EXCEPTION_CREATE;
+			guardsChanged = 0;
+			fiftyoneDegreesMalloc = guardedMalloc;
+			fiftyoneDegreesFree = guardedFree;
+			Headers *created = fiftyoneDegreesHeadersCreate(
+				false,
+				strings.getState(),
+				getHeaderUniqueId,
+				exception);
+			if (created != nullptr) {
+				EXPECT_EQ(2u, created->count) << "Name " << name;
+				if (created->count == 2) {
+					Header *pseudo = &created->items[0];
+					Header *segment = &created->items[1];
+					EXPECT_STREQ(name, pseudo->name);
+					EXPECT_TRUE(pseudo->isDataSet) << "Name " << name;
+					EXPECT_STREQ("header1", segment->name);
+					EXPECT_FALSE(segment->isDataSet) << "Name " << name;
+					EXPECT_EQ(1u, pseudo->segmentHeaders->count);
+					if (pseudo->segmentHeaders->count > 0) {
+						EXPECT_EQ(segment, pseudo->segmentHeaders->items[0]);
+					}
+					EXPECT_EQ(1u, segment->pseudoHeaders->count);
+					if (segment->pseudoHeaders->count > 0) {
+						EXPECT_EQ(pseudo, segment->pseudoHeaders->items[0]);
+					}
+				}
+				fiftyoneDegreesHeadersFree(created);
+			}
+			fiftyoneDegreesMalloc = fiftyoneDegreesMemoryTrackingMalloc;
+			fiftyoneDegreesFree = fiftyoneDegreesMemoryTrackingFree;
+			EXPECT_NE(nullptr, created) << "Name " << name;
+			EXPECT_EQ(0, guardsChanged) <<
+				"The bytes after an allocation changed for the name " <<
+				name;
+			EXPECT_TRUE(guardedSizes.empty()) << "Name " << name;
+			guardedSizes.clear();
+		}
+		EXPECT_EQ((size_t)0, fiftyoneDegreesUnsetMemoryTracking());
+	}
 }

@@ -186,10 +186,17 @@ EXTERNAL uint32_t fiftyoneDegreesComponentGetDefaultProfileId(
 /**
  * Where the component's key value pairs relate to headers creates an array of
  * pointers to the relevant headers in the same order as the key value pairs.
+ * Keys whose names differ only in case point to the same header, as
+ * #fiftyoneDegreesHeadersGetHeaderFromUniqueId finds it from either key. A
+ * key that is not the unique id of any header means the data cannot be used,
+ * so the exception is set to #FIFTYONE_DEGREES_STATUS_CORRUPT_DATA and NULL
+ * is returned, so that no entry in the array is ever NULL.
  * @param component to get the headers for
  * @param headers array to find the corresponding header in
  * @param exception pointer to an exception data structure to be used if an
  * exception occurs. See exceptions.h
+ * @return the array of headers, or NULL if a key names no header or the
+ * memory could not be allocated
  */
 EXTERNAL fiftyoneDegreesHeaderPtrs* fiftyoneDegreesComponentGetHeaders(
 	fiftyoneDegreesComponent* component,

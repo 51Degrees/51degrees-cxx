@@ -306,7 +306,8 @@ EXTERNAL uint32_t fiftyoneDegreesEvidenceIterate(
  * single header does not use the buffer but has the same limit, so one that
  * could not fit with a null terminator is ignored in the same way. When the
  * buffer is null nothing is assembled and no limit applies, which suits a
- * caller only checking which headers are present.
+ * caller only checking which headers are present. A null entry in the headers
+ * is skipped.
  *
  * @param evidence key value pairs including prefixes
  * @param prefixes one or more prefix flags to return values for
