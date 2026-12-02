@@ -16,7 +16,7 @@ jobs:
       dryrun: 'true'
       branch: rc
       cache-assets: true
-      build-test-timeout-minutes: 170
+      build-test-timeout-minutes: 225
       fail-fast: false
       full-matrix: false
     secrets: inherit
