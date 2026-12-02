@@ -20,7 +20,7 @@ $data = "$PSScriptRoot/../data"
 
 # Every data file the tests read is an asset in ./assets. In GitHub Actions
 # common-ci restores them from its one shared copy, which its Nightly Shared
-# Assets workflow downloads each day, so no job downloads a data file.
+# Assets workflow downloads each day, and no other job downloads a data file.
 # Elsewhere common-ci's steps/fetch-assets.ps1 downloads a missing one, the
 # licensed files with the license key in _51DEGREES_LICENSE_KEY.
 
