@@ -35,6 +35,15 @@
 using namespace std;
 
 /**
+ * How long the detection may take before the test reports that it never
+ * ends. The walk follows the cycle as many times as the data set has nodes,
+ * which takes under a second in an optimised build and close to a minute in
+ * a debug build with the address and undefined behaviour sanitizers, so the
+ * limit leaves room for a slow or busy machine.
+ */
+static const int detectionLimitSeconds = 600;
+
+/**
  * Finds a set of root nodes by its index. The sets have a fixed size, so no
  * method is needed to work out the size.
  */
@@ -295,11 +304,12 @@ TEST_F(HashGraphCycleTests, CycleEndsWithCorruptData)
 				&detectionException);
 		}
 	});
-	if (detection.wait_for(std::chrono::seconds(60)) !=
+	if (detection.wait_for(std::chrono::seconds(detectionLimitSeconds)) !=
 		std::future_status::ready) {
 		fprintf(stderr,
 			"HashGraphCycleTests: the detection was still walking a graph "
-			"with a cycle after 60 seconds.\n");
+			"with a cycle after %d seconds.\n",
+			detectionLimitSeconds);
 		fflush(stderr);
 		std::_Exit(EXIT_FAILURE);
 	}
