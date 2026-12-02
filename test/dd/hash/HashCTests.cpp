@@ -682,6 +682,118 @@ TEST_F(HashCTests, ReloadFromFile_AnotherReloadMeanwhile) {
 	EXPECT_STREQ("True", isMobile);
 }
 
+/** Allocates nothing, as when no memory is left. */
+static void* FIFTYONE_DEGREES_CALL_CONV noAlignedMemory(
+	int /*alignment*/,
+	size_t /*size*/) {
+	return NULL;
+}
+
+/**
+ * Reloads the manager with no aligned memory available, which only the
+ * handle of the new data set uses, and returns the status.
+ */
+static StatusCode reloadWithNoMemoryForHandle(
+	ResourceManager *manager,
+	const char *fileName,
+	MemoryReader *reader) {
+	EXCEPTION_CREATE;
+	fiftyoneDegreesMallocAlignedFunction previous =
+		fiftyoneDegreesMallocAligned;
+	fiftyoneDegreesMallocAligned = noAlignedMemory;
+	StatusCode status = reader == NULL ?
+		HashReloadManagerFromFile(manager, fileName, exception) :
+		HashReloadManagerFromMemory(
+			manager,
+			reader->startByte,
+			reader->length,
+			exception);
+	fiftyoneDegreesMallocAligned = previous;
+	return status;
+}
+
+/**
+ * Checks that the data set in use is the one given, and still answers.
+ */
+static void expectDataSetInUse(ResourceManager *manager, DataSetHash *before) {
+	DataSetHash *after = (DataSetHash*)DataSetGet(manager);
+	EXPECT_EQ(before, after) << "The data set in use was replaced.";
+	DataSetHashRelease(after);
+
+	EXCEPTION_CREATE;
+	OwnedResults results(ResultsHashCreate(manager, 0), &ResultsHashFree);
+	ResultsHashFromUserAgent(
+		results.get(),
+		mobileUserAgent,
+		strlen(mobileUserAgent),
+		exception);
+	EXCEPTION_THROW;
+	char isMobile[40] = "";
+	ResultsHashGetValuesString(
+		results.get(),
+		"IsMobile",
+		isMobile,
+		sizeof(isMobile),
+		(char*)",",
+		exception);
+	EXCEPTION_THROW;
+	EXPECT_STREQ("True", isMobile);
+}
+
+/*
+ * A reload whose new data set is ready but whose handle cannot be allocated
+ * fails with insufficient memory, frees the new data set, and leaves the data
+ * set in use working.
+ */
+TEST_F(HashCTests, ReloadFromFile_NoMemoryForHandle) {
+	DataSetHash *before = (DataSetHash*)DataSetGet(&manager);
+	DataSetHashRelease(before);
+	EXPECT_EQ(INSUFFICIENT_MEMORY, reloadWithNoMemoryForHandle(
+		&manager,
+		dataFilePath.c_str(),
+		NULL));
+	expectDataSetInUse(&manager, before);
+}
+
+/*
+ * The same for a reload from memory. The fixture's configuration leaves the
+ * memory with the caller, so the test frees it.
+ */
+TEST_F(HashCTests, ReloadFromMemory_NoMemoryForHandle) {
+	MemoryReader reader;
+	ASSERT_EQ(SUCCESS, FileReadToByteArray(dataFilePath.c_str(), &reader));
+	DataSetHash *before = (DataSetHash*)DataSetGet(&manager);
+	DataSetHashRelease(before);
+	EXPECT_EQ(INSUFFICIENT_MEMORY, reloadWithNoMemoryForHandle(
+		&manager,
+		dataFilePath.c_str(),
+		&reader));
+	expectDataSetInUse(&manager, before);
+	Free(reader.startByte);
+}
+
+/*
+ * A manager whose handle cannot be allocated fails to start with
+ * insufficient memory and keeps nothing.
+ */
+TEST_F(HashCTests, InitFromFile_NoMemoryForHandle) {
+	ResourceManager other;
+	EXCEPTION_CREATE;
+	fiftyoneDegreesMallocAlignedFunction previous =
+		fiftyoneDegreesMallocAligned;
+	fiftyoneDegreesMallocAligned = noAlignedMemory;
+	StatusCode status = HashInitManagerFromFile(
+		&other,
+		&configHash,
+		&properties,
+		dataFilePath.c_str(),
+		exception);
+	fiftyoneDegreesMallocAligned = previous;
+	EXPECT_EQ(INSUFFICIENT_MEMORY, status);
+	EXPECT_EQ(nullptr, (void*)other.active) <<
+		"The manager has no active handle.";
+}
+
 /*
  * This test check that the HashSizeManagerFromFile will set the exception
  * status correctly if an error occurred during the sizing.

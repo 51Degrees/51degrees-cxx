@@ -109,15 +109,16 @@ static void releaseHandleMemory(ResourceHandle *handle) {
 }
 
 /**
- * Returns the handle to the resource that is ready to be set for the manager,
- * or NULL if the handle was not successfully created.
+ * Sets the handle to the resource that is ready to be set for the manager,
+ * or to NULL if there was not enough memory to create it.
  * @param manager of the resource
  * @param resource to be assigned to the manager
- * @parma resourceHandle reference to the handle within the resource
+ * @param resourceHandle reference to the handle within the resource
+ * @param freeResource method that frees the resource
  */
 static void setupResource(
-	ResourceManager *manager, 
-	void *resource, 
+	ResourceManager *manager,
+	void *resource,
 	ResourceHandle **resourceHandle,
 	void(*freeResource)(void*)) {
 
@@ -126,6 +127,10 @@ static void setupResource(
 		MallocAligned(
 			sizeof(void*),
 			sizeof(RetainedHandle));
+	if (retained == NULL) {
+		*resourceHandle = NULL;
+		return;
+	}
 	ResourceHandle *handle = &retained->handle;
 	retained->replaced = NULL;
 	retained->owners = HANDLE_MEMORY_OWNERS;
@@ -172,25 +177,39 @@ void fiftyoneDegreesResourceManagerFree(
 	assert(manager->active == NULL ||
 		(COUNTER_READ(manager->active->counter) & ACTIVE) != 0);
 	if (manager->active != NULL) {
-
-		ResourceHandle* newHandlePointer;
-		ResourceHandle* handle;
+		ResourceHandle* handle = (ResourceHandle*)manager->active;
 		ResourceHandle* replaced;
-		fiftyoneDegreesResourceReplace(
-			manager,
-			NULL,
-			&newHandlePointer);
+		long counter;
+
+		// Nothing allocates here, so a manager is freed when no memory is
+		// left. The active handle loses its active bit as a replaced one
+		// does, and its resource is freed now if it has no users. Otherwise
+		// its last release frees it.
+		manager->active = NULL;
+#ifndef FIFTYONE_DEGREES_NO_THREADING
+		do {
+			counter = COUNTER_READ(handle->counter);
+		} while (FIFTYONE_DEGREES_INTERLOCK_EXCHANGE(
+			handle->counter,
+			counter - ACTIVE,
+			counter) != counter);
+#else
+		counter = handle->counter;
+		handle->counter -= ACTIVE;
+#endif
+		assert((counter & ACTIVE) != 0);
+		if (counter == ACTIVE) {
+			freeHandle(handle);
+		}
 
 		// Nothing may take a handle from a manager being freed, so it can let
-		// go of every handle it has replaced. The memory of a handle still in
-		// use is freed when its last reference goes.
-		for (handle = ((RetainedHandle*)newHandlePointer)->replaced;
-			handle != NULL;
-			handle = replaced) {
+		// go of the active handle and every handle it has replaced. The
+		// memory of a handle still in use is freed when its last reference
+		// goes.
+		for (; handle != NULL; handle = replaced) {
 			replaced = ((RetainedHandle*)handle)->replaced;
 			releaseHandleMemory(handle);
 		}
-		FreeAligned(newHandlePointer);
 	}
 }
 
@@ -265,12 +284,17 @@ void fiftyoneDegreesResourceReplace(
 	ResourceHandle* oldHandle;
 	long counter;
 
-	// Add the new resource to the manager replacing the existing one.
+	// Add the new resource to the manager replacing the existing one. If
+	// there is not enough memory for its handle, the handle is NULL and the
+	// manager is unchanged.
 	setupResource(
 		manager,
 		newResource,
 		newResourceHandle,
 		ACTIVE_READ(manager)->freeResource);
+	if (*newResourceHandle == NULL) {
+		return;
+	}
 #ifndef FIFTYONE_DEGREES_NO_THREADING
 	// Switch the active handle for the manager to the newly created one. If
 	// another thread switched it first, the swap fails, so try again with the
