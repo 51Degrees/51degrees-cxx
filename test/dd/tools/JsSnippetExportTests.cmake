@@ -5,12 +5,14 @@ cmake_minimum_required(VERSION 3.24)
 
 # Runs the tool, which must exit with the code given and report success only
 # when that code is 0. A sanitizer report also ends the tool with exit code 1,
-# so a report in the output fails the check whatever the code.
+# so a report in the output fails the check whatever the code. The address
+# and leak sanitizers start each of their messages with ==<process id>==.
 function(expectExit code)
 	execute_process(COMMAND "${TOOL}" ${ARGN}
 		RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE output)
 	string(FIND "${output}" "Export complete!" complete)
-	string(REGEX MATCH "runtime error: |(ERROR|SUMMARY): [A-Za-z]+Sanitizer"
+	string(REGEX MATCH
+		"runtime error: |(ERROR|SUMMARY): [A-Za-z]+Sanitizer|==[0-9]+=="
 		sanitizer "${output}")
 	if (sanitizer)
 		message(SEND_ERROR "Sanitizer report: ${ARGN}\n${output}")

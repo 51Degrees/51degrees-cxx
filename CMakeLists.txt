@@ -68,11 +68,12 @@ project(51Degrees VERSION ${_51DEGREES_VERSION} LANGUAGES CXX C)
 
 # Opt-in UndefinedBehaviorSanitizer, which CI adds to the AddressSanitizer
 # build. Its first report ends the program, so the test that caused it fails
-# rather than passing with the report in its output. Unlike the sanitizers
-# above, its flags go in CMAKE_C_FLAGS and CMAKE_CXX_FLAGS, which CMake uses
-# to compile and to link, because from CMake 4.5 a configure that makes
-# CMake's author warnings errors (-Werror=author) stops on add_compile_options
-# and the other directory-wide commands.
+# rather than passing with the report in its output. Its flags go in
+# CMAKE_C_FLAGS and CMAKE_CXX_FLAGS, which CMake uses to compile and to link,
+# rather than in add_compile_options. From CMake 4.5 a configure that makes
+# author warnings errors (-Werror=author) fails when a directory-wide command
+# such as add_compile_options runs, so the language packages that build this
+# file check that it gains no new one.
 option(_51DEGREES_WITH_UBSAN
 	"Build with UndefinedBehaviorSanitizer (compile + link)" OFF)
 if (_51DEGREES_WITH_UBSAN AND NOT CMAKE_HOST_WIN32)
