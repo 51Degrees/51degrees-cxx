@@ -1,0 +1,24 @@
+name: Temporary full build of rc
+
+# Builds rc itself on every configuration as a dry run, with the 300 minute job
+# limit the sanitizer build needs, while pull request events start no workflow.
+on:
+  push:
+    branches:
+      - 'tmp/build-rc-4918'
+  workflow_dispatch:
+
+jobs:
+  Build:
+    uses: 51Degrees/common-ci/.github/workflows/nightly-pull-request.yml@main
+    with:
+      repo-name: 51degrees-cxx
+      org-name: 51Degrees
+      pull-request-id: 0
+      dryrun: 'true'
+      branch: rc
+      cache-assets: true
+      build-test-timeout-minutes: 300
+      fail-fast: false
+      full-matrix: true
+    secrets: inherit
