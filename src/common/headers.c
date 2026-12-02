@@ -131,9 +131,10 @@ static int countAllSegments(void* state, HeadersGetMethod get) {
 			segments = countHeaderSegments(STRING(item.data.ptr)); // header is string
 			count += segments;
 
-			// If there are more than one segment then this is a pseudo header 
-			// and the count should also include the full header.
-			if (segments > 1) {
+			// A name holding a separator is a pseudo header, whatever number
+			// of segments it has, and addHeadersFromHeader adds a header for
+			// the full name as well as for each segment, so count it too.
+			if (strchr(name, PSEUDO_HEADER_SEP) != NULL) {
 				count++;
 			}
 		}
