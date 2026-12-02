@@ -35,6 +35,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "Constants.hpp"
@@ -1325,5 +1326,43 @@ TEST_F(IpiMetaDataTests, ValuesForProfileMatchResults) {
 		printf("Checked %d profiles, and %u values by key.\n",
 			(int)fromResults.size(),
 			checkedByKey);
+	});
+}
+
+/**
+ * Each method that takes metadata throws invalid_argument for a null argument
+ * rather than reading it.
+ */
+TEST_F(IpiMetaDataTests, NullArgumentThrows) {
+	eachDataFile([](const string &path) {
+		const auto manager = openIpiMetaData(path, nullptr);
+		Ipi::MetaDataIpi metaData(manager);
+		EXPECT_THROW(
+			metaData.getValuesForProperty(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getValuesForProfile(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getComponentForProfile(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getComponentForProperty(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getDefaultProfileForComponent(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getDefaultValueForProperty(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getPropertiesForComponent(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getEvidencePropertiesForProperty(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getPropertyForValue(nullptr),
+			std::invalid_argument);
 	});
 }

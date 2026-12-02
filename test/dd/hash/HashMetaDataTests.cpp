@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "../Constants.hpp"
@@ -85,8 +86,13 @@ static const char *hashMetaDataNoName = "NoSuchName51Degrees";
  */
 static std::shared_ptr<fiftyoneDegreesResourceManager> openHashMetaData(
 	const string &path,
-	const char *requiredProperties) {
+	const char *requiredProperties,
+	uint32_t profileCacheCapacity = 0) {
 	fiftyoneDegreesConfigHash config = fiftyoneDegreesHashLowMemoryConfig;
+	if (profileCacheCapacity > 0) {
+		config.profiles.capacity = profileCacheCapacity;
+		config.profiles.concurrency = 1;
+	}
 	fiftyoneDegreesPropertiesRequired properties =
 		fiftyoneDegreesPropertiesDefault;
 	properties.string = requiredProperties;
@@ -1212,5 +1218,82 @@ TEST_F(HashMetaDataTests, AvailableProperties) {
 		}
 		EXPECT_EQ(dataSet->b.b.available->count, available);
 		EXPECT_LT(available, count);
+	});
+}
+
+/**
+ * Each method that takes metadata throws invalid_argument for a null argument
+ * rather than reading it.
+ */
+TEST_F(HashMetaDataTests, NullArgumentThrows) {
+	eachDataFile([](const string &path) {
+		const auto manager = openHashMetaData(path, nullptr);
+		Hash::MetaDataHash metaData(manager);
+		EXPECT_THROW(
+			metaData.getValuesForProperty(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getValuesForProfile(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getComponentForProfile(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getComponentForProperty(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getDefaultProfileForComponent(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getDefaultValueForProperty(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getPropertiesForComponent(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getEvidencePropertiesForProperty(nullptr),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getPropertyForValue(nullptr),
+			std::invalid_argument);
+	});
+}
+
+/**
+ * A profile the profiles cache cannot load is given as null, and the metadata
+ * throws invalid_argument when given it. Once the values collections are
+ * released, the same profile loads.
+ */
+TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
+	const uint32_t capacity = 4;
+	eachDataFile([capacity](const string &path) {
+		const auto manager = openHashMetaData(path, nullptr, capacity);
+		Hash::MetaDataHash metaData(manager);
+		unique_ptr<Profiles> profiles(metaData.getProfiles());
+		ASSERT_GT(profiles->getSize(), capacity);
+		vector<unique_ptr<Values>> held;
+		uint32_t index = 0;
+		for (; index < profiles->getSize(); index++) {
+			unique_ptr<Common::ProfileMetaData> profile(
+				profiles->getByIndex(index));
+			if (profile == nullptr) {
+				break;
+			}
+			held.emplace_back(metaData.getValuesForProfile(profile.get()));
+		}
+		EXPECT_EQ(capacity, index);
+		unique_ptr<Common::ProfileMetaData> missing(
+			profiles->getByIndex(index));
+		ASSERT_TRUE(missing == nullptr);
+		EXPECT_THROW(
+			metaData.getValuesForProfile(missing.get()),
+			std::invalid_argument);
+		EXPECT_THROW(
+			metaData.getComponentForProfile(missing.get()),
+			std::invalid_argument);
+		held.clear();
+		unique_ptr<Common::ProfileMetaData> loaded(
+			profiles->getByIndex(index));
+		EXPECT_TRUE(loaded != nullptr);
 	});
 }
