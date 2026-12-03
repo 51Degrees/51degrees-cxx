@@ -36,7 +36,9 @@ namespace Ipi = FiftyoneDegrees::IpIntelligence;
 namespace Common = FiftyoneDegrees::Common;
 
 // The free ASN data file, which the data repository's script downloads. Its
-// lowest key is 1.0.0.0 in the IPv4 graph and 2001:4:112:: in the IPv6 graph.
+// lowest key in the IPv4 graph is 1.0.0.0. Its IPv6 keys are in the global
+// unicast space, 2000::/3, and IANA reserves the space below that, 1000::/4
+// included, so no key lies there.
 static const char asnFileName[] = "51Degrees-IPIV4AsnIpiV41.ipi";
 
 // What a result holds when no profile relates to the address.
@@ -289,13 +291,16 @@ protected:
 	}
 };
 
+// 0.255.255.255 is the address just below the lowest IPv4 key. The last IPv6
+// address is the one just below the global unicast space, as the IPv6 graph's
+// lowest key moves with each data file.
 TEST_F(IpiAddressAnswerTests, BelowLowestKeyHasNoProfile) {
 	expectNoProfile({
 		"0.0.0.0",
 		"0.255.255.255",
 		"::",
 		"::1",
-		"2001:4:111:ffff:ffff:ffff:ffff:ffff" });
+		"1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff" });
 }
 
 // A key's own address and anything above it still reach a leaf, including ones
