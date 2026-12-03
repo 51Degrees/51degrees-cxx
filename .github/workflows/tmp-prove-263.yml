@@ -1,0 +1,22 @@
+name: Temporary build of pull request 263
+
+# Builds pull request 263 as the Pull Requests workflow's dry run does, without building the other pull requests.
+on:
+  push:
+    branches:
+      - 'tmp/prove-263'
+
+jobs:
+  Build:
+    uses: 51Degrees/common-ci/.github/workflows/nightly-pull-request.yml@main
+    with:
+      repo-name: 51degrees-cxx
+      org-name: 51Degrees
+      pull-request-id: 263
+      dryrun: 'true'
+      branch: rc
+      cache-assets: true
+      build-test-timeout-minutes: 300
+      fail-fast: false
+      full-matrix: false
+    secrets: inherit
