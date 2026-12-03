@@ -25,22 +25,34 @@
 %include std_string.i
 %include various.i
 
+%{
+#include <memory>
+#include <new>
+%}
+
 %define JAVA_UBYTE_ARR_TYPEMAP_BODY
     long arrSize = 0;
 	if ($input != NULL) {
 	    // Get the number of bytes in the byte array.
 		arrSize = jenv->GetArrayLength($input);
-		// Copy the byte array into a vector that is freed when the call
+		// Copy the byte array into memory that is freed when the call
 		// returns, by any way it returns. The C++ code copies anything it
-		// keeps. The vector has a byte more than the array, so an empty
-		// array is never passed as null.
-		buffer.resize((size_t)arrSize + 1);
+		// keeps. The copy has a byte more than the array, so an empty array
+		// is never passed as null.
+		buffer.reset(new (std::nothrow) unsigned char[(size_t)arrSize + 1]);
+		if (!buffer) {
+		    SWIG_JavaThrowException(
+		        jenv,
+		        SWIG_JavaOutOfMemoryError,
+		        "Failed to allocate memory to copy the input byte array.");
+		    return $null;
+		}
 		jenv->GetByteArrayRegion(
 		    $input,
 		    0,
 		    (jsize)arrSize,
-		    reinterpret_cast<jbyte *>(buffer.data()));
-		$1 = buffer.data();
+		    reinterpret_cast<jbyte *>(buffer.get()));
+		$1 = buffer.get();
 	}
 	else {
 	    // Let the underlying C implementation throw the null pointer exception.
@@ -52,7 +64,7 @@
 %typemap(jni) (unsigned char *UCHAR) "jbyteArray"
 %typemap(jtype) (unsigned char *UCHAR) "byte[]"
 %typemap(jstype) (unsigned char *UCHAR) "byte[]"
-%typemap(in) (unsigned char *UCHAR) (std::vector<unsigned char> buffer) {
+%typemap(in) (unsigned char *UCHAR) (std::unique_ptr<unsigned char[]> buffer) {
     JAVA_UBYTE_ARR_TYPEMAP_BODY
 }
 
@@ -69,7 +81,7 @@
 %typemap(jni) (unsigned char *UCHAR, CTYPE CTYPEVAR) "jbyteArray"
 %typemap(jtype) (unsigned char *UCHAR, CTYPE CTYPEVAR) "byte[]"
 %typemap(jstype) (unsigned char *UCHAR, CTYPE CTYPEVAR) "byte[]"
-%typemap(in) (unsigned char *UCHAR, CTYPE CTYPEVAR) (std::vector<unsigned char> buffer) {
+%typemap(in) (unsigned char *UCHAR, CTYPE CTYPEVAR) (std::unique_ptr<unsigned char[]> buffer) {
     JAVA_UBYTE_ARR_TYPEMAP_BODY
     $2 = arrSize;
 }
