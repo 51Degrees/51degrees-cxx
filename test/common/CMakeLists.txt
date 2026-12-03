@@ -69,3 +69,19 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT _51DEGREES_WITH_TSAN)
 	set_tests_properties(TrackedLeakIsReported PROPERTIES LABELS common)
 	add_dependencies(CommonTests TrackedLeak)
 endif()
+
+# A program that leaves the memory tracker no memory for its record of an
+# allocation, and checks the allocation then gives no memory. It replaces
+# malloc with the GNU linker's --wrap, so it is built on Linux.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+	add_executable(TrackerNoMemory
+		${CMAKE_CURRENT_LIST_DIR}/tracker/TrackerNoMemory.c)
+	target_compile_options(TrackerNoMemory PRIVATE ${COMPILE_OPTION_DEBUG}
+		"-Wall" "-Wextra" ${_51DEGREES_WERROR})
+	target_link_options(TrackerNoMemory PRIVATE "-Wl,--wrap=malloc")
+	target_link_libraries(TrackerNoMemory fiftyone-common-c)
+	set_target_properties(TrackerNoMemory PROPERTIES FOLDER "Tests")
+	add_test(NAME TrackerRecordNoMemory COMMAND TrackerNoMemory)
+	set_tests_properties(TrackerRecordNoMemory PROPERTIES LABELS common)
+	add_dependencies(CommonTests TrackerNoMemory)
+endif()
