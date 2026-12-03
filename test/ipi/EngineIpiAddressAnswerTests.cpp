@@ -37,8 +37,8 @@ namespace Common = FiftyoneDegrees::Common;
 
 // The free ASN data file, which the data repository's script downloads. Its
 // lowest key in the IPv4 graph is 1.0.0.0. Its lowest key in the IPv6 graph
-// is in the global unicast space, 2000::/3, and no file so far holds a key in
-// the space below that, which the IETF reserves.
+// is in the global unicast space, 2000::/3. No key is expected in the space
+// below that, which the IETF reserves.
 static const char asnFileName[] = "51Degrees-IPIV4AsnIpiV41.ipi";
 
 // What a result holds when no profile relates to the address.
