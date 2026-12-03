@@ -4,8 +4,9 @@ name: Examples on the free data files
 # from the root of the clone with no settings, as someone trying them would.
 # Each example downloads the free data file it needs when it is missing, so
 # this is the check that a fresh clone works. Here that download comes from a
-# local server holding the files common-ci's fetch-assets step fetched for the
-# run, so no example asks the Distributor for a file. The other builds give
+# local server holding the files restored from the one shared copy that
+# common-ci's Nightly Shared Assets workflow makes each day, so no example asks
+# the Distributor for a file. The other builds give
 # the tests the Enterprise data files through secrets, so they cannot show it.
 on:
   pull_request:
@@ -27,28 +28,8 @@ permissions:
   contents: read
 
 jobs:
-  # Fetches the free data files once for the run, or finds them in the asset
-  # cache, so that each examples job restores them from the cache. The list
-  # is the same in both jobs, as it makes the cache key.
-  fetch:
-    name: Fetch the free data files
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Fetch the free data files, or find them in the asset cache
-        uses: 51Degrees/common-ci/actions/fetch-assets@main
-        with:
-          assets: |
-            51Degrees-LiteV4.1.hash
-            20000 Evidence Records.yml
-            51Degrees-LiteIpiV41.ipi
-            51Degrees-IPIV4AsnIpiV41.ipi
-          cache: 'true'
-          lazy: 'true'
-
   examples:
     name: Examples, ${{ matrix.os }}
-    needs: fetch
     strategy:
       fail-fast: false
       matrix:
@@ -67,8 +48,8 @@ jobs:
         with:
           submodules: recursive
 
-      # Restores the files the fetch job fetched. On a miss, fetch-assets
-      # fetches them itself, as it is the one step that downloads them.
+      # The free files come from the one shared copy, which nothing here
+      # downloads again. They need no key.
       - name: Restore the free data files
         uses: 51Degrees/common-ci/actions/fetch-assets@main
         with:
@@ -77,9 +58,11 @@ jobs:
             20000 Evidence Records.yml
             51Degrees-LiteIpiV41.ipi
             51Degrees-IPIV4AsnIpiV41.ipi
-          cache: 'true'
 
       - name: Build as the README says, without the tests
+        # A warning fails the build, as it does every build 51Degrees runs.
+        env:
+          _51DEGREES_WARNINGS_AS_ERRORS: 'true'
         run: |
           New-Item -ItemType Directory build | Out-Null
           Push-Location build

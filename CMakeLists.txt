@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.24)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
-set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/warnings-as-errors.cmake)
 
 # Minimum required versions for MSVC
 set(MIN_VS_TOOLSET_VERSION 142)
@@ -67,6 +67,18 @@ if (_51DEGREES_WITH_ASAN AND NOT CMAKE_HOST_WIN32)
 elseif (_51DEGREES_WITH_TSAN AND NOT CMAKE_HOST_WIN32)
 	string(APPEND CMAKE_C_FLAGS " -fsanitize=thread -fprofile-update=atomic")
 	string(APPEND CMAKE_CXX_FLAGS " -fsanitize=thread -fprofile-update=atomic")
+endif()
+
+# Opt-in UndefinedBehaviorSanitizer, which CI adds to the AddressSanitizer
+# build. Its first report ends the program, so the test that caused it fails
+# rather than passing with the report in its output.
+option(_51DEGREES_WITH_UBSAN
+	"Build with UndefinedBehaviorSanitizer (compile + link)" OFF)
+if (_51DEGREES_WITH_UBSAN AND NOT CMAKE_HOST_WIN32)
+	string(APPEND CMAKE_C_FLAGS
+		" -fsanitize=undefined -fno-sanitize-recover=undefined")
+	string(APPEND CMAKE_CXX_FLAGS
+		" -fsanitize=undefined -fno-sanitize-recover=undefined")
 endif()
 
 option(_51DEGREES_BUILD_DEVICE_DETECTION "Build Device Detection" ON)

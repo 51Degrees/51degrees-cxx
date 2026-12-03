@@ -22,7 +22,9 @@ jobs:
       repo-name: ${{ github.event.repository.name }}
       org-name: ${{ github.event.repository.owner.login }}
       cache-assets: true
-      # The sanitizer build takes up to 135 minutes, so each build and test
-      # job gets 170 rather than common-ci's 120.
-      build-test-timeout-minutes: 170
+      # The sanitizer build, with the address and undefined behaviour
+      # sanitizers, takes up to 212 minutes on the hosted runners when every
+      # test runs, so each build and test job gets 300 rather than common-ci's
+      # 120.
+      build-test-timeout-minutes: 300
     secrets: inherit

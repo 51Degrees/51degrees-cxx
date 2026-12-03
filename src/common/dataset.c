@@ -35,13 +35,15 @@ static StatusCode allocate(
 
 static StatusCode replace(
 	ResourceManager *manager,
-	DataSetBase *replacement) {
+	DataSetBase *replacement,
+	void(*freeDataSet)(void*)) {
 
-	// Switch the active data set for the new one.
+	// Switch the active data set for the new one. If there is not enough
+	// memory to do so, the data set in use stays, and the replacement is
+	// freed with the engine's free method, which frees all it holds.
 	ResourceReplace(manager, replacement, &replacement->handle);
 	if (replacement->handle == NULL) {
-		DataSetFree(replacement);
-		Free(replacement);
+		freeDataSet(replacement);
 		return INSUFFICIENT_MEMORY;
 	}
 
@@ -349,7 +351,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 		existing->masterFileName,
 		sizeof(replacement->masterFileName));
 
-	status = replace(manager, replacement);
+	status = replace(manager, replacement, freeDataSet);
 	DataSetRelease(existing);
 	return status;
 }
@@ -400,7 +402,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
 		return status;
 	}
 
-	status = replace(manager, replacement);
+	status = replace(manager, replacement, freeDataSet);
 	DataSetRelease(existing);
 	return status;
 }
