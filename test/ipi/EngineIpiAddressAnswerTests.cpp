@@ -296,7 +296,7 @@ protected:
 // 0.255.255.255 is the address just below the lowest IPv4 key.
 // 1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff is the address just below the global
 // unicast space. It is used rather than the address just below the IPv6
-// graph's lowest key, because that key moves with each data file.
+// graph's lowest key, because that key can change with any data file.
 TEST_F(IpiAddressAnswerTests, BelowLowestKeyHasNoProfile) {
 	expectNoProfile({
 		"0.0.0.0",
