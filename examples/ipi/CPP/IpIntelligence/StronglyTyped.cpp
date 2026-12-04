@@ -141,7 +141,7 @@ namespace FiftyoneDegrees {
 			class StronglyTyped : public ExampleBase {
 			public:
 				/**
-				 * @copydoc ExampleBase::ExampleBase(string)
+				 * @copydoc ExampleBase::ExampleBase(const string&)
 				 */
 				StronglyTyped(string dataFilePath)
 					: ExampleBase(dataFilePath)
