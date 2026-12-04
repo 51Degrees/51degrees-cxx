@@ -95,7 +95,7 @@ namespace FiftyoneDegrees {
 			class ReloadFromMemory : public ExampleBase {
 			public:
 				/**
-				 * @copydoc ExampleBase::ExampleBase(byte*, long, DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash*)
+				 * @copydoc ExampleBase::ExampleBase(byte*, long, DeviceDetection::Hash::ConfigHash*)
 				 * @param userAgentFilePath path to the YAML evidence file
 				 * containing the User-Agents to process
 				 */

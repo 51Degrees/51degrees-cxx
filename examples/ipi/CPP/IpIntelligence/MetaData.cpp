@@ -137,7 +137,7 @@ namespace FiftyoneDegrees {
 			class MetaDataExample : public ExampleBase {
 			public:
 				/**
-				 * @copydoc ExampleBase::ExampleBase(string)
+				 * @copydoc ExampleBase::ExampleBase(const string&)
 				 */
 				MetaDataExample(string dataFilePath)
 					: ExampleBase(dataFilePath)

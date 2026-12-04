@@ -26,7 +26,7 @@ On a free data file, the examples show the properties only the Enterprise data f
 
 Cloning, building with CMake or Visual Studio, and running the tests are the
 same for every product in this repository, and are described in the
-[repository README](../../README.md).
+[repository README](https://github.com/51Degrees/51degrees-cxx/blob/main/README.md).
 
 ## Memory and the required properties
 
