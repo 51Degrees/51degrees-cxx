@@ -91,7 +91,7 @@ namespace FiftyoneDegrees {
 				 */
 
 				 /**
-				  * @copydoc ResultsDeviceDetection::ResultsDeviceDetection
+				  * @copydoc Common::ResultsBase::ResultsBase
 				  */
 				ResultsHash(
 					fiftyoneDegreesResultsHash *results,
