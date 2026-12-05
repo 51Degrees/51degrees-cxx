@@ -31,6 +31,8 @@ jobs:
       dryrun: ${{ inputs.dryrun || false }}
       common-ci-ref: ${{ inputs.common-ci-ref || '' }}
       cache-assets: true
+      # Nightly Performance draws the graphs from rc.
+      skip-compare-performance: true
     secrets: inherit
 
   SubmoduleUpdate:
@@ -74,4 +76,6 @@ jobs:
       build-test-timeout-minutes: 300
       # One configuration that fails does not cancel the others.
       fail-fast: false
+      # Compared with the history Nightly Performance records for rc.
+      performance-branch: rc
     secrets: inherit
