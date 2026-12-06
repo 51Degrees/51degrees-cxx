@@ -1,0 +1,54 @@
+name: Environment variable names
+
+# The name rule is a test in the IP Intelligence tests
+# (test/ipi/EnvironmentVariableNameTests.cpp), so it runs with the unit tests
+# in the full build. This workflow runs it on its own as well, on every pull
+# request and every push to main or rc, building only those tests, so a name
+# is caught in minutes. It is the same job the other 51Degrees language
+# repositories do with their own check.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - rc
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  environment-variable-names:
+    name: Every variable has a 51Degrees name
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The tests read the files git tracks, and need no data file.
+      - name: Build the IP Intelligence tests
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
+            -D_51DEGREES_BUILD_DEVICE_DETECTION=OFF
+          cmake --build build --target IpiTests -j 4
+
+      # A filter that matches nothing passes, so each test is named here and
+      # its OK line is required.
+      - name: Check the names
+        shell: bash
+        run: |
+          set +e
+          output=$(./build/bin/IpiTests --gtest_filter='EnvironmentVariableNames.*' 2>&1)
+          status=$?
+          set -e
+          echo "$output"
+          for name in EveryNameReadIsListed CommonCiCallsInheritSecrets; do
+            if ! grep -q -F "[       OK ] EnvironmentVariableNames.$name" <<< "$output"; then
+              echo "::error::EnvironmentVariableNames.$name did not pass, so the names were not checked"
+              exit 1
+            fi
+          done
+          exit $status
