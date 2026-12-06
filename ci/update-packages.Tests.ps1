@@ -50,6 +50,12 @@ BeforeAll {
     }
 }
 
+# git writes its objects read-only on Windows, and Pester can't delete those
+# when it removes TestDrive, so the repositories are removed here first.
+AfterAll {
+    Get-ChildItem $TestDrive -Directory | Remove-Item -Recurse -Force
+}
+
 Describe 'update-packages.ps1' {
 
     It 'moves googletest to the commit of its latest release, annotated or not, and names it' {
