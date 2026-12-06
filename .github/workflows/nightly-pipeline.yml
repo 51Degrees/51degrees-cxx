@@ -6,13 +6,18 @@ on:
       dryrun:
         type: boolean
         default: false
+      # The common-ci branch or commit the steps run from, empty for main, so
+      # a dry run can show what a common-ci change does before it reaches
+      # main.
+      common-ci-ref:
+        type: string
+        default: ''
       skip-lite-tests:
         description: 'Skip testing with Lite data file'
         type: boolean
         default: false
-      common-ci-ref:
-        type: string
-        default: ''
+  # The language repositories' nightlies start 20 minutes apart in one
+  # order, from 00:35 UTC: cxx, dotnet, java, node, php, python, go, rust.
   schedule:
     - cron: '35 0 * * *'
 
