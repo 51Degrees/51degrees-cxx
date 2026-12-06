@@ -202,7 +202,7 @@ TEST_F(ExampleTestCountryOverlap, InMemory) {
 /**
  * A free data file has none of the properties the example needs, so it says
  * which, links to ask for a copy of the Enterprise data file and stops. The
- * free ASN data file stands in for the Lite one, which CI does not have.
+ * free ASN data file has none of them.
  */
 TEST_F(ExampleTestCountryOverlap, FreeDataFile) {
     const string asnDataFilePath = getAsnDataFilePath();

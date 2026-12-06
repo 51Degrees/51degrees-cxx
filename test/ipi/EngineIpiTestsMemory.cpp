@@ -31,13 +31,17 @@ public:
 		const char * const *ipiFileNames,
 		int ipiFileNamesLength,
 		const char *evidenceFileName)
+		// The engine copies the buffer the test keeps, so every test here
+		// holds two copies of the data.
 		: EngineIpIntelligenceTests(
 			config,
 			properties,
 			dataDirectory,
-			ipiFileNames,
-			ipiFileNamesLength,
+			_IpiTwoCopiesFileNames,
+			_IpiTwoCopiesFileNamesLength,
 			evidenceFileName) {
+		(void)ipiFileNames;
+		(void)ipiFileNamesLength;
 	};
 	void SetUp() override {
 		EngineIpIntelligenceTests::SetUp();
