@@ -55,8 +55,10 @@ foreach ($product in $Products) {
     try {
         switch ($product) {
             'common' { & "$BinPath/CachePerf$Exe" $output }
-            # Each product's figures are measured on its paid data file,
-            # named as it is, so that every series measures the same file.
+            # Device Detection measures TAC-HashV41.hash, the TAC data file,
+            # which holds every Enterprise property, and IP Intelligence
+            # measures 51Degrees-EnterpriseIpiV41.ipi, each the same file from
+            # one run to the next. The common tests above read no data file.
             'dd' {
                 & "$BinPath/PerformanceHashC$Exe" --json-output $output `
                     --data-file "$RepoPath/data/device-detection/TAC-HashV41.hash"
