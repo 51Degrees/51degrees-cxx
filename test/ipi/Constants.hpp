@@ -43,6 +43,14 @@ static const char* const _IpiTwoCopiesFileNames[] = {"51Degrees-LiteV41.ipi"};
 const static int _IpiTwoCopiesFileNamesLength = 1;
 #endif
 
+/**
+ * The data file a reload from memory loads, on every OS. The reload holds the
+ * test's buffer and the engine's copy of it, and then the same again for the
+ * new data. Four copies of the Enterprise file need about 31 GB, nearly twice
+ * what a 16 GB runner has.
+ */
+static const char _IpiReloadFromMemoryFileName[] = "51Degrees-LiteV41.ipi";
+
 const static char _IpiProduct[] = "IPIV41";
 
 const static char _evidenceFileName[] = "evidence.yml";
