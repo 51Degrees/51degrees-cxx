@@ -55,13 +55,15 @@ foreach ($product in $Products) {
     try {
         switch ($product) {
             'common' { & "$BinPath/CachePerf$Exe" $output }
+            # Each product's figures are measured on its paid data file,
+            # named as it is, so that every series measures the same file.
             'dd' {
                 & "$BinPath/PerformanceHashC$Exe" --json-output $output `
                     --data-file "$RepoPath/data/device-detection/TAC-HashV41.hash"
             }
             'ipi' {
                 & "$BinPath/PerformanceC$Exe" --json-output $output `
-                    --data-file "$RepoPath/data/ip-intelligence/51Degrees-LiteV41.ipi" `
+                    --data-file "$RepoPath/data/ip-intelligence/51Degrees-EnterpriseIpiV41.ipi" `
                     --ip-addresses-file "$RepoPath/data/ip-intelligence/evidence.yml"
             }
         }
