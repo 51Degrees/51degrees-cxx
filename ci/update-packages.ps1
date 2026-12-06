@@ -26,9 +26,9 @@ if (-not $current.Success) {
 }
 
 # Each release tag with the commit it names. A release is tagged vX.Y.Z, or
-# release-X.Y.Z before 1.13. A prerelease such as v1.10.0-pre and a branch
-# such as v1.10.x are not releases. An annotated tag is listed a second time with
-# ^{} and the commit it points at, which is the one wanted.
+# release-X.Y.Z before 1.13. A prerelease such as v1.15.0-pre and a branch
+# such as v1.10.x are not releases. An annotated tag is listed a second time
+# with ^{} and the commit it points at, which is the one wanted.
 $releases = @{}
 foreach ($line in git ls-remote --tags $GoogleTestRepository) {
     $commit, $ref = $line -split "`t", 2
