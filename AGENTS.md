@@ -194,10 +194,10 @@ describes.
   memory (`IpiInMemoryConfig`), so it needs about 0.5 GB free.
 - **What CI does not test.** CI builds IP Intelligence on Windows and Linux,
   not macOS (`ci/options.json`). The builds that run the tests call each
-  example's code and never run the example programs, and for IP Intelligence
-  they link a paid data file under the Lite file's name
-  (`ci/fetch-assets.ps1`). Only the examples workflow, described under
-  [CI](#ci), runs the example programs and uses the Lite IP Intelligence file.
+  example's code and never run the example programs. For IP Intelligence
+  they use the paid data file, apart from the tests that hold two copies of
+  the data, which use the Lite file off Windows (`ci/fetch-assets.ps1`). Only
+  the examples workflow, described under [CI](#ci), runs the example programs.
 
 ## Names
 

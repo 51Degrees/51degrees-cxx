@@ -46,7 +46,43 @@ public:
 	void TearDown() override {
 		EngineIpIntelligenceTests::TearDown();
 	};
+	/**
+	 * A refresh holds the data set it loaded and the new one at once. With
+	 * the HighPerformance or InMemory config, which hold the whole file in
+	 * memory, the engine is built again from one of _IpiTwoCopiesFileNames,
+	 * which off Windows is the Lite file.
+	 */
+	void useTwoCopiesFile() {
+#ifndef _WIN32
+		const auto &ipiConfig = config->getConfig();
+		if (!ipiConfig.b.allInMemory && !ipiConfig.profiles.loaded) {
+			return;
+		}
+		fiftyoneDegreesStatusCode status = FIFTYONE_DEGREES_STATUS_NOT_SET;
+		for (int i = 0;
+			i < _IpiTwoCopiesFileNamesLength &&
+			status != FIFTYONE_DEGREES_STATUS_SUCCESS;
+			i++) {
+			status = fiftyoneDegreesFileGetPath(
+				directory,
+				_IpiTwoCopiesFileNames[i],
+				fullName,
+				sizeof(fullName));
+			if (status == FIFTYONE_DEGREES_STATUS_SUCCESS) {
+				fileName = _IpiTwoCopiesFileNames[i];
+			}
+		}
+		ASSERT_EQ(status, FIFTYONE_DEGREES_STATUS_SUCCESS) << "No Lite "
+			"data file was found in directory '" << directory << "'";
+		delete engine;
+		engine = new EngineIpi(fullName, config, requiredProperties);
+#endif
+	}
 	void reload() { 
+		useTwoCopiesFile();
+		if (HasFatalFailure()) {
+			return;
+		}
 		reloadFile();
 	}
 	void reloadFailure() {
@@ -62,6 +98,10 @@ public:
 		verifyMetaDataReload(engine);
 	};
 	void size() {
+		// The count loads the data again, so the engine is freed first and
+		// the test holds one copy of the data.
+		delete engine;
+		engine = nullptr;
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
 		EXPECT_GT(fiftyoneDegreesIpiSizeManagerFromFile(
 			&config->getConfig(),

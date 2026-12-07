@@ -31,13 +31,17 @@ public:
 		const char * const *ipiFileNames,
 		int ipiFileNamesLength,
 		const char *evidenceFileName)
+		// The engine copies the buffer the test keeps, so every test here
+		// holds two copies of the data.
 		: EngineIpIntelligenceTests(
 			config,
 			properties,
 			dataDirectory,
-			ipiFileNames,
-			ipiFileNamesLength,
+			_IpiTwoCopiesFileNames,
+			_IpiTwoCopiesFileNamesLength,
 			evidenceFileName) {
+		(void)ipiFileNames;
+		(void)ipiFileNamesLength;
 	};
 	void SetUp() override {
 		EngineIpIntelligenceTests::SetUp();
@@ -53,22 +57,45 @@ public:
 	void TearDown() override {
 		EngineIpIntelligenceTests::TearDown();
 	}
+	/**
+	 * Builds the engine again from _IpiReloadFromMemoryFileName, freeing the
+	 * data it was built from first.
+	 */
+	void useReloadFromMemoryFile() {
+		delete engine;
+		engine = nullptr;
+		fiftyoneDegreesFree(data.current);
+		data.current = nullptr;
+		data.length = 0;
+		fiftyoneDegreesStatusCode status = fiftyoneDegreesFileGetPath(
+			directory,
+			_IpiReloadFromMemoryFileName,
+			fullName,
+			sizeof(fullName));
+		ASSERT_EQ(status, FIFTYONE_DEGREES_STATUS_SUCCESS) << "No '" <<
+			_IpiReloadFromMemoryFileName << "' was found in directory '" <<
+			directory << "'";
+		fileName = _IpiReloadFromMemoryFileName;
+		ASSERT_TRUE(fileReadToByteArray()) << "'" << fullName <<
+			"' could not be read into memory";
+		engine = new EngineIpi(
+			data.current,
+			data.length,
+			config,
+			requiredProperties);
+	}
 	void reload() {
-		// Skip this test on Linux CI environments due to memory limitations.
-		// The reloadMemory() test loads the 2.3GB enterprise data file into
-		// memory twice (initial load + reload), requiring ~5GB+ of RAM.
-		// GitHub runners have only 7GB RAM, and this test causes OOM kills.
-		// The test passes locally on machines with sufficient memory.
-#if defined(__linux__)
-		GTEST_SKIP() << "Skipping memory reload test on Linux due to "
-			"memory limitations with large data files (2.3GB x2 loads, ~5GB+ required).";
-#else
+		// On Windows, SetUp has already read the Enterprise file, which is
+		// what this test costs there. It is freed before the Lite file loads.
+		useReloadFromMemoryFile();
+		if (HasFatalFailure()) {
+			return;
+		}
 		reloadMemory();
-#endif
 	}
 	void reloadFailure() {
-		// The invalid buffer is small, so unlike reload() this test does
-		// not need a second copy of the data file and runs everywhere.
+		// The invalid buffer is small, so this test needs no second copy of
+		// the data file.
 		reloadMemoryFailure();
 	}
 	void metaDataReload() {}
