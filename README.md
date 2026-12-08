@@ -6,6 +6,8 @@
 
 Our User-Agent parser for C and C++ supports Device Detection, browser detection, mobile detection, and crawler detection on-premise. IP Intelligence adds IP geolocation, including IP to country data.
 
+An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.
+
 It reads User-Agent and User-Agent Client Hints, HTTP request headers that carry browser and device information.
 
 ## Install
