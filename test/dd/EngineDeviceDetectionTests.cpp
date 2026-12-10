@@ -376,6 +376,8 @@ void EngineDeviceDetectionTests::userAgentPresent(const char *userAgent) {
 }
 
 void EngineDeviceDetectionTests::randomWithUserAgent(int count) {
+	ASSERT_FALSE(userAgents.empty()) <<
+		"No User-Agents were read from the evidence file.";
 	EngineDeviceDetection *engine = (EngineDeviceDetection*)getEngine();
 	for (int i = 0; i < count; i++) {
 		string userAgent = userAgents[rand() % userAgents.size()];
@@ -398,6 +400,8 @@ string EngineDeviceDetectionTests::getRandomKeyWithMatchingPrefix(
 }
 
 void EngineDeviceDetectionTests::randomWithEvidence(int count) {
+	ASSERT_FALSE(userAgents.empty()) <<
+		"No User-Agents were read from the evidence file.";
 	string userAgentKey = "header.user-agent";
 	EngineDeviceDetection *engine = (EngineDeviceDetection*)getEngine();
 	const vector<string> *keys = engine->getKeys();

@@ -687,6 +687,8 @@ void EngineIpIntelligenceTests::boundIpAddressPresent(const char *ipAddress) {
 }
 
 void EngineIpIntelligenceTests::randomIpAddressPresent(int count) {
+	ASSERT_FALSE(ipAddresses.empty()) <<
+		"No IP addresses were read from the evidence file.";
 	auto const engineIpi = (EngineIpi*)getEngine();
 
 	for (int i = 0; i < count; i++) {
