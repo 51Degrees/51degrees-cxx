@@ -245,12 +245,23 @@ static bool isOtherThreadMeasuring() {
 #endif
 }
 
-static void trackAllocation(void* pointer, size_t size) {
+/**
+ * Counts and records the memory at pointer. Returns false if there is no
+ * memory for the record, and then counts nothing, so the caller frees the
+ * memory and returns none, as an allocation with no memory does.
+ */
+static bool trackAllocation(void* pointer, size_t size) {
 	allocation *record, *stale;
 	int shard;
 
 	if (pointer == NULL) {
-		return;
+		return true;
+	}
+
+	// Create a new tree node to record the allocation.
+	record = (allocation*)malloc(sizeof(allocation));
+	if (record == NULL) {
+		return false;
 	}
 
 	// Check and count under one lock, so a measurement can't start or stop
@@ -259,7 +270,8 @@ static void trackAllocation(void* pointer, size_t size) {
 	STATE_LOCK();
 	if (isOtherThreadMeasuring()) {
 		STATE_UNLOCK();
-		return;
+		free(record);
+		return true;
 	}
 	state.allocated += size;
 	if (state.allocated > state.max) {
@@ -267,10 +279,7 @@ static void trackAllocation(void* pointer, size_t size) {
 	}
 	STATE_UNLOCK();
 
-	// Create a new tree node to record the allocation.
-	record = (allocation*)malloc(sizeof(allocation));
 	shard = getShardFromPointer(pointer);
-	assert(record != NULL);
 	assert(shard < FIFTYONE_DEGREES_MEMORY_TRACKER_SHARDS);
 	fiftyoneDegreesTreeNodeInit(&record->tree, &state.roots[shard]);
 	record->tree.key = getKeyFromPointer(pointer);
@@ -289,6 +298,7 @@ static void trackAllocation(void* pointer, size_t size) {
 	fiftyoneDegreesTreeInsert(&record->tree);
 	SHARD_UNLOCK(shard);
 	free(stale);
+	return true;
 }
 
 static void untrackAllocation(void *pointer) {
@@ -337,7 +347,10 @@ void* fiftyoneDegreesMemoryTrackingMallocAligned(
 	void* pointer;
 	ensureSetUp();
 	pointer = MemoryStandardMallocAligned(alignment, size);
-	trackAllocation(pointer, size + size % alignment);
+	if (trackAllocation(pointer, size + size % alignment) == false) {
+		MemoryStandardFreeAligned(pointer);
+		return NULL;
+	}
 	return pointer;
 }
 
@@ -345,7 +358,10 @@ void* fiftyoneDegreesMemoryTrackingMalloc(size_t size) {
 	void* pointer;
 	ensureSetUp();
 	pointer = MemoryStandardMalloc(size);
-	trackAllocation(pointer, size);
+	if (trackAllocation(pointer, size) == false) {
+		MemoryStandardFree(pointer);
+		return NULL;
+	}
 	return pointer;
 }
 

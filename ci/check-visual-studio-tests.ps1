@@ -34,11 +34,11 @@ $Projects = @{
 
 # Test folders with no Visual Studio project. test/both links both products
 # into one program, test/common/leak checks the leak sanitizer, which only
-# Linux builds use, test/common/performance holds a benchmark, test/dd/tools
-# runs a tool from a CMake script, and test/install builds against an install
-# of the libraries.
-$NoProject = @('test/both', 'test/common/leak', 'test/common/performance',
-    'test/dd/tools', 'test/install')
+# Linux builds use, test/common/tracker replaces malloc with the GNU linker,
+# test/common/performance holds a benchmark, test/dd/tools runs a tool from a
+# CMake script, and test/install builds against an install of the libraries.
+$NoProject = @('test/both', 'test/common/leak', 'test/common/tracker',
+    'test/common/performance', 'test/dd/tools', 'test/install')
 
 function Get-RelativePath([string]$Path) {
     [IO.Path]::GetRelativePath($RepoPath, $Path) -replace '\\', '/'
