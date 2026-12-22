@@ -75,6 +75,7 @@ namespace FiftyoneDegrees {
 		 */
 		class ResultsDeviceDetection : public ResultsBase {
 			friend class ::EngineDeviceDetectionTests;
+			friend class WebBotAuth;
 		public:
 			/**
 			 * @name Constructor

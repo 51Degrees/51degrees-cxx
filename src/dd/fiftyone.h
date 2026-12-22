@@ -47,6 +47,7 @@
 #include "results-dd.h"
 #include "transform.h"
 #include "gethighentropyvalues.h"
+#include "webbotauth.h"
 
 MAP_TYPE(ConfigDeviceDetection)
 MAP_TYPE(ResultsDeviceDetection)
@@ -80,6 +81,9 @@ MAP_TYPE(TransformIterateResult)
 #define GhevDeviceDetectionInit fiftyoneDegreesGhevDeviceDetectionInit /**< Synonym for fiftyoneDegreesGhevDeviceDetectionInit */
 #define GhevDeviceDetectionAllPresent fiftyoneDegreesGhevDeviceDetectionAllPresent /**< Synonym for fiftyoneDegreesGhevDeviceDetectionAllPresent */
 #define GhevDeviceDetectionOverride fiftyoneDegreesGhevDeviceDetectionOverride /**< Synonym for fiftyoneDegreesGhevDeviceDetectionOverride */
+#define WebBotAuthHasSignature fiftyoneDegreesWebBotAuthHasSignature /**< Synonym for fiftyoneDegreesWebBotAuthHasSignature */
+#define WebBotAuthSetIsCrawler fiftyoneDegreesWebBotAuthSetIsCrawler /**< Synonym for fiftyoneDegreesWebBotAuthSetIsCrawler */
+#define WebBotAuthSetIsCrawlerFromHeaders fiftyoneDegreesWebBotAuthSetIsCrawlerFromHeaders /**< Synonym for fiftyoneDegreesWebBotAuthSetIsCrawlerFromHeaders */
 
 /**
  * @}

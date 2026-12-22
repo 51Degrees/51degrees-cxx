@@ -4949,11 +4949,13 @@ fiftyoneDegreesResultsHash* fiftyoneDegreesResultsHashCreate(
 	// no longer has to work the size out from the evidence, which is what
 	// left values, in particular those empty values, unapplied. A caller
 	// asking for more still gets what it asks for, and a caller asking for
-	// none still gets none, which is how overrides are turned off.
-	if (overridesCapacity > 0 &&
-		dataSet->b.b.overridable != NULL &&
-		dataSet->b.b.overridable->count > overridesCapacity) {
-		overridesCapacity = dataSet->b.b.overridable->count;
+	// none still gets none, which is how overrides are turned off. One more
+	// value than the evidence can fill is kept for the caller, so that
+	// IsCrawler can always be set for a Web Bot Auth signature.
+	const uint32_t overridesNeeded = 1 + (dataSet->b.b.overridable != NULL ?
+		dataSet->b.b.overridable->count : 0);
+	if (overridesCapacity > 0 && overridesNeeded > overridesCapacity) {
+		overridesCapacity = overridesNeeded;
 	}
 
 	// Create a new instance of results with a result for each component in the
