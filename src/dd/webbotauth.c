@@ -51,6 +51,7 @@ typedef struct member_t {
 	const char *key;
 	size_t keyLength;
 	bool tagged;
+	bool bytes;
 	size_t position;
 } member;
 
@@ -354,6 +355,7 @@ static bool parseDictionary(
 			return false;
 		}
 		current.tagged = false;
+		current.bytes = false;
 		current.position = found->count;
 		innerList = false;
 		if (atEnd(&p) == false && *p.next == '=') {
@@ -364,8 +366,11 @@ static bool parseDictionary(
 					return false;
 				}
 			}
-			else if (parseBareItem(&p, NULL) == false) {
-				return false;
+			else {
+				current.bytes = atEnd(&p) == false && *p.next == ':';
+				if (parseBareItem(&p, NULL) == false) {
+					return false;
+				}
 			}
 		}
 		if (parseParameters(&p, &current.tagged) == false) {
@@ -447,12 +452,14 @@ static bool readMembers(
 	return true;
 }
 
-// Whether a Signature-Input member that counts, being the last with its key
-// as RFC 8941 section 4.2.2 says, is tagged and has a Signature member with
-// the same key. Both are sorted by key.
+// Whether a Signature-Input member that counts is tagged and has a Signature
+// member with the same key whose value is a Byte Sequence. Where a key
+// repeats, the last member with it counts, as RFC 8941 section 4.2.2 says. A
+// Signature member's value is the signature, a Byte Sequence (RFC 9421
+// section 4.2). Both are sorted by key, and members with the same key by
+// position.
 static bool anyTaggedSigned(const members *inputs, const members *signatures) {
 	size_t i, s = 0;
-	int difference;
 	for (i = 0; i < inputs->count; i++) {
 		if (i + 1 < inputs->count &&
 			sameKey(&inputs->items[i], &inputs->items[i + 1])) {
@@ -461,17 +468,20 @@ static bool anyTaggedSigned(const members *inputs, const members *signatures) {
 		if (inputs->items[i].tagged == false) {
 			continue;
 		}
-		while (s < signatures->count) {
-			difference = compareMembers(
-				&signatures->items[s],
-				&inputs->items[i]);
-			if (sameKey(&signatures->items[s], &inputs->items[i])) {
-				return true;
-			}
-			if (difference > 0) {
-				break;
-			}
+		while (s < signatures->count &&
+			compareMembers(&signatures->items[s], &inputs->items[i]) < 0 &&
+			sameKey(&signatures->items[s], &inputs->items[i]) == false) {
 			s++;
+		}
+		while (s + 1 < signatures->count &&
+			sameKey(&signatures->items[s], &inputs->items[i]) &&
+			sameKey(&signatures->items[s + 1], &inputs->items[i])) {
+			s++;
+		}
+		if (s < signatures->count &&
+			sameKey(&signatures->items[s], &inputs->items[i]) &&
+			signatures->items[s].bytes) {
+			return true;
 		}
 	}
 	return false;

@@ -48,8 +48,9 @@ using std::vector;
  * \xHH the byte HH. <absent> is a header the request does not have and
  * <empty> one with no value. Lines starting # are comments. The expected
  * answers are those of the agent signature element in the .NET Pipeline,
- * except the inner-list-rule cases and tag-as-token, where RFC 9421 decides,
- * so the corpus is also the parity check between the two.
+ * except the inner-list-rule and byte-sequence-rule cases and tag-as-token,
+ * where RFC 9421 decides, so the corpus is also the parity check between
+ * the two.
  */
 
 static const char corpusFolder[] = "test/dd/hash";
@@ -227,6 +228,20 @@ TEST(WebBotAuth, TagAsTokenDoesNotCount) {
 
 TEST(WebBotAuth, InnerListWithoutTagDoesNotCount) {
 	EXPECT_FALSE(inputCounts("sig1=(\"@authority\")"));
+}
+
+/*
+ * A Signature member's value is the signature, a Byte Sequence (RFC 9421
+ * section 4.2), so a member of any other kind is no signature for its label.
+ */
+TEST(WebBotAuth, SignatureMustBeByteSequence) {
+	const char input[] = "sig1=(\"@authority\");tag=\"web-bot-auth\"";
+	EXPECT_TRUE(FiftyoneDegrees::DeviceDetection::WebBotAuth::hasSignature(
+		"sig1=:AAAA:", input));
+	EXPECT_FALSE(FiftyoneDegrees::DeviceDetection::WebBotAuth::hasSignature(
+		"sig1=?1", input));
+	EXPECT_FALSE(FiftyoneDegrees::DeviceDetection::WebBotAuth::hasSignature(
+		"sig1=abc", input));
 }
 
 /*

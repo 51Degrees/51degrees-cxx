@@ -41,10 +41,14 @@
  * section 4.1), the tag parameter is a String (RFC 9421 section 2.3), and
  * a Web Bot Auth signature's tag is web-bot-auth (section 5.2 of
  * draft-ietf-webbotauth-httpsig-protocol-01). So a member of any other
- * kind, and a tag written as a Token, do not count. The sources are:
+ * kind, and a tag written as a Token, do not count. The Signature member is
+ * the signature, a Byte Sequence (RFC 9421 section 4.2), so a Signature
+ * member of any other kind does not count either. Where a key repeats in
+ * either header, the last member with it counts. The sources are:
  *
  * - https://www.rfc-editor.org/rfc/rfc9421#section-2.3
  * - https://www.rfc-editor.org/rfc/rfc9421#section-4.1
+ * - https://www.rfc-editor.org/rfc/rfc9421#section-4.2
  * - https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01#section-5.2
  *
  * Both headers are read as RFC 8941 structured field dictionaries, as RFC

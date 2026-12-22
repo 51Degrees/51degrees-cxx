@@ -3,7 +3,9 @@
 # agent signature element of the .NET Pipeline, which the parity check runs
 # over this file, except where RFC 9421 decides. Those are the cases named
 # inner-list-rule, as section 4.1 makes only an Inner List member a
-# signature input, and tag-as-token, as section 2.3 makes tag a String. The
+# signature input, byte-sequence-rule, as section 4.2 makes a Signature
+# member a Byte Sequence, and tag-as-token, as section 2.3 makes tag a
+# String. The
 # outcome cases were signed with the RFC 9421 test Ed25519 key, and the .NET
 # element gives the outcome each is named for.
 # Header reading, each with a case that counts and one that doesn't.
@@ -11,7 +13,7 @@ absent-both	0	key	none	<absent>	<absent>
 empty-both	0	key	none	<empty>	<empty>
 empty-signature	0	key	none	<empty>	sig1=("@authority");tag="web-bot-auth"
 empty-signature-input	0	key	none	sig1=:AAAA:	<empty>
-spaces-only-signature	0	key	none	   	sig1=("@authority");tag="web-bot-auth"
+spaces-only-signature	0	key	none	\x20\x20\x20	sig1=("@authority");tag="web-bot-auth"
 minimal	1	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
 tag-as-token	0	key	none	sig1=:AAAA:	sig1=("@authority");tag=web-bot-auth
 tag-upper-case	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="Web-Bot-Auth"
@@ -42,10 +44,9 @@ label-star	1	key	none	*a.b_c-d=:AAAA:	*a.b_c-d=("@authority");tag="web-bot-auth"
 label-digit-first	0	key	none	1a=:AAAA:	1a=("@authority");tag="web-bot-auth"
 second-member-tagged	1	key	none	sig1=:AAAA:, sig2=:BBBB:	sig1=("@authority");tag="other", sig2=("@authority");tag="web-bot-auth"
 tagged-member-signature-later	1	key	none	sig9=:AAAA:, sig2=:AAAA:, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
-signature-value-not-bytes	1	key	none	sig1=1	sig1=("@authority");tag="web-bot-auth"
 leading-spaces	1	key	none	   sig1=:AAAA:	   sig1=("@authority");tag="web-bot-auth"
 leading-tab	0	key	none	\tsig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
-trailing-spaces	1	key	none	sig1=:AAAA:   	sig1=("@authority");tag="web-bot-auth"   
+trailing-spaces	1	key	none	sig1=:AAAA:\x20\x20\x20	sig1=("@authority");tag="web-bot-auth"\x20\x20\x20
 trailing-tab	1	key	none	sig1=:AAAA:\t	sig1=("@authority");tag="web-bot-auth"\t
 comma-with-tabs	1	key	none	sig0=:AAAA:\t,\tsig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
 comma-no-space	1	key	none	sig0=:AAAA:,sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
@@ -78,16 +79,16 @@ bytes-space	0	key	none	sig1=:YW Jj:	sig1=("@authority");tag="web-bot-auth"
 bytes-url-safe	0	key	none	sig1=:YW-j:	sig1=("@authority");tag="web-bot-auth"
 bytes-unterminated	0	key	none	sig1=:YWJj	sig1=("@authority");tag="web-bot-auth"
 # Numbers, RFC 8941 section 4.2.4.
-integer-15-digits	1	key	none	sig1=123456789012345	sig1=("@authority");tag="web-bot-auth"
-integer-16-digits	0	key	none	sig1=1234567890123456	sig1=("@authority");tag="web-bot-auth"
-integer-negative	1	key	none	sig1=-42	sig1=("@authority");tag="web-bot-auth"
-integer-minus-only	0	key	none	sig1=-	sig1=("@authority");tag="web-bot-auth"
-integer-leading-zeros	1	key	none	sig1=007	sig1=("@authority");tag="web-bot-auth"
-decimal-max	1	key	none	sig1=123456789012.123	sig1=("@authority");tag="web-bot-auth"
-decimal-13-integer-digits	0	key	none	sig1=1234567890123.1	sig1=("@authority");tag="web-bot-auth"
-decimal-4-fraction-digits	0	key	none	sig1=1.1234	sig1=("@authority");tag="web-bot-auth"
-decimal-no-fraction	0	key	none	sig1=1.	sig1=("@authority");tag="web-bot-auth"
-decimal-two-points	0	key	none	sig1=1.2.3	sig1=("@authority");tag="web-bot-auth"
+integer-15-digits	1	key	none	x=123456789012345, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+integer-16-digits	0	key	none	x=1234567890123456, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+integer-negative	1	key	none	x=-42, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+integer-minus-only	0	key	none	x=-, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+integer-leading-zeros	1	key	none	x=007, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+decimal-max	1	key	none	x=123456789012.123, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+decimal-13-integer-digits	0	key	none	x=1234567890123.1, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+decimal-4-fraction-digits	0	key	none	x=1.1234, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+decimal-no-fraction	0	key	none	x=1., sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+decimal-two-points	0	key	none	x=1.2.3, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
 created-parameter-large	1	key	none	sig1=:AAAA:	sig1=("@authority");created=999999999999999;tag="web-bot-auth"
 created-parameter-too-large	0	key	none	sig1=:AAAA:	sig1=("@authority");created=9999999999999999;tag="web-bot-auth"
 # Strings, booleans, tokens and inner lists.
@@ -96,12 +97,12 @@ string-delete	0	key	none	sig1=:AAAA:	sig1=("@authority");nonce="a\x7fb";tag="web
 string-high-byte	0	key	none	sig1=:AAAA:	sig1=("@authority");nonce="caf\xc3\xa9";tag="web-bot-auth"
 string-escapes	1	key	none	sig1=:AAAA:	sig1=("@authority");nonce="a\\"b\\\\c";tag="web-bot-auth"
 string-unterminated	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth
-boolean-true	1	key	none	sig1=?1	sig1=("@authority");tag="web-bot-auth"
-boolean-two	0	key	none	sig1=?2	sig1=("@authority");tag="web-bot-auth"
-boolean-missing	0	key	none	sig1=?	sig1=("@authority");tag="web-bot-auth"
-token-punctuation	1	key	none	sig1=a!#$%&'*+-.^_`|~:/b	sig1=("@authority");tag="web-bot-auth"
-token-star	1	key	none	sig1=*a	sig1=("@authority");tag="web-bot-auth"
-token-bad-start	0	key	none	sig1=!a	sig1=("@authority");tag="web-bot-auth"
+boolean-true	1	key	none	x=?1, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+boolean-two	0	key	none	x=?2, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+boolean-missing	0	key	none	x=?, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+token-punctuation	1	key	none	x=a!#$%&'*+-.^_`|~:/b, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+token-star	1	key	none	x=*a, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+token-bad-start	0	key	none	x=!a, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
 inner-list-empty	1	key	none	sig1=:AAAA:	sig1=();tag="web-bot-auth"
 inner-list-two	1	key	none	sig1=:AAAA:	sig1=("@authority" "@path");tag="web-bot-auth"
 inner-list-spaces	1	key	none	sig1=:AAAA:	sig1=(  "@authority"   "@path"  );tag="web-bot-auth"
@@ -110,7 +111,15 @@ inner-list-tab	0	key	none	sig1=:AAAA:	sig1=("@authority"\t"@path");tag="web-bot-
 inner-list-unterminated	0	key	none	sig1=:AAAA:	sig1=("@authority";tag="web-bot-auth"
 inner-list-nested	0	key	none	sig1=:AAAA:	sig1=(("@authority"));tag="web-bot-auth"
 inner-list-item-params	1	key	none	sig1=:AAAA:	sig1=("signature-agent";key="agent1" "@authority";req);tag="web-bot-auth"
-inner-list-in-signature	1	key	none	sig1=(1 2)	sig1=("@authority");tag="web-bot-auth"
+byte-sequence-rule-inner-list	0	key	none	sig1=(1 2)	sig1=("@authority");tag="web-bot-auth"
+# RFC 9421 section 4.2, a Signature member's value is a Byte Sequence.
+byte-sequence-rule-bytes	1	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+byte-sequence-rule-boolean	0	key	none	sig1=?1	sig1=("@authority");tag="web-bot-auth"
+byte-sequence-rule-token	0	key	none	sig1=abc	sig1=("@authority");tag="web-bot-auth"
+byte-sequence-rule-integer	0	key	none	sig1=1	sig1=("@authority");tag="web-bot-auth"
+byte-sequence-rule-bytes-with-parameter	1	key	none	sig1=:AAAA:;x=1	sig1=("@authority");tag="web-bot-auth"
+byte-sequence-rule-last-not-bytes	0	key	none	sig1=:AAAA:, sig1=1	sig1=("@authority");tag="web-bot-auth"
+byte-sequence-rule-last-bytes	1	key	none	sig1=1, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
 # Many members, more than are held without an allocation.
 many-members-last-tagged	1	key	none	m01=:AAAA:, m02=:AAAA:, m03=:AAAA:, m04=:AAAA:, m05=:AAAA:, m06=:AAAA:, m07=:AAAA:, m08=:AAAA:, m09=:AAAA:, m10=:AAAA:, m11=:AAAA:, m12=:AAAA:	m01=(), m02=(), m03=(), m04=(), m05=(), m06=(), m07=(), m08=(), m09=(), m10=(), m11=(), m12=();tag="web-bot-auth"
 many-members-none-signed	0	key	none	m01=:AAAA:, m02=:AAAA:, m03=:AAAA:, m04=:AAAA:, m05=:AAAA:, m06=:AAAA:, m07=:AAAA:, m08=:AAAA:, m09=:AAAA:, m10=:AAAA:, m11=:AAAA:	m01=(), m02=(), m03=(), m04=(), m05=(), m06=(), m07=(), m08=(), m09=(), m10=(), m11=(), m12=();tag="web-bot-auth"
