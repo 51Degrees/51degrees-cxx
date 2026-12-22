@@ -245,6 +245,16 @@ TEST(WebBotAuth, SignatureMustBeByteSequence) {
 }
 
 /*
+ * A component identifier that occurs twice in a signature input fails
+ * verification (RFC 9421 section 2.1). The check reads the headers and does
+ * not verify the signature, so the request still counts.
+ */
+TEST(WebBotAuth, RepeatedComponentIdentifierCounts) {
+	EXPECT_TRUE(inputCounts(
+		"sig1=(\"@method\" \"@method\");tag=\"web-bot-auth\""));
+}
+
+/*
  * A header value is a byte range, so nothing past its length is read, and
  * the value needs no terminating NUL.
  */

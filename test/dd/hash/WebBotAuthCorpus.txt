@@ -112,6 +112,9 @@ inner-list-unterminated	0	key	none	sig1=:AAAA:	sig1=("@authority";tag="web-bot-a
 inner-list-nested	0	key	none	sig1=:AAAA:	sig1=(("@authority"));tag="web-bot-auth"
 inner-list-item-params	1	key	none	sig1=:AAAA:	sig1=("signature-agent";key="agent1" "@authority";req);tag="web-bot-auth"
 byte-sequence-rule-inner-list	0	key	none	sig1=(1 2)	sig1=("@authority");tag="web-bot-auth"
+# RFC 9421 section 2.1 forbids a repeated component identifier, which fails
+# verification. The check doesn't verify, so the request still counts.
+repeated-component-identifier	1	key	none	sig1=:AAAA:	sig1=("@method" "@method");tag="web-bot-auth"
 # RFC 9421 section 4.2, a Signature member's value is a Byte Sequence.
 byte-sequence-rule-bytes	1	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
 byte-sequence-rule-boolean	0	key	none	sig1=?1	sig1=("@authority");tag="web-bot-auth"
