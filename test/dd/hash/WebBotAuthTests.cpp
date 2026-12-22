@@ -201,6 +201,29 @@ TEST(WebBotAuth, CorpusCases) {
 }
 
 /*
+ * A Signature-Input member is the covered components as an Inner List, with
+ * the signature parameters on it (RFC 9421 section 4.1), and tag is one of
+ * those parameters (draft-ietf-webbotauth-httpsig-protocol-01 section 5.2).
+ * So the tag counts only on an Inner List.
+ */
+static bool inputCounts(const char *input) {
+	return FiftyoneDegrees::DeviceDetection::WebBotAuth::hasSignature(
+		"sig1=:AAAA:", input);
+}
+
+TEST(WebBotAuth, BareItemWithTagDoesNotCount) {
+	EXPECT_FALSE(inputCounts("sig1=?1;tag=\"web-bot-auth\""));
+}
+
+TEST(WebBotAuth, InnerListWithTagCounts) {
+	EXPECT_TRUE(inputCounts("sig1=(\"@authority\");tag=\"web-bot-auth\""));
+}
+
+TEST(WebBotAuth, InnerListWithoutTagDoesNotCount) {
+	EXPECT_FALSE(inputCounts("sig1=(\"@authority\")"));
+}
+
+/*
  * A header value is a byte range, so nothing past its length is read, and
  * the value needs no terminating NUL.
  */

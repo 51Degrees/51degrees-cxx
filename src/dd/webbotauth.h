@@ -34,9 +34,12 @@
  * An automated agent that signs its requests under the IETF Web Bot Auth
  * protocol says that it is an agent, whatever its User-Agent header says. A
  * request carries a Web Bot Auth signature when it has both a Signature and
- * a Signature-Input header, and a member of Signature-Input has the
- * parameter tag="web-bot-auth" and a label that is also a member of
- * Signature. See section 5.2 of
+ * a Signature-Input header, and a member of Signature-Input is an Inner
+ * List with the parameter tag="web-bot-auth" and a label that is also a
+ * member of Signature. A Signature-Input member is an Inner List of the
+ * covered components with the signature parameters on it, as RFC 9421
+ * section 4.1 says, so a member of any other kind does not count. See
+ * https://www.rfc-editor.org/rfc/rfc9421#section-4.1 and section 5.2 of
  * https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01#section-5.2
  *
  * Both headers are read as RFC 8941 structured field dictionaries, as RFC

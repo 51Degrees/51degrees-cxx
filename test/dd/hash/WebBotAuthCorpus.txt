@@ -1,7 +1,8 @@
 # Cases for the Web Bot Auth check in src/dd/webbotauth.h. The format is
 # described at the top of WebBotAuthTests.cpp. The expected answers match the
 # agent signature element of the .NET Pipeline, which the parity check runs
-# over this file. The outcome cases were signed with the RFC 9421 test
+# over this file, except for the cases marked inner-list, where RFC 9421
+# section 4.1 decides that only an Inner List member is a signature input. The outcome cases were signed with the RFC 9421 test
 # Ed25519 key, and the .NET element gives the outcome each is named for.
 # Header reading, each with a case that counts and one that doesn't.
 absent-both	0	key	none	<absent>	<absent>
@@ -22,8 +23,11 @@ tag-number	0	key	none	sig1=:AAAA:	sig1=("@authority");tag=1
 tag-repeated-last-other	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth";tag="other"
 tag-repeated-last-wba	1	key	none	sig1=:AAAA:	sig1=("@authority");tag="other";tag="web-bot-auth"
 tag-on-inner-item	0	key	none	sig1=:AAAA:	sig1=("@authority";tag="web-bot-auth")
-tag-on-item-member	1	key	none	sig1=:AAAA:	sig1=1;tag="web-bot-auth"
-tag-on-bare-key	1	key	none	sig1	sig1;tag="web-bot-auth"
+inner-list-rule-item-member	0	key	none	sig1=:AAAA:	sig1=1;tag="web-bot-auth"
+inner-list-rule-bare-key	0	key	none	sig1	sig1;tag="web-bot-auth"
+inner-list-rule-boolean-item	0	key	none	sig1=:AAAA:	sig1=?1;tag="web-bot-auth"
+inner-list-rule-tagged	1	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+inner-list-rule-untagged	0	key	none	sig1=:AAAA:	sig1=("@authority")
 tag-param-upper-key	0	key	none	sig1=:AAAA:	sig1=("@authority");Tag="web-bot-auth"
 param-space-after-semicolon	1	key	none	sig1=:AAAA:	sig1=("@authority");  tag="web-bot-auth"
 param-space-before-semicolon	0	key	none	sig1=:AAAA:	sig1=("@authority") ;tag="web-bot-auth"

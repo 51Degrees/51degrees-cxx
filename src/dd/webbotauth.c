@@ -352,6 +352,7 @@ static bool parseDictionary(
 		(const unsigned char*)value,
 		(const unsigned char*)value + length };
 	member current;
+	bool innerList;
 	found->count = 0;
 	skipSpaces(&p);
 	while (atEnd(&p) == false) {
@@ -360,9 +361,11 @@ static bool parseDictionary(
 		}
 		current.tagged = false;
 		current.position = found->count;
+		innerList = false;
 		if (atEnd(&p) == false && *p.next == '=') {
 			p.next++;
 			if (atEnd(&p) == false && *p.next == '(') {
+				innerList = true;
 				if (parseInnerList(&p) == false) {
 					return false;
 				}
@@ -374,6 +377,10 @@ static bool parseDictionary(
 		if (parseParameters(&p, &current.tagged) == false) {
 			return false;
 		}
+		// A signature input is an Inner List with the signature parameters
+		// on it (RFC 9421 section 4.1), so a tag on any other member is no
+		// signature's tag.
+		current.tagged = current.tagged && innerList;
 		if (found->items != NULL) {
 			found->items[found->count] = current;
 		}
