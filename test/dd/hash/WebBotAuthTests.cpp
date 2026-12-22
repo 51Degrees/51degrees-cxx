@@ -220,6 +220,36 @@ TEST(WebBotAuth, ReadsOnlyTheLengthGiven) {
 }
 
 /*
+ * Headers far longer than any agent sends, and with many more members than
+ * are held without an allocation, are read in full. The tagged member is
+ * last in Signature-Input and first in Signature, so it is found only once
+ * both are read and sorted.
+ */
+TEST(WebBotAuth, LongValuesAndManyMembers) {
+	const int members = 2000;
+	const string nonce(4096, 'n');
+	string signature = "tagged=:AAAA:";
+	string input;
+	for (int i = 0; i < members; i++) {
+		string label = "m" + std::to_string(i);
+		signature += ", " + label + "=:AAAA:";
+		input += label + "=(\"@authority\");nonce=\"" + nonce + "\", ";
+	}
+	input += "tagged=();tag=\"web-bot-auth\"";
+	EXPECT_TRUE(FiftyoneDegrees::DeviceDetection::WebBotAuth::hasSignature(
+		signature, input));
+
+	// The same with the tagged member missing from Signature.
+	string notSigned = signature.substr(strlen("tagged=:AAAA:, "));
+	EXPECT_FALSE(FiftyoneDegrees::DeviceDetection::WebBotAuth::hasSignature(
+		notSigned, input));
+
+	// And with one byte that can't be read at the very end.
+	EXPECT_FALSE(FiftyoneDegrees::DeviceDetection::WebBotAuth::hasSignature(
+		signature, input + "\x01"));
+}
+
+/*
  * IsCrawler as Hash results give it, for a desktop Chrome request, with and
  * without a Web Bot Auth signature.
  */
@@ -545,6 +575,30 @@ TEST_F(WebBotAuthHashTests, ResetClearsTheValue) {
 	ResultsHashFromEvidence(results, evidence, exception);
 	EXCEPTION_THROW;
 	EXPECT_EQ("False", value(results, isCrawler));
+	ResultsHashFree(results);
+	EvidenceFree(evidence);
+}
+
+/*
+ * The Lite data file has no IsCrawler property, so there is nothing in the
+ * results to set. The check still says the request carries a signature, so
+ * the caller can answer IsCrawler itself, and the results are unchanged.
+ */
+TEST_F(WebBotAuthHashTests, DataFileWithoutIsCrawler) {
+	const string lite = GetFilePath(_dataFolderName, "51Degrees-LiteV4.1.hash");
+	ASSERT_FALSE(lite.empty()) << "The Lite data file was not found.";
+	dataFilePath = lite;
+	init(nullptr);
+	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
+	ResultsHash *results = detect(1, evidence);
+	DataSetHash *dataSet = (DataSetHash*)results->b.b.dataSet;
+	ASSERT_LT(PropertiesGetAvailableIndexFromName(
+		dataSet->b.b.available, isCrawler), 0) <<
+		"The Lite file was expected to have no IsCrawler property.";
+	string before = json(results);
+	EXPECT_TRUE(apply(verified(), results));
+	EXPECT_EQ(0u, results->b.b.overrides->count);
+	EXPECT_EQ(before, json(results));
 	ResultsHashFree(results);
 	EvidenceFree(evidence);
 }
