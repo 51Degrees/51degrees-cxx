@@ -150,10 +150,9 @@ static bool parseString(parser *p, bool *tagged) {
 	return false;
 }
 
-// RFC 8941 section 4.2.6. A token may hold the tag as well, as the HTTP
-// message signature parsers this follows accept either form.
-static bool parseToken(parser *p, bool *tagged) {
-	const unsigned char *start = p->next;
+// RFC 8941 section 4.2.6. A Token is never the Web Bot Auth tag, because
+// the tag parameter is a String (RFC 9421 section 2.3).
+static bool parseToken(parser *p) {
 	p->next++;
 	while (atEnd(p) == false && (
 		isAlpha(*p->next) ||
@@ -161,11 +160,6 @@ static bool parseToken(parser *p, bool *tagged) {
 		(*p->next != '\0' &&
 			strchr("!#$%&'*+-.^_`|~:/", *p->next) != NULL))) {
 		p->next++;
-	}
-	if (tagged != NULL) {
-		*tagged =
-			(size_t)(p->next - start) == sizeof(tagWebBotAuth) - 1 &&
-			memcmp(start, tagWebBotAuth, sizeof(tagWebBotAuth) - 1) == 0;
 	}
 	return true;
 }
@@ -285,7 +279,7 @@ static bool parseBareItem(parser *p, bool *tagged) {
 		return parseNumber(p);
 	}
 	if (isAlpha(c) || c == '*') {
-		return parseToken(p, tagged);
+		return parseToken(p);
 	}
 	return false;
 }

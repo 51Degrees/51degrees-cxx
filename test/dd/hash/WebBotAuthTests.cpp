@@ -47,8 +47,9 @@ using std::vector;
  * Signature-Input header values. In a value, \\ is a backslash, \t a tab and
  * \xHH the byte HH. <absent> is a header the request does not have and
  * <empty> one with no value. Lines starting # are comments. The expected
- * answers are those of the agent signature element in the .NET Pipeline, so
- * the corpus is also the parity check between the two.
+ * answers are those of the agent signature element in the .NET Pipeline,
+ * except the inner-list-rule cases and tag-as-token, where RFC 9421 decides,
+ * so the corpus is also the parity check between the two.
  */
 
 static const char corpusFolder[] = "test/dd/hash";
@@ -219,6 +220,11 @@ TEST(WebBotAuth, InnerListWithTagCounts) {
 	EXPECT_TRUE(inputCounts("sig1=(\"@authority\");tag=\"web-bot-auth\""));
 }
 
+TEST(WebBotAuth, TagAsTokenDoesNotCount) {
+	// The tag parameter is a String (RFC 9421 section 2.3).
+	EXPECT_FALSE(inputCounts("sig1=(\"@authority\");tag=web-bot-auth"));
+}
+
 TEST(WebBotAuth, InnerListWithoutTagDoesNotCount) {
 	EXPECT_FALSE(inputCounts("sig1=(\"@authority\")"));
 }
@@ -299,7 +305,7 @@ public:
 protected:
 	void init(const char *required) {
 		EXCEPTION_CREATE;
-		if (initialised) {
+		if (initialized) {
 			ResourceManagerFree(&manager);
 		}
 		PropertiesRequired properties = PropertiesDefault;
@@ -312,7 +318,7 @@ protected:
 			dataFilePath.c_str(),
 			exception);
 		EXCEPTION_THROW;
-		initialised = true;
+		initialized = true;
 	}
 
 	// Results for a desktop Chrome request, with any further evidence.
@@ -362,11 +368,11 @@ protected:
 		return string(buffer.data());
 	}
 
-	static bool hasValues(ResultsHash *results, const char *property) {
+	// Whether IsCrawler has values, at the index Web Bot Auth gives, which
+	// works whether or not the data set has IsCrawler.
+	static bool isCrawlerHasValues(ResultsHash *results) {
 		EXCEPTION_CREATE;
-		DataSetHash *dataSet = (DataSetHash*)results->b.b.dataSet;
-		int index = PropertiesGetRequiredPropertyIndexFromName(
-			dataSet->b.b.available, property);
+		int index = WebBotAuthGetRequiredPropertyIndex(&results->b);
 		bool result = ResultsHashGetHasValues(results, index, exception);
 		EXCEPTION_THROW;
 		return result;
@@ -407,6 +413,21 @@ protected:
 		return found[0];
 	}
 
+	// Whether the data set has an IsCrawler property. The Lite file has not.
+	bool dataHasIsCrawler() {
+		DataSetHash *dataSet = (DataSetHash*)DataSetGet(&manager);
+		bool has = PropertiesGetAvailableIndexFromName(
+			dataSet->b.b.available, isCrawler) >= 0;
+		DataSetHashRelease(dataSet);
+		return has;
+	}
+
+	// IsCrawler as a string for a desktop Chrome with no signature: False
+	// where the data set has IsCrawler, and no value where it has not.
+	string unsignedIsCrawler() {
+		return dataHasIsCrawler() ? "False" : "";
+	}
+
 	vector<string> overridableNames() {
 		vector<string> names;
 		DataSetHash *dataSet = (DataSetHash*)DataSetGet(&manager);
@@ -422,7 +443,7 @@ protected:
 
 	string dataFilePath;
 	ResourceManager manager;
-	bool initialised = false;
+	bool initialized = false;
 	vector<WebBotAuthCase> cases;
 };
 
@@ -439,11 +460,12 @@ TEST_F(WebBotAuthHashTests, SignedDesktopChromeIsCrawler) {
 		ASSERT_TRUE(item.expected) << item.name;
 		EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
 		ResultsHash *results = detect(1, evidence);
-		EXPECT_EQ("False", value(results, isCrawler)) << dataFilePath <<
-			" should find that a desktop Chrome is no crawler.";
+		EXPECT_EQ(unsignedIsCrawler(), value(results, isCrawler)) <<
+			dataFilePath << " should find that a desktop Chrome is no "
+			"crawler.";
 		EXPECT_TRUE(apply(item, results)) << item.name;
 		EXPECT_EQ("True", value(results, isCrawler)) << item.name;
-		EXPECT_TRUE(hasValues(results, isCrawler)) << item.name;
+		EXPECT_TRUE(isCrawlerHasValues(results)) << item.name;
 		EXPECT_NE(string::npos,
 			json(results).find("\"IsCrawler\":\"True\"")) << item.name;
 		ResultsHashFree(results);
@@ -456,7 +478,8 @@ TEST_F(WebBotAuthHashTests, SignedDesktopChromeIsCrawler) {
  */
 TEST_F(WebBotAuthHashTests, SignedDesktopChromeIsCrawlerInCpp) {
 	using namespace FiftyoneDegrees;
-	Common::RequiredPropertiesConfig properties("IsCrawler,IsMobile");
+	const bool hasIsCrawler = dataHasIsCrawler();
+	Common::RequiredPropertiesConfig properties;
 	DeviceDetection::Hash::ConfigHash config;
 	DeviceDetection::Hash::EngineHash engine(
 		dataFilePath, &config, &properties);
@@ -465,11 +488,17 @@ TEST_F(WebBotAuthHashTests, SignedDesktopChromeIsCrawlerInCpp) {
 	for (const WebBotAuthCase &item : casesStartingWith("outcome-")) {
 		std::unique_ptr<DeviceDetection::Hash::ResultsHash> results(
 			engine.process(&evidence));
-		EXPECT_FALSE(*results->getValueAsBool(isCrawler)) << item.name;
+		Common::Value<bool> before =
+			DeviceDetection::WebBotAuth::getIsCrawler(results.get());
+		EXPECT_EQ(hasIsCrawler, before.hasValue()) << item.name;
+		if (before.hasValue()) {
+			EXPECT_FALSE(*before) << item.name;
+		}
 		EXPECT_TRUE(DeviceDetection::WebBotAuth::setIsCrawlerFromHeaders(
 			results.get(), item.signature, item.signatureInput)) <<
 			item.name;
-		Common::Value<bool> crawler = results->getValueAsBool(isCrawler);
+		Common::Value<bool> crawler =
+			DeviceDetection::WebBotAuth::getIsCrawler(results.get());
 		ASSERT_TRUE(crawler.hasValue()) << item.name;
 		EXPECT_TRUE(*crawler) << item.name;
 	}
@@ -491,7 +520,8 @@ TEST_F(WebBotAuthHashTests, NoSignatureIsUnchanged) {
 		}
 		ResultsHash *results = detect(1, evidence);
 		EXPECT_FALSE(apply(item, results)) << item.name;
-		EXPECT_EQ("False", value(results, isCrawler)) << item.name;
+		EXPECT_EQ(unsignedIsCrawler(), value(results, isCrawler)) <<
+			item.name;
 		EXPECT_EQ(expected, json(results)) << item.name;
 		ResultsHashFree(results);
 		checked++;
@@ -509,9 +539,17 @@ TEST_F(WebBotAuthHashTests, OnlyIsCrawlerChanges) {
 	string expected = json(reference);
 	ResultsHashFree(reference);
 	size_t at = expected.find("\"IsCrawler\":\"False\"");
-	ASSERT_NE(string::npos, at);
-	expected.replace(at, strlen("\"IsCrawler\":\"False\""),
-		"\"IsCrawler\":\"True\"");
+	if (at != string::npos) {
+		expected.replace(at, strlen("\"IsCrawler\":\"False\""),
+			"\"IsCrawler\":\"True\"");
+	}
+	else {
+		// A data set without IsCrawler gives it last.
+		ASSERT_FALSE(dataHasIsCrawler());
+		expected.insert(expected.size() - 1,
+			string(expected.size() > 2 ? "," : "") +
+			"\"IsCrawler\":\"True\"");
+	}
 	ResultsHash *results = detect(1, evidence);
 	EXPECT_TRUE(apply(verified(), results));
 	EXPECT_EQ(expected, json(results));
@@ -562,7 +600,7 @@ TEST_F(WebBotAuthHashTests, OverridesOffIsReported) {
 	EXPECT_FALSE(WebBotAuthSetIsCrawler(&results->b, exception));
 	EXPECT_TRUE(EXCEPTION_CHECK(
 		FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY));
-	EXPECT_EQ("False", value(results, isCrawler));
+	EXPECT_EQ(unsignedIsCrawler(), value(results, isCrawler));
 	ResultsHashFree(results);
 	EvidenceFree(evidence);
 }
@@ -599,7 +637,7 @@ TEST_F(WebBotAuthHashTests, ResetClearsTheValue) {
 	fiftyoneDegreesOverrideValuesReset(results->b.b.overrides);
 	ResultsHashFromEvidence(results, evidence, exception);
 	EXCEPTION_THROW;
-	EXPECT_EQ("False", value(results, isCrawler));
+	EXPECT_EQ(unsignedIsCrawler(), value(results, isCrawler));
 	ResultsHashFree(results);
 	EvidenceFree(evidence);
 }
@@ -612,7 +650,14 @@ TEST_F(WebBotAuthHashTests, ResetClearsTheValue) {
  */
 TEST_F(WebBotAuthHashTests, DataFileWithoutIsCrawler) {
 	const string lite = GetFilePath(_dataFolderName, "51Degrees-LiteV4.1.hash");
-	ASSERT_FALSE(lite.empty()) << "The Lite data file was not found.";
+	if (lite.empty()) {
+		// The Visual Studio test project builds against a googletest that
+		// has no skip, so the test reports why it checked nothing and
+		// returns.
+		SUCCEED() << "The Lite data file, which has no IsCrawler, was not "
+			"found, so there is nothing to check.";
+		return;
+	}
 	dataFilePath = lite;
 	init(nullptr);
 	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);

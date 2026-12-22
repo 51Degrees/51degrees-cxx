@@ -1,9 +1,11 @@
 # Cases for the Web Bot Auth check in src/dd/webbotauth.h. The format is
 # described at the top of WebBotAuthTests.cpp. The expected answers match the
 # agent signature element of the .NET Pipeline, which the parity check runs
-# over this file, except for the cases marked inner-list, where RFC 9421
-# section 4.1 decides that only an Inner List member is a signature input. The outcome cases were signed with the RFC 9421 test
-# Ed25519 key, and the .NET element gives the outcome each is named for.
+# over this file, except where RFC 9421 decides. Those are the cases named
+# inner-list-rule, as section 4.1 makes only an Inner List member a
+# signature input, and tag-as-token, as section 2.3 makes tag a String. The
+# outcome cases were signed with the RFC 9421 test Ed25519 key, and the .NET
+# element gives the outcome each is named for.
 # Header reading, each with a case that counts and one that doesn't.
 absent-both	0	key	none	<absent>	<absent>
 empty-both	0	key	none	<empty>	<empty>
@@ -11,7 +13,7 @@ empty-signature	0	key	none	<empty>	sig1=("@authority");tag="web-bot-auth"
 empty-signature-input	0	key	none	sig1=:AAAA:	<empty>
 spaces-only-signature	0	key	none	   	sig1=("@authority");tag="web-bot-auth"
 minimal	1	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
-tag-as-token	1	key	none	sig1=:AAAA:	sig1=("@authority");tag=web-bot-auth
+tag-as-token	0	key	none	sig1=:AAAA:	sig1=("@authority");tag=web-bot-auth
 tag-upper-case	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="Web-Bot-Auth"
 tag-longer	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth2"
 tag-shorter	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-aut"

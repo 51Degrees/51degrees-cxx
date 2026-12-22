@@ -35,18 +35,23 @@
  * protocol says that it is an agent, whatever its User-Agent header says. A
  * request carries a Web Bot Auth signature when it has both a Signature and
  * a Signature-Input header, and a member of Signature-Input is an Inner
- * List with the parameter tag="web-bot-auth" and a label that is also a
- * member of Signature. A Signature-Input member is an Inner List of the
- * covered components with the signature parameters on it, as RFC 9421
- * section 4.1 says, so a member of any other kind does not count. See
- * https://www.rfc-editor.org/rfc/rfc9421#section-4.1 and section 5.2 of
- * https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01#section-5.2
+ * List with the String parameter tag="web-bot-auth" and a label that is
+ * also a member of Signature. A Signature-Input member is an Inner List of
+ * the covered components with the signature parameters on it (RFC 9421
+ * section 4.1), the tag parameter is a String (RFC 9421 section 2.3), and
+ * a Web Bot Auth signature's tag is web-bot-auth (section 5.2 of
+ * draft-ietf-webbotauth-httpsig-protocol-01). So a member of any other
+ * kind, and a tag written as a Token, do not count. The sources are:
+ *
+ * - https://www.rfc-editor.org/rfc/rfc9421#section-2.3
+ * - https://www.rfc-editor.org/rfc/rfc9421#section-4.1
+ * - https://datatracker.ietf.org/doc/html/draft-ietf-webbotauth-httpsig-protocol-01#section-5.2
  *
  * Both headers are read as RFC 8941 structured field dictionaries, as RFC
  * 9421 requires. A header that cannot be read, one header without the
  * other, signatures with another tag or none, and a Signature-Agent header
- * alone do not count. The signature is not verified, so a signature that
- * would not check out counts as well.
+ * alone do not count. The check reads the headers and does not verify the
+ * signature.
  *
  * ## Use
  *
@@ -57,8 +62,9 @@
  * with overrides on, which is a capacity other than 0. Where the data set has
  * no IsCrawler property, as the Lite data file has not, IsCrawler still reads
  * as True by name, and by the required property index that
- * #fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex gives. A header sent on more than one line is passed as one
- * value, its lines joined with a comma, as RFC 8941 section 4.2 says.
+ * #fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex gives. A header sent
+ * on more than one line is passed as one value, its lines joined with a
+ * comma, as RFC 8941 section 4.2 says.
  *
  * The value is held with the results' override values, so a caller that
  * uses the same results for more than one request resets them with
@@ -88,7 +94,7 @@
  * IsCrawler property. The Hash results methods that take a required property
  * index accept it.
  */
-#define FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX -2
+#define FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX (-2)
 
 /**
  * Whether the Signature and Signature-Input header values carry a Web Bot
@@ -152,7 +158,11 @@ EXTERNAL bool fiftyoneDegreesWebBotAuthSetIsCrawler(
  * @param exception pointer to an exception data structure to be used if an
  * exception occurs. See exceptions.h, and
  * #fiftyoneDegreesWebBotAuthSetIsCrawler for when it is set.
- * @return true where the headers carry a Web Bot Auth signature
+ * @return true where the headers carry a Web Bot Auth signature, whether or
+ * not IsCrawler could then be set. Only the exception says whether it was,
+ * so a build with exceptions disabled that needs to know calls
+ * #fiftyoneDegreesWebBotAuthHasSignature and
+ * #fiftyoneDegreesWebBotAuthSetIsCrawler itself.
  */
 EXTERNAL bool fiftyoneDegreesWebBotAuthSetIsCrawlerFromHeaders(
 	fiftyoneDegreesResultsDeviceDetection *results,
