@@ -1,0 +1,127 @@
+# Cases for the Web Bot Auth check in src/dd/webbotauth.h. The format is
+# described at the top of WebBotAuthTests.cpp. The expected answers match the
+# agent signature element of the .NET Pipeline, which the parity check runs
+# over this file. The outcome cases were signed with the RFC 9421 test
+# Ed25519 key, and the .NET element gives the outcome each is named for.
+# Header reading, each with a case that counts and one that doesn't.
+absent-both	0	key	none	<absent>	<absent>
+empty-both	0	key	none	<empty>	<empty>
+empty-signature	0	key	none	<empty>	sig1=("@authority");tag="web-bot-auth"
+empty-signature-input	0	key	none	sig1=:AAAA:	<empty>
+spaces-only-signature	0	key	none	   	sig1=("@authority");tag="web-bot-auth"
+minimal	1	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+tag-as-token	1	key	none	sig1=:AAAA:	sig1=("@authority");tag=web-bot-auth
+tag-upper-case	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="Web-Bot-Auth"
+tag-longer	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth2"
+tag-shorter	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-aut"
+tag-token-longer	0	key	none	sig1=:AAAA:	sig1=("@authority");tag=web-bot-auth:x
+tag-escaped-quote	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth\\""
+tag-bad-escape	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth\\n"
+tag-boolean	0	key	none	sig1=:AAAA:	sig1=("@authority");tag
+tag-number	0	key	none	sig1=:AAAA:	sig1=("@authority");tag=1
+tag-repeated-last-other	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth";tag="other"
+tag-repeated-last-wba	1	key	none	sig1=:AAAA:	sig1=("@authority");tag="other";tag="web-bot-auth"
+tag-on-inner-item	0	key	none	sig1=:AAAA:	sig1=("@authority";tag="web-bot-auth")
+tag-on-item-member	1	key	none	sig1=:AAAA:	sig1=1;tag="web-bot-auth"
+tag-on-bare-key	1	key	none	sig1	sig1;tag="web-bot-auth"
+tag-param-upper-key	0	key	none	sig1=:AAAA:	sig1=("@authority");Tag="web-bot-auth"
+param-space-after-semicolon	1	key	none	sig1=:AAAA:	sig1=("@authority");  tag="web-bot-auth"
+param-space-before-semicolon	0	key	none	sig1=:AAAA:	sig1=("@authority") ;tag="web-bot-auth"
+input-key-repeated-last-untagged	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth", sig1=("@authority")
+input-key-repeated-last-tagged	1	key	none	sig1=:AAAA:	sig1=("@authority"), sig1=("@authority");tag="web-bot-auth"
+signature-key-repeated	1	key	none	sig1=:AAAA:, sig1=:BBBB:	sig1=("@authority");tag="web-bot-auth"
+label-case-differs	0	key	none	Sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+label-differs	0	key	none	sig2=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+label-star	1	key	none	*a.b_c-d=:AAAA:	*a.b_c-d=("@authority");tag="web-bot-auth"
+label-digit-first	0	key	none	1a=:AAAA:	1a=("@authority");tag="web-bot-auth"
+second-member-tagged	1	key	none	sig1=:AAAA:, sig2=:BBBB:	sig1=("@authority");tag="other", sig2=("@authority");tag="web-bot-auth"
+tagged-member-signature-later	1	key	none	sig9=:AAAA:, sig2=:AAAA:, sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+signature-value-not-bytes	1	key	none	sig1=1	sig1=("@authority");tag="web-bot-auth"
+leading-spaces	1	key	none	   sig1=:AAAA:	   sig1=("@authority");tag="web-bot-auth"
+leading-tab	0	key	none	\tsig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+trailing-spaces	1	key	none	sig1=:AAAA:   	sig1=("@authority");tag="web-bot-auth"   
+trailing-tab	1	key	none	sig1=:AAAA:\t	sig1=("@authority");tag="web-bot-auth"\t
+comma-with-tabs	1	key	none	sig0=:AAAA:\t,\tsig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+comma-no-space	1	key	none	sig0=:AAAA:,sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+trailing-comma	0	key	none	sig1=:AAAA:,	sig1=("@authority");tag="web-bot-auth"
+trailing-comma-input	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth",
+double-comma	0	key	none	sig0=:AAAA:,,sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth"
+space-before-equals	0	key	none	sig1 =:AAAA:	sig1=("@authority");tag="web-bot-auth"
+space-after-equals	0	key	none	sig1= :AAAA:	sig1=("@authority");tag="web-bot-auth"
+joined-lines	1	key	none	sig2=:AAAA:, sig1=:AAAA:	sig2=("@authority");tag="other", sig1=("@authority");tag="web-bot-auth"
+nul-in-signature	0	key	none	sig1=:AAAA:\x00	sig1=("@authority");tag="web-bot-auth"
+nul-in-token	0	key	none	sig1=:AAAA:	sig1=("@authority");tag=web\x00-bot-auth
+# Byte sequences, RFC 8941 section 4.2.7.
+bytes-empty	1	key	none	sig1=::	sig1=("@authority");tag="web-bot-auth"
+bytes-padded	1	key	none	sig1=:YQ==:	sig1=("@authority");tag="web-bot-auth"
+bytes-unpadded-two	1	key	none	sig1=:YQ:	sig1=("@authority");tag="web-bot-auth"
+bytes-unpadded-three	1	key	none	sig1=:YWI:	sig1=("@authority");tag="web-bot-auth"
+bytes-one-char	0	key	none	sig1=:a:	sig1=("@authority");tag="web-bot-auth"
+bytes-five-chars	0	key	none	sig1=:YWJjZ:	sig1=("@authority");tag="web-bot-auth"
+bytes-pad-one-char	0	key	none	sig1=:a=:	sig1=("@authority");tag="web-bot-auth"
+bytes-pad-inside	0	key	none	sig1=:Y=Q=:	sig1=("@authority");tag="web-bot-auth"
+bytes-pad-first	0	key	none	sig1=:=YWI:	sig1=("@authority");tag="web-bot-auth"
+bytes-three-pads	0	key	none	sig1=:Y===:	sig1=("@authority");tag="web-bot-auth"
+bytes-four-pads	0	key	none	sig1=:====:	sig1=("@authority");tag="web-bot-auth"
+bytes-short-pad	1	key	none	sig1=:YWI=:	sig1=("@authority");tag="web-bot-auth"
+bytes-pad-completes	1	key	none	sig1=:YW=:	sig1=("@authority");tag="web-bot-auth"
+bytes-pad-five	0	key	none	sig1=:YWJj=:	sig1=("@authority");tag="web-bot-auth"
+bytes-pad-six-two	1	key	none	sig1=:YWJjZA=:	sig1=("@authority");tag="web-bot-auth"
+bytes-trailing-bits	1	key	none	sig1=:YR==:	sig1=("@authority");tag="web-bot-auth"
+bytes-space	0	key	none	sig1=:YW Jj:	sig1=("@authority");tag="web-bot-auth"
+bytes-url-safe	0	key	none	sig1=:YW-j:	sig1=("@authority");tag="web-bot-auth"
+bytes-unterminated	0	key	none	sig1=:YWJj	sig1=("@authority");tag="web-bot-auth"
+# Numbers, RFC 8941 section 4.2.4.
+integer-15-digits	1	key	none	sig1=123456789012345	sig1=("@authority");tag="web-bot-auth"
+integer-16-digits	0	key	none	sig1=1234567890123456	sig1=("@authority");tag="web-bot-auth"
+integer-negative	1	key	none	sig1=-42	sig1=("@authority");tag="web-bot-auth"
+integer-minus-only	0	key	none	sig1=-	sig1=("@authority");tag="web-bot-auth"
+integer-leading-zeros	1	key	none	sig1=007	sig1=("@authority");tag="web-bot-auth"
+decimal-max	1	key	none	sig1=123456789012.123	sig1=("@authority");tag="web-bot-auth"
+decimal-13-integer-digits	0	key	none	sig1=1234567890123.1	sig1=("@authority");tag="web-bot-auth"
+decimal-4-fraction-digits	0	key	none	sig1=1.1234	sig1=("@authority");tag="web-bot-auth"
+decimal-no-fraction	0	key	none	sig1=1.	sig1=("@authority");tag="web-bot-auth"
+decimal-two-points	0	key	none	sig1=1.2.3	sig1=("@authority");tag="web-bot-auth"
+created-parameter-large	1	key	none	sig1=:AAAA:	sig1=("@authority");created=999999999999999;tag="web-bot-auth"
+created-parameter-too-large	0	key	none	sig1=:AAAA:	sig1=("@authority");created=9999999999999999;tag="web-bot-auth"
+# Strings, booleans, tokens and inner lists.
+string-control	0	key	none	sig1=:AAAA:	sig1=("@authority");nonce="a\x01b";tag="web-bot-auth"
+string-delete	0	key	none	sig1=:AAAA:	sig1=("@authority");nonce="a\x7fb";tag="web-bot-auth"
+string-high-byte	0	key	none	sig1=:AAAA:	sig1=("@authority");nonce="caf\xc3\xa9";tag="web-bot-auth"
+string-escapes	1	key	none	sig1=:AAAA:	sig1=("@authority");nonce="a\\"b\\\\c";tag="web-bot-auth"
+string-unterminated	0	key	none	sig1=:AAAA:	sig1=("@authority");tag="web-bot-auth
+boolean-true	1	key	none	sig1=?1	sig1=("@authority");tag="web-bot-auth"
+boolean-two	0	key	none	sig1=?2	sig1=("@authority");tag="web-bot-auth"
+boolean-missing	0	key	none	sig1=?	sig1=("@authority");tag="web-bot-auth"
+token-punctuation	1	key	none	sig1=a!#$%&'*+-.^_`|~:/b	sig1=("@authority");tag="web-bot-auth"
+token-star	1	key	none	sig1=*a	sig1=("@authority");tag="web-bot-auth"
+token-bad-start	0	key	none	sig1=!a	sig1=("@authority");tag="web-bot-auth"
+inner-list-empty	1	key	none	sig1=:AAAA:	sig1=();tag="web-bot-auth"
+inner-list-two	1	key	none	sig1=:AAAA:	sig1=("@authority" "@path");tag="web-bot-auth"
+inner-list-spaces	1	key	none	sig1=:AAAA:	sig1=(  "@authority"   "@path"  );tag="web-bot-auth"
+inner-list-no-space	0	key	none	sig1=:AAAA:	sig1=("@authority""@path");tag="web-bot-auth"
+inner-list-tab	0	key	none	sig1=:AAAA:	sig1=("@authority"\t"@path");tag="web-bot-auth"
+inner-list-unterminated	0	key	none	sig1=:AAAA:	sig1=("@authority";tag="web-bot-auth"
+inner-list-nested	0	key	none	sig1=:AAAA:	sig1=(("@authority"));tag="web-bot-auth"
+inner-list-item-params	1	key	none	sig1=:AAAA:	sig1=("signature-agent";key="agent1" "@authority";req);tag="web-bot-auth"
+inner-list-in-signature	1	key	none	sig1=(1 2)	sig1=("@authority");tag="web-bot-auth"
+# Many members, more than are held without an allocation.
+many-members-last-tagged	1	key	none	m01=:AAAA:, m02=:AAAA:, m03=:AAAA:, m04=:AAAA:, m05=:AAAA:, m06=:AAAA:, m07=:AAAA:, m08=:AAAA:, m09=:AAAA:, m10=:AAAA:, m11=:AAAA:, m12=:AAAA:	m01=(), m02=(), m03=(), m04=(), m05=(), m06=(), m07=(), m08=(), m09=(), m10=(), m11=(), m12=();tag="web-bot-auth"
+many-members-none-signed	0	key	none	m01=:AAAA:, m02=:AAAA:, m03=:AAAA:, m04=:AAAA:, m05=:AAAA:, m06=:AAAA:, m07=:AAAA:, m08=:AAAA:, m09=:AAAA:, m10=:AAAA:, m11=:AAAA:	m01=(), m02=(), m03=(), m04=(), m05=(), m06=(), m07=(), m08=(), m09=(), m10=(), m11=(), m12=();tag="web-bot-auth"
+many-members-repeated-label	0	key	none	m01=:AAAA:, m02=:AAAA:, m03=:AAAA:, m04=:AAAA:, m05=:AAAA:, m06=:AAAA:, m07=:AAAA:, m08=:AAAA:, m09=:AAAA:, m10=:AAAA:	m10=();tag="web-bot-auth", m01=(), m02=(), m03=(), m04=(), m05=(), m06=(), m07=(), m08=(), m09=(), m10=()
+# Signed header sets, each with the outcome the .NET element gives it.
+outcome-verified	1	key	fixture	sig1=:UTQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+outcome-invalid-expired	1	key	fixture	sig1=:Gsz6DPyoi/bp4+ffvXIp4lVfVNrIYj25ITJ/q/02kpYLKVPNqX962InQeIeJ2oysLvWKSUfEWtv/68Y1X8QRCw==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=1735689610;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+outcome-unverified-directory-error	1	error	fixture	sig1=:UTQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+outcome-timeout-directory-held	1	held	fixture	sig1=:UTQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+outcome-invalid-signature-mismatch	1	key	fixture	sig1=:ATQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+outcome-unverified-no-agent	1	key	none	sig1=:ya9WeBR7pavAKuU5kDxgVa6ttlIf2+Vcx3hkWDdBxAZHRGl2+NGWGIV09QJKasWsm7Xyka7pQen8KRavWVO5Aw==:	sig1=("@authority");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+outcome-invalid-unreadable-agent	1	key	(	sig1=:UTQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+two-signatures-second-tagged	1	key	fixture	proxy=:zgujqYvH/213Xp47EMBm56uXkh8uNbDuZ3GJ5tM37NoNqIKhDfIVhO0ZKUyK08B8mhLoyhSRv8eCfblOdBCOBQ==:, sig1=:UTQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	proxy=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="other", sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+not-another-tag	0	key	fixture	sig1=:zgujqYvH/213Xp47EMBm56uXkh8uNbDuZ3GJ5tM37NoNqIKhDfIVhO0ZKUyK08B8mhLoyhSRv8eCfblOdBCOBQ==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="other"
+not-no-tag	0	key	fixture	sig1=:oVjA85qcWloqG25ym1FlZ2vtDnmOs+OVQVsO2NR39Q3B5yv09w9fWQmOReLXbVQ5fPJ61zu4kos70ss+1LBcAg==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519"
+not-tagged-label-not-in-signature	0	key	fixture	sig2=:UTQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+not-signature-alone	0	key	fixture	sig1=:UTQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	<absent>
+not-signature-input-alone	0	key	fixture	<absent>	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth"
+not-signature-agent-alone	0	key	fixture	<absent>	<absent>
+not-unreadable-signature-input	0	key	fixture	sig1=:UTQSGiqjS4pr6VqiTTAGpRCuCea5Rxk8nBjYjvnYsp0DNK0pcugXzRBaXAtmu98yQS/YfM+zgoiuuEQI/BEEBA==:	sig1=("@authority" "signature-agent";key="agent1");created=1735689600;expires=4889289600;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";alg="ed25519";tag="web-bot-auth",(

@@ -30,6 +30,9 @@
     <ClCompile Include="..\..\..\src\dd\Transform.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\src\dd\WebBotAuth.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\src\dd\ConfigDeviceDetection.hpp">
@@ -45,6 +48,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\src\dd\Transform.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\src\dd\WebBotAuth.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

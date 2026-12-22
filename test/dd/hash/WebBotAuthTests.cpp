@@ -1,0 +1,550 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+#include "../../common/pch.h"
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+#include "../Constants.hpp"
+#include "../../common/Base.hpp"
+#include "../../../src/dd/WebBotAuth.hpp"
+#include "../../../src/dd/hash/EngineHash.hpp"
+#include "../../../src/dd/hash/fiftyone.h"
+
+using std::string;
+using std::vector;
+
+/*
+ * The Web Bot Auth check, run over the cases in WebBotAuthCorpus.txt, and
+ * IsCrawler as Hash results give it once the check has set it.
+ *
+ * Each line of the corpus is a case, with tab separated fields: its name,
+ * 1 where the request carries a Web Bot Auth signature and 0 where it does
+ * not, how the parity check's stand-in key directory answers (key, error or
+ * held), the Signature-Agent header the parity check sends (fixture for the
+ * one the signature names, none, or a value), and then the Signature and
+ * Signature-Input header values. In a value, \\ is a backslash, \t a tab and
+ * \xHH the byte HH. <absent> is a header the request does not have and
+ * <empty> one with no value. Lines starting # are comments. The expected
+ * answers are those of the agent signature element in the .NET Pipeline, so
+ * the corpus is also the parity check between the two.
+ */
+
+static const char corpusFolder[] = "test/dd/hash";
+static const char corpusFile[] = "WebBotAuthCorpus.txt";
+static const char absentValue[] = "<absent>";
+static const char emptyValue[] = "<empty>";
+static const size_t corpusFields = 6;
+
+// A desktop Chrome on Windows, which device detection finds is no crawler.
+static const char desktopChrome[] =
+	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+	"AppleWebKit/537.36 (KHTML, like Gecko) "
+	"Chrome/143.0.0.0 Safari/537.36";
+
+static const char isCrawler[] = "IsCrawler";
+
+static const size_t jsonBufferBytes = 65536;
+
+struct WebBotAuthCase {
+	string name;
+	bool expected = false;
+	bool hasSignature = false;
+	string signature;
+	bool hasSignatureInput = false;
+	string signatureInput;
+};
+
+static bool unescape(const string &field, bool *present, string *value) {
+	*present = field != absentValue;
+	value->clear();
+	if (*present == false || field == emptyValue) {
+		return true;
+	}
+	for (size_t i = 0; i < field.size(); i++) {
+		if (field[i] != '\\') {
+			value->push_back(field[i]);
+			continue;
+		}
+		if (++i >= field.size()) {
+			return false;
+		}
+		switch (field[i]) {
+		case '\\':
+			value->push_back('\\');
+			break;
+		case 't':
+			value->push_back('\t');
+			break;
+		case 'x':
+			if (i + 2 >= field.size()) {
+				return false;
+			}
+			value->push_back((char)std::stoi(
+				field.substr(i + 1, 2), nullptr, 16));
+			i += 2;
+			break;
+		default:
+			return false;
+		}
+	}
+	return true;
+}
+
+static vector<string> split(const string &line) {
+	vector<string> fields;
+	std::stringstream stream(line);
+	string field;
+	while (std::getline(stream, field, '\t')) {
+		fields.push_back(field);
+	}
+	if (line.empty() == false && line.back() == '\t') {
+		fields.push_back("");
+	}
+	return fields;
+}
+
+// Reads every case, adding a failure for any line that cannot be read.
+static vector<WebBotAuthCase> readCorpus() {
+	vector<WebBotAuthCase> cases;
+	char path[FIFTYONE_DEGREES_FILE_MAX_PATH];
+	if (fiftyoneDegreesFileGetPath(
+		corpusFolder,
+		corpusFile,
+		path,
+		sizeof(path)) != FIFTYONE_DEGREES_STATUS_SUCCESS) {
+		ADD_FAILURE() << corpusFile << " was not found above the working "
+			"directory.";
+		return cases;
+	}
+	std::ifstream file(path, std::ios::binary);
+	string line;
+	int number = 0;
+	while (std::getline(file, line)) {
+		number++;
+		if (line.empty() == false && line.back() == '\r') {
+			line.pop_back();
+		}
+		if (line.empty() || line[0] == '#') {
+			continue;
+		}
+		vector<string> fields = split(line);
+		WebBotAuthCase item;
+		if (fields.size() != corpusFields ||
+			(fields[1] != "0" && fields[1] != "1") ||
+			unescape(fields[4], &item.hasSignature, &item.signature) ==
+				false ||
+			unescape(fields[5], &item.hasSignatureInput,
+				&item.signatureInput) == false) {
+			ADD_FAILURE() << corpusFile << " line " << number <<
+				" cannot be read.";
+			continue;
+		}
+		item.name = fields[0];
+		item.expected = fields[1] == "1";
+		cases.push_back(item);
+	}
+	return cases;
+}
+
+static bool hasSignature(const WebBotAuthCase &item) {
+	EXCEPTION_CREATE;
+	bool result = fiftyoneDegreesWebBotAuthHasSignature(
+		item.hasSignature ? item.signature.data() : nullptr,
+		item.signature.size(),
+		item.hasSignatureInput ? item.signatureInput.data() : nullptr,
+		item.signatureInput.size(),
+		exception);
+	EXCEPTION_THROW;
+	return result;
+}
+
+/*
+ * Every case gives the answer the corpus expects, through the C function and
+ * the C++ wrapper, and the corpus holds cases of both kinds.
+ */
+TEST(WebBotAuth, CorpusCases) {
+	vector<WebBotAuthCase> cases = readCorpus();
+	int counted = 0;
+	for (const WebBotAuthCase &item : cases) {
+		EXPECT_EQ(item.expected, hasSignature(item)) << item.name;
+		EXPECT_EQ(item.expected,
+			FiftyoneDegrees::DeviceDetection::WebBotAuth::hasSignature(
+				item.signature,
+				item.signatureInput)) << item.name << " (C++)";
+		counted += item.expected ? 1 : 0;
+	}
+	EXPECT_GT(counted, 0) << "The corpus has no case that counts.";
+	EXPECT_GT((int)cases.size() - counted, 0) <<
+		"The corpus has no case that does not count.";
+}
+
+/*
+ * A header value is a byte range, so nothing past its length is read, and
+ * the value needs no terminating NUL.
+ */
+TEST(WebBotAuth, ReadsOnlyTheLengthGiven) {
+	EXCEPTION_CREATE;
+	const char signature[] = "sig1=:AAAA:, broken(";
+	const char input[] = "sig1=();tag=\"web-bot-auth\"trailing";
+	EXPECT_TRUE(fiftyoneDegreesWebBotAuthHasSignature(
+		signature, strlen("sig1=:AAAA:"),
+		input, strlen("sig1=();tag=\"web-bot-auth\""),
+		exception));
+	EXPECT_FALSE(fiftyoneDegreesWebBotAuthHasSignature(
+		signature, strlen(signature),
+		input, strlen("sig1=();tag=\"web-bot-auth\""),
+		exception));
+	EXCEPTION_THROW;
+}
+
+/*
+ * IsCrawler as Hash results give it, for a desktop Chrome request, with and
+ * without a Web Bot Auth signature.
+ */
+class WebBotAuthHashTests : public Base {
+public:
+	WebBotAuthHashTests() {
+		for (int i = 0; i < _HashFileNamesLength && dataFilePath.empty();
+			i++) {
+			dataFilePath = GetFilePath(_dataFolderName, _HashFileNames[i]);
+		}
+	}
+
+	void SetUp() {
+		Base::SetUp();
+		cases = readCorpus();
+		init(nullptr);
+	}
+
+	void TearDown() {
+		ResourceManagerFree(&manager);
+		Base::TearDown();
+	}
+
+protected:
+	void init(const char *required) {
+		EXCEPTION_CREATE;
+		if (initialised) {
+			ResourceManagerFree(&manager);
+		}
+		PropertiesRequired properties = PropertiesDefault;
+		properties.string = required;
+		ConfigHash config = HashDefaultConfig;
+		HashInitManagerFromFile(
+			&manager,
+			&config,
+			&properties,
+			dataFilePath.c_str(),
+			exception);
+		EXCEPTION_THROW;
+		initialised = true;
+	}
+
+	// Results for a desktop Chrome request, with any further evidence.
+	ResultsHash *detect(
+		uint32_t overridesCapacity,
+		EvidenceKeyValuePairArray *evidence) {
+		EXCEPTION_CREATE;
+		ResultsHash *results = ResultsHashCreate(&manager, overridesCapacity);
+		ResultsHashFromEvidence(results, evidence, exception);
+		EXCEPTION_THROW;
+		return results;
+	}
+
+	EvidenceKeyValuePairArray *desktopChromeEvidence(uint32_t more) {
+		EvidenceKeyValuePairArray *evidence = EvidenceCreate(1 + more);
+		EvidenceAddString(
+			evidence,
+			FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+			"User-Agent",
+			desktopChrome);
+		return evidence;
+	}
+
+	static string value(ResultsHash *results, const char *property) {
+		EXCEPTION_CREATE;
+		char buffer[1024] = "";
+		ResultsHashGetValuesString(
+			results, property, buffer, sizeof(buffer), (char*)",",
+			exception);
+		EXCEPTION_THROW;
+		return string(buffer);
+	}
+
+	// The JSON of every property, in a buffer grown until it fits.
+	static string json(ResultsHash *results) {
+		EXCEPTION_CREATE;
+		vector<char> buffer(jsonBufferBytes, '\0');
+		size_t length = ResultsHashGetValuesJson(
+			results, buffer.data(), buffer.size(), exception);
+		EXCEPTION_THROW;
+		if (length >= buffer.size()) {
+			buffer.assign(length + 1, '\0');
+			ResultsHashGetValuesJson(
+				results, buffer.data(), buffer.size(), exception);
+			EXCEPTION_THROW;
+		}
+		return string(buffer.data());
+	}
+
+	static bool hasValues(ResultsHash *results, const char *property) {
+		EXCEPTION_CREATE;
+		DataSetHash *dataSet = (DataSetHash*)results->b.b.dataSet;
+		int index = PropertiesGetRequiredPropertyIndexFromName(
+			dataSet->b.b.available, property);
+		bool result = ResultsHashGetHasValues(results, index, exception);
+		EXCEPTION_THROW;
+		return result;
+	}
+
+	// Applies the case to fresh results, and gives what the check returned.
+	bool apply(const WebBotAuthCase &item, ResultsHash *results) {
+		EXCEPTION_CREATE;
+		bool result = WebBotAuthSetIsCrawlerFromHeaders(
+			&results->b,
+			item.hasSignature ? item.signature.data() : nullptr,
+			item.signature.size(),
+			item.hasSignatureInput ? item.signatureInput.data() : nullptr,
+			item.signatureInput.size(),
+			exception);
+		EXCEPTION_THROW;
+		return result;
+	}
+
+	vector<WebBotAuthCase> casesStartingWith(const string &prefix) {
+		vector<WebBotAuthCase> found;
+		for (const WebBotAuthCase &item : cases) {
+			if (item.name.compare(0, prefix.size(), prefix) == 0) {
+				found.push_back(item);
+			}
+		}
+		return found;
+	}
+
+	// The case the .NET element verifies, which every test that needs one
+	// signature uses.
+	WebBotAuthCase verified() {
+		vector<WebBotAuthCase> found = casesStartingWith("outcome-verified");
+		if (found.empty()) {
+			ADD_FAILURE() << "The corpus has no outcome-verified case.";
+			return WebBotAuthCase();
+		}
+		return found[0];
+	}
+
+	vector<string> overridableNames() {
+		vector<string> names;
+		DataSetHash *dataSet = (DataSetHash*)DataSetGet(&manager);
+		for (uint32_t i = 0; dataSet->b.b.overridable != nullptr &&
+			i < dataSet->b.b.overridable->count; i++) {
+			names.push_back(string(STRING(
+				dataSet->b.b.overridable->items[i]
+					.available->name.data.ptr)));
+		}
+		DataSetHashRelease(dataSet);
+		return names;
+	}
+
+	string dataFilePath;
+	ResourceManager manager;
+	bool initialised = false;
+	vector<WebBotAuthCase> cases;
+};
+
+/*
+ * A desktop Chrome request with a signature that counts gives IsCrawler
+ * True through every way of getting a value, for each header set the .NET
+ * element gives Invalid, Unverified, Timeout or Verified for.
+ */
+TEST_F(WebBotAuthHashTests, SignedDesktopChromeIsCrawler) {
+	vector<WebBotAuthCase> outcomes = casesStartingWith("outcome-");
+	EXPECT_GE(outcomes.size(), (size_t)4) <<
+		"The corpus should hold a case for each outcome.";
+	for (const WebBotAuthCase &item : outcomes) {
+		ASSERT_TRUE(item.expected) << item.name;
+		EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
+		ResultsHash *results = detect(1, evidence);
+		EXPECT_EQ("False", value(results, isCrawler)) << dataFilePath <<
+			" should find that a desktop Chrome is no crawler.";
+		EXPECT_TRUE(apply(item, results)) << item.name;
+		EXPECT_EQ("True", value(results, isCrawler)) << item.name;
+		EXPECT_TRUE(hasValues(results, isCrawler)) << item.name;
+		EXPECT_NE(string::npos,
+			json(results).find("\"IsCrawler\":\"True\"")) << item.name;
+		ResultsHashFree(results);
+		EvidenceFree(evidence);
+	}
+}
+
+/*
+ * The same through the C++ engine and wrapper, read as a bool.
+ */
+TEST_F(WebBotAuthHashTests, SignedDesktopChromeIsCrawlerInCpp) {
+	using namespace FiftyoneDegrees;
+	Common::RequiredPropertiesConfig properties("IsCrawler,IsMobile");
+	DeviceDetection::Hash::ConfigHash config;
+	DeviceDetection::Hash::EngineHash engine(
+		dataFilePath, &config, &properties);
+	DeviceDetection::EvidenceDeviceDetection evidence;
+	evidence["header.user-agent"] = desktopChrome;
+	for (const WebBotAuthCase &item : casesStartingWith("outcome-")) {
+		std::unique_ptr<DeviceDetection::Hash::ResultsHash> results(
+			engine.process(&evidence));
+		EXPECT_FALSE(*results->getValueAsBool(isCrawler)) << item.name;
+		EXPECT_TRUE(DeviceDetection::WebBotAuth::setIsCrawlerFromHeaders(
+			results.get(), item.signature, item.signatureInput)) <<
+			item.name;
+		Common::Value<bool> crawler = results->getValueAsBool(isCrawler);
+		ASSERT_TRUE(crawler.hasValue()) << item.name;
+		EXPECT_TRUE(*crawler) << item.name;
+	}
+}
+
+/*
+ * A request with no signature, and each case that doesn't count, leaves
+ * every value as device detection gave it.
+ */
+TEST_F(WebBotAuthHashTests, NoSignatureIsUnchanged) {
+	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
+	ResultsHash *reference = detect(1, evidence);
+	string expected = json(reference);
+	ResultsHashFree(reference);
+	int checked = 0;
+	for (const WebBotAuthCase &item : cases) {
+		if (item.expected) {
+			continue;
+		}
+		ResultsHash *results = detect(1, evidence);
+		EXPECT_FALSE(apply(item, results)) << item.name;
+		EXPECT_EQ("False", value(results, isCrawler)) << item.name;
+		EXPECT_EQ(expected, json(results)) << item.name;
+		ResultsHashFree(results);
+		checked++;
+	}
+	EXPECT_GT(checked, 0);
+	EvidenceFree(evidence);
+}
+
+/*
+ * A signature sets IsCrawler and changes no other value.
+ */
+TEST_F(WebBotAuthHashTests, OnlyIsCrawlerChanges) {
+	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
+	ResultsHash *reference = detect(1, evidence);
+	string expected = json(reference);
+	ResultsHashFree(reference);
+	size_t at = expected.find("\"IsCrawler\":\"False\"");
+	ASSERT_NE(string::npos, at);
+	expected.replace(at, strlen("\"IsCrawler\":\"False\""),
+		"\"IsCrawler\":\"True\"");
+	ResultsHash *results = detect(1, evidence);
+	EXPECT_TRUE(apply(verified(), results));
+	EXPECT_EQ(expected, json(results));
+	ResultsHashFree(results);
+	EvidenceFree(evidence);
+}
+
+/*
+ * The value always fits, even where the evidence gives a value for every
+ * property it can override, and those values all still apply.
+ */
+TEST_F(WebBotAuthHashTests, FitsWithEveryOverrideFromEvidence) {
+	vector<string> names = overridableNames();
+	if (names.empty()) {
+		SUCCEED() << "The data file offers no properties that evidence can "
+			"override, so the list cannot be filled.";
+		return;
+	}
+	vector<string> keys;
+	for (const string &name : names) {
+		keys.push_back("51D_" + name);
+	}
+	EvidenceKeyValuePairArray *evidence =
+		desktopChromeEvidence((uint32_t)keys.size());
+	for (const string &key : keys) {
+		EvidenceAddString(
+			evidence, FIFTYONE_DEGREES_EVIDENCE_QUERY, key.c_str(), "1");
+	}
+	ResultsHash *results = detect(1, evidence);
+	EXPECT_EQ(names.size(), (size_t)results->b.b.overrides->count) <<
+		"The evidence should fill a value for every property it can "
+		"override.";
+	EXPECT_TRUE(apply(verified(), results));
+	EXPECT_EQ("True", value(results, isCrawler));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS,
+		results->b.b.overrides->status);
+	ResultsHashFree(results);
+	EvidenceFree(evidence);
+}
+
+/*
+ * Results created with overrides off cannot hold the value, and say so.
+ */
+TEST_F(WebBotAuthHashTests, OverridesOffIsReported) {
+	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
+	ResultsHash *results = detect(0, evidence);
+	EXCEPTION_CREATE;
+	EXPECT_FALSE(WebBotAuthSetIsCrawler(&results->b, exception));
+	EXPECT_TRUE(EXCEPTION_CHECK(
+		FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY));
+	EXPECT_EQ("False", value(results, isCrawler));
+	ResultsHashFree(results);
+	EvidenceFree(evidence);
+}
+
+/*
+ * Results that do not include IsCrawler have nothing to set, which is no
+ * error.
+ */
+TEST_F(WebBotAuthHashTests, NoIsCrawlerPropertyIsNoError) {
+	init("IsMobile");
+	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
+	ResultsHash *results = detect(1, evidence);
+	EXCEPTION_CREATE;
+	EXPECT_FALSE(WebBotAuthSetIsCrawler(&results->b, exception));
+	EXPECT_TRUE(EXCEPTION_OKAY);
+	EXPECT_EQ(0u, results->b.b.overrides->count);
+	ResultsHashFree(results);
+	EvidenceFree(evidence);
+}
+
+/*
+ * Results used for more than one request are reset between them, after
+ * which a request with no signature gives IsCrawler as device detection
+ * found it.
+ */
+TEST_F(WebBotAuthHashTests, ResetClearsTheValue) {
+	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
+	ResultsHash *results = detect(1, evidence);
+	EXPECT_TRUE(apply(verified(), results));
+	EXPECT_EQ("True", value(results, isCrawler));
+	EXCEPTION_CREATE;
+	fiftyoneDegreesOverrideValuesReset(results->b.b.overrides);
+	ResultsHashFromEvidence(results, evidence, exception);
+	EXCEPTION_THROW;
+	EXPECT_EQ("False", value(results, isCrawler));
+	ResultsHashFree(results);
+	EvidenceFree(evidence);
+}
