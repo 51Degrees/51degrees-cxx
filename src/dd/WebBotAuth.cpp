@@ -52,6 +52,12 @@ bool WebBotAuth::setIsCrawler(ResultsDeviceDetection *results) {
 	return result;
 }
 
+FiftyoneDegrees::Common::Value<bool> WebBotAuth::getIsCrawler(
+	ResultsDeviceDetection *results) {
+	return results->getValueAsBool(
+		WebBotAuthGetRequiredPropertyIndex(results->results));
+}
+
 bool WebBotAuth::setIsCrawlerFromHeaders(
 	ResultsDeviceDetection *results,
 	const std::string &signature,

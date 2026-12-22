@@ -545,17 +545,19 @@ TEST_F(WebBotAuthHashTests, OverridesOffIsReported) {
 }
 
 /*
- * Results that do not include IsCrawler have nothing to set, which is no
- * error.
+ * Where the caller did not ask for IsCrawler the results still give it once
+ * a signature sets it, as the .NET element writes it into the device data
+ * whatever device detection holds.
  */
-TEST_F(WebBotAuthHashTests, NoIsCrawlerPropertyIsNoError) {
+TEST_F(WebBotAuthHashTests, IsCrawlerNotRequired) {
 	init("IsMobile");
 	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
 	ResultsHash *results = detect(1, evidence);
+	EXPECT_EQ("", value(results, isCrawler));
 	EXCEPTION_CREATE;
-	EXPECT_FALSE(WebBotAuthSetIsCrawler(&results->b, exception));
+	EXPECT_TRUE(WebBotAuthSetIsCrawler(&results->b, exception));
 	EXPECT_TRUE(EXCEPTION_OKAY);
-	EXPECT_EQ(0u, results->b.b.overrides->count);
+	EXPECT_EQ("True", value(results, isCrawler));
 	ResultsHashFree(results);
 	EvidenceFree(evidence);
 }
@@ -580,9 +582,10 @@ TEST_F(WebBotAuthHashTests, ResetClearsTheValue) {
 }
 
 /*
- * The Lite data file has no IsCrawler property, so there is nothing in the
- * results to set. The check still says the request carries a signature, so
- * the caller can answer IsCrawler itself, and the results are unchanged.
+ * The Lite data file has no IsCrawler property. A signed request still gives
+ * IsCrawler True, by name, by the index Web Bot Auth gives, in the JSON and
+ * through the C++ results, as the .NET element gives it with the same file.
+ * A request with no signature gives no IsCrawler, as before.
  */
 TEST_F(WebBotAuthHashTests, DataFileWithoutIsCrawler) {
 	const string lite = GetFilePath(_dataFolderName, "51Degrees-LiteV4.1.hash");
@@ -595,10 +598,61 @@ TEST_F(WebBotAuthHashTests, DataFileWithoutIsCrawler) {
 	ASSERT_LT(PropertiesGetAvailableIndexFromName(
 		dataSet->b.b.available, isCrawler), 0) <<
 		"The Lite file was expected to have no IsCrawler property.";
-	string before = json(results);
+	const int index = WebBotAuthGetRequiredPropertyIndex(&results->b);
+	EXPECT_EQ(FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX, index);
+
+	// No signature, no IsCrawler.
+	EXCEPTION_CREATE;
+	string unsignedJson = json(results);
+	EXPECT_EQ("", value(results, isCrawler));
+	EXPECT_FALSE(ResultsHashGetHasValues(results, index, exception));
+	EXPECT_EQ(nullptr, ResultsHashGetValues(results, index, exception));
+	EXPECT_TRUE(EXCEPTION_OKAY);
+	EXPECT_EQ(string::npos, unsignedJson.find("IsCrawler"));
+
+	// A signature sets it.
 	EXPECT_TRUE(apply(verified(), results));
-	EXPECT_EQ(0u, results->b.b.overrides->count);
-	EXPECT_EQ(before, json(results));
+	EXPECT_EQ("True", value(results, isCrawler));
+	EXPECT_EQ("True", value(results, "iscrawler"));
+	EXPECT_TRUE(ResultsHashGetHasValues(results, index, exception));
+	char buffer[16] = "";
+	ResultsHashGetValuesStringByRequiredPropertyIndex(
+		results, index, buffer, sizeof(buffer), (char*)",", exception);
+	EXPECT_STREQ("True", buffer);
+	EXPECT_TRUE(EXCEPTION_OKAY);
+	string signedJson = json(results);
+	EXPECT_NE(string::npos, signedJson.find("\"IsCrawler\":\"True\""));
+	EXPECT_EQ(unsignedJson.substr(0, unsignedJson.size() - 1),
+		signedJson.substr(0, unsignedJson.size() - 1)) <<
+		"Every other value should be unchanged.";
+
+	// The same results used again without a reset keep the value, and
+	// reading the evidence again doesn't treat the value as a property.
+	ResultsHashFromEvidence(results, evidence, exception);
+	EXCEPTION_THROW;
+	EXPECT_EQ("True", value(results, isCrawler));
+	fiftyoneDegreesOverrideValuesReset(results->b.b.overrides);
+	ResultsHashFromEvidence(results, evidence, exception);
+	EXCEPTION_THROW;
+	EXPECT_EQ("", value(results, isCrawler));
 	ResultsHashFree(results);
 	EvidenceFree(evidence);
+
+	// And through the C++ engine.
+	using namespace FiftyoneDegrees;
+	Common::RequiredPropertiesConfig properties;
+	DeviceDetection::Hash::ConfigHash config;
+	DeviceDetection::Hash::EngineHash engine(lite, &config, &properties);
+	DeviceDetection::EvidenceDeviceDetection cppEvidence;
+	cppEvidence["header.user-agent"] = desktopChrome;
+	std::unique_ptr<DeviceDetection::Hash::ResultsHash> cppResults(
+		engine.process(&cppEvidence));
+	EXPECT_FALSE(DeviceDetection::WebBotAuth::getIsCrawler(
+		cppResults.get()).hasValue());
+	EXPECT_TRUE(DeviceDetection::WebBotAuth::setIsCrawlerFromHeaders(
+		cppResults.get(), verified().signature, verified().signatureInput));
+	Common::Value<bool> crawler =
+		DeviceDetection::WebBotAuth::getIsCrawler(cppResults.get());
+	ASSERT_TRUE(crawler.hasValue());
+	EXPECT_TRUE(*crawler);
 }

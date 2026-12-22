@@ -47,8 +47,9 @@ namespace FiftyoneDegrees {
 		 *     signatureHeader,
 		 *     signatureInputHeader);
 		 *
-		 * // IsCrawler now reads as true for a signed request
-		 * Common::Value<bool> isCrawler = results->getValueAsBool("IsCrawler");
+		 * // IsCrawler now reads as true for a signed request, also where the
+		 * // data set has no IsCrawler property
+		 * Common::Value<bool> isCrawler = WebBotAuth::getIsCrawler(results);
 		 * ```
 		 */
 		class WebBotAuth {
@@ -70,10 +71,19 @@ namespace FiftyoneDegrees {
 			 * with overrides off.
 			 * @param results device detection results that have processed
 			 * the evidence
-			 * @return true where IsCrawler was set, false where the results
-			 * do not include the IsCrawler property
+			 * @return true where IsCrawler was set
 			 */
 			static bool setIsCrawler(ResultsDeviceDetection *results);
+
+			/**
+			 * IsCrawler from the results, including where the data set has
+			 * no IsCrawler property, in which case it is true once
+			 * setIsCrawler has set it and has no value otherwise.
+			 * @param results device detection results
+			 * @return the value of IsCrawler
+			 */
+			static Common::Value<bool> getIsCrawler(
+				ResultsDeviceDetection *results);
 
 			/**
 			 * Sets IsCrawler to True in the results where the headers carry

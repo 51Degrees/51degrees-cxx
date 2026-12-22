@@ -51,8 +51,10 @@
  * values to #fiftyoneDegreesWebBotAuthSetIsCrawlerFromHeaders. Where the
  * headers carry a signature, IsCrawler reads as True from the results
  * through every method that gets a value. The results must have been created
- * with overrides on, which is a capacity other than 0, and must include the
- * IsCrawler property. A header sent on more than one line is passed as one
+ * with overrides on, which is a capacity other than 0. Where the data set has
+ * no IsCrawler property, as the Lite data file has not, IsCrawler still reads
+ * as True by name, and by the required property index that
+ * #fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex gives. A header sent on more than one line is passed as one
  * value, its lines joined with a comma, as RFC 8941 section 4.2 says.
  *
  * The value is held with the results' override values, so a caller that
@@ -79,6 +81,13 @@
 #define FIFTYONE_DEGREES_WEB_BOT_AUTH_VALUE "True"
 
 /**
+ * The required property index that gives IsCrawler where the data set has no
+ * IsCrawler property. The Hash results methods that take a required property
+ * index accept it.
+ */
+#define FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX -2
+
+/**
  * Whether the Signature and Signature-Input header values carry a Web Bot
  * Auth signature. Nothing is parsed or allocated where either header is
  * absent.
@@ -100,15 +109,26 @@ EXTERNAL bool fiftyoneDegreesWebBotAuthHasSignature(
 	fiftyoneDegreesException *exception);
 
 /**
+ * The required property index to read IsCrawler at: the data set's own where
+ * it has IsCrawler, and #FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX where it
+ * does not. At that index the results give True once IsCrawler has been set,
+ * and no value before.
+ * @param results device detection results
+ * @return the required property index of IsCrawler
+ */
+EXTERNAL int fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex(
+	fiftyoneDegreesResultsDeviceDetection *results);
+
+/**
  * Sets IsCrawler to True in the results, replacing the value device
- * detection found. Call it after the results have processed the evidence.
+ * detection found, or adding it where the data set has no IsCrawler
+ * property. Call it after the results have processed the evidence.
  * @param results device detection results that have processed the evidence
  * @param exception pointer to an exception data structure to be used if an
  * exception occurs. See exceptions.h. Set to insufficient capacity where the
  * results were created with overrides off, and to insufficient memory where
  * the value could not be copied.
- * @return true where IsCrawler was set, false where the results do not
- * include the IsCrawler property or the exception is set
+ * @return true where IsCrawler was set, false where the exception is set
  */
 EXTERNAL bool fiftyoneDegreesWebBotAuthSetIsCrawler(
 	fiftyoneDegreesResultsDeviceDetection *results,
@@ -129,8 +149,7 @@ EXTERNAL bool fiftyoneDegreesWebBotAuthSetIsCrawler(
  * @param exception pointer to an exception data structure to be used if an
  * exception occurs. See exceptions.h, and
  * #fiftyoneDegreesWebBotAuthSetIsCrawler for when it is set.
- * @return true where the headers carry a Web Bot Auth signature, whether or
- * not the results include the IsCrawler property
+ * @return true where the headers carry a Web Bot Auth signature
  */
 EXTERNAL bool fiftyoneDegreesWebBotAuthSetIsCrawlerFromHeaders(
 	fiftyoneDegreesResultsDeviceDetection *results,

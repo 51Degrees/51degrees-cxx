@@ -515,6 +515,16 @@ bool fiftyoneDegreesWebBotAuthHasSignature(
 	return result;
 }
 
+int fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex(
+	fiftyoneDegreesResultsDeviceDetection *results) {
+	DataSetBase *dataSet = (DataSetBase*)results->b.dataSet;
+	int requiredIndex = PropertiesGetRequiredPropertyIndexFromName(
+		dataSet->available,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY);
+	return requiredIndex >= 0 ?
+		requiredIndex : FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX;
+}
+
 bool fiftyoneDegreesWebBotAuthSetIsCrawler(
 	fiftyoneDegreesResultsDeviceDetection *results,
 	fiftyoneDegreesException *exception) {
@@ -524,8 +534,9 @@ bool fiftyoneDegreesWebBotAuthSetIsCrawler(
 		dataSet->available,
 		FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY);
 	if (availableIndex < 0) {
-		// The results cannot give IsCrawler, so there is nothing to set.
-		return false;
+		// The data set has no IsCrawler, so the value is held one past the
+		// last available property, where the results' getters look for it.
+		availableIndex = (int)dataSet->available->count;
 	}
 	if (results->b.overrides == NULL || results->b.overrides->capacity == 0) {
 		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY);

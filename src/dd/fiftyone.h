@@ -83,6 +83,7 @@ MAP_TYPE(TransformIterateResult)
 #define GhevDeviceDetectionOverride fiftyoneDegreesGhevDeviceDetectionOverride /**< Synonym for fiftyoneDegreesGhevDeviceDetectionOverride */
 #define WebBotAuthHasSignature fiftyoneDegreesWebBotAuthHasSignature /**< Synonym for fiftyoneDegreesWebBotAuthHasSignature */
 #define WebBotAuthSetIsCrawler fiftyoneDegreesWebBotAuthSetIsCrawler /**< Synonym for fiftyoneDegreesWebBotAuthSetIsCrawler */
+#define WebBotAuthGetRequiredPropertyIndex fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex /**< Synonym for fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex */
 #define WebBotAuthSetIsCrawlerFromHeaders fiftyoneDegreesWebBotAuthSetIsCrawlerFromHeaders /**< Synonym for fiftyoneDegreesWebBotAuthSetIsCrawlerFromHeaders */
 
 /**
