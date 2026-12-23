@@ -101,7 +101,7 @@ the time taken to fetch the result.
 information about the algorithm that was used to perform detection for a
 particular User-Agent. For more information on what each method means please
 see:
-<a href="https://51degrees.com/support/documentation/hash?utm_source=code&utm_medium=example&utm_campaign=51degrees-cxx&utm_content=examples-c-hash-matchmetrics.c&utm_term=header">
+<a href="https://51degrees.com/documentation/_device_detection__hash.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-cxx&utm_content=examples-c-hash-matchmetrics.c&utm_term=header">
 How device detection works</a>.
 
 10. Obtain the matched User-Agent of the first result, which holds the matched
