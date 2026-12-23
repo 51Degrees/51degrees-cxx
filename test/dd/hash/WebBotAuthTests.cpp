@@ -322,8 +322,13 @@ public:
 		init(nullptr);
 	}
 
+	// Base's leak check runs in its TearDown, so everything the test made
+	// after Base's SetUp is freed first: the manager, the cases read from
+	// the corpus, and a data file path a test set.
 	void TearDown() {
 		ResourceManagerFree(&manager);
+		vector<WebBotAuthCase>().swap(cases);
+		string().swap(dataFilePath);
 		Base::TearDown();
 	}
 
