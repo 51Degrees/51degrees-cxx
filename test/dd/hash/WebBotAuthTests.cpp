@@ -309,24 +309,25 @@ TEST(WebBotAuth, LongValuesAndManyMembers) {
  */
 class WebBotAuthHashTests : public Base {
 public:
-	WebBotAuthHashTests() {
+	// Base's leak check compares the heap at its TearDown with the heap at
+	// its SetUp, so the fixture makes everything it holds after Base's
+	// SetUp, and frees it before Base's TearDown: the data file path, the
+	// cases read from the corpus, and the manager.
+	void SetUp() {
+		Base::SetUp();
 		for (int i = 0; i < _HashFileNamesLength && dataFilePath.empty();
 			i++) {
 			dataFilePath = GetFilePath(_dataFolderName, _HashFileNames[i]);
 		}
-	}
-
-	void SetUp() {
-		Base::SetUp();
 		cases = readCorpus();
 		init(nullptr);
 	}
 
-	// Base's leak check runs in its TearDown, so everything the test made
-	// after Base's SetUp is freed first: the manager, the cases read from
-	// the corpus, and a data file path a test set.
 	void TearDown() {
-		ResourceManagerFree(&manager);
+		if (initialized) {
+			ResourceManagerFree(&manager);
+			initialized = false;
+		}
 		vector<WebBotAuthCase>().swap(cases);
 		string().swap(dataFilePath);
 		Base::TearDown();
