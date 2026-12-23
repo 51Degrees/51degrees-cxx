@@ -32,15 +32,16 @@ static const char tagName[] = "tag";
 static const char tagWebBotAuth[] = "web-bot-auth";
 
 // RFC 8941 section 3.3.1 limits an integer to 15 digits, and section 3.3.2 a
-// decimal to 12 digits before the point and 3 after it.
-#define MAX_INTEGER_DIGITS 15
-#define MAX_DECIMAL_INTEGER_DIGITS 12
-#define MAX_DECIMAL_CHARACTERS 16
-#define MAX_DECIMAL_FRACTION_DIGITS 3
+// decimal to 12 digits before the point and 3 after it. Each limit is a
+// size_t, the type of the counts it is compared with.
+static const size_t maxIntegerDigits = 15;
+static const size_t maxDecimalIntegerDigits = 12;
+static const size_t maxDecimalCharacters = 16;
+static const size_t maxDecimalFractionDigits = 3;
 
 // Base64 groups four characters, and a group ends with at most two '='.
-#define BASE64_GROUP 4
-#define BASE64_MAX_PADDING 2
+static const size_t base64Group = 4;
+static const size_t base64MaxPadding = 2;
 
 // Members held without an allocation. A signed request has one or two.
 #define MEMBERS_ON_STACK 8
@@ -188,15 +189,15 @@ static bool parseByteSequence(parser *p) {
 	}
 	length = (size_t)(p->next - start);
 	p->next++;
-	if (length % BASE64_GROUP == 1) {
+	if (length % base64Group == 1) {
 		return false;
 	}
-	padded = length % BASE64_GROUP == 0 ?
-		0 : BASE64_GROUP - length % BASE64_GROUP;
+	padded = length % base64Group == 0 ?
+		0 : base64Group - length % base64Group;
 	for (c = start + length; c > start && *(c - 1) == '='; c--) {
 		padding++;
 	}
-	if (padding + padded > BASE64_MAX_PADDING) {
+	if (padding + padded > base64MaxPadding) {
 		return false;
 	}
 	for (c = start; c < start + length - padding; c++) {
@@ -237,7 +238,7 @@ static bool parseNumber(parser *p) {
 			}
 		}
 		else if (*p->next == '.' && isDecimal == false) {
-			if (integerDigits > MAX_DECIMAL_INTEGER_DIGITS) {
+			if (integerDigits > maxDecimalIntegerDigits) {
 				return false;
 			}
 			isDecimal = true;
@@ -248,13 +249,13 @@ static bool parseNumber(parser *p) {
 		length++;
 		p->next++;
 		if (length > (isDecimal ?
-			MAX_DECIMAL_CHARACTERS : MAX_INTEGER_DIGITS)) {
+			maxDecimalCharacters : maxIntegerDigits)) {
 			return false;
 		}
 	}
 	return isDecimal == false || (
 		fractionDigits >= 1 &&
-		fractionDigits <= MAX_DECIMAL_FRACTION_DIGITS);
+		fractionDigits <= maxDecimalFractionDigits);
 }
 
 // RFC 8941 section 4.2.3.1.
