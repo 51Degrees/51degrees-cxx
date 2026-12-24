@@ -30,6 +30,7 @@
 #include <crtdbg.h>
 #endif
 #include <stdio.h>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #ifdef _MSC_VER
@@ -90,6 +91,24 @@ using std::cout;
  */
 static inline std::string testProcessName(const char *name) {
 	return std::string(name) + "_" + std::to_string(TEST_PROCESS_ID());
+}
+
+/**
+ * Copies a data file for a test to change. A copy keeps the permissions of
+ * the file it was made from, so the copy of a read only data file is made
+ * writable.
+ * @param from the data file
+ * @param to the copy, which replaces any file there
+ */
+static inline void copyDataFile(
+	const std::string &from,
+	const std::string &to) {
+	std::filesystem::remove(to);
+	std::filesystem::copy_file(from, to);
+	std::filesystem::permissions(
+		to,
+		std::filesystem::perms::owner_write,
+		std::filesystem::perm_options::add);
 }
 
 /**

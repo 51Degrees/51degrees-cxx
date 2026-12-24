@@ -65,10 +65,7 @@ protected:
 		copyPath = std::string("hash-failed-read-") +
 			::testing::UnitTest::GetInstance()->current_test_info()->name() +
 			".hash";
-		std::filesystem::copy_file(
-			found,
-			copyPath,
-			std::filesystem::copy_options::overwrite_existing);
+		copyDataFile(found, copyPath);
 	}
 
 	void TearDown() override {

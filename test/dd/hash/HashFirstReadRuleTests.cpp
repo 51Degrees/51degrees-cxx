@@ -571,10 +571,7 @@ protected:
 		copyPath = std::string("hash-first-read-") +
 			::testing::UnitTest::GetInstance()->current_test_info()->name() +
 			".hash";
-		std::filesystem::copy_file(
-			dataFilePath,
-			copyPath,
-			std::filesystem::copy_options::overwrite_existing);
+		copyDataFile(dataFilePath, copyPath);
 		fiftyoneDegreesConfigHash config = fiftyoneDegreesHashLowMemoryConfig;
 		config.strings.loaded = true;
 		config.components.loaded = true;

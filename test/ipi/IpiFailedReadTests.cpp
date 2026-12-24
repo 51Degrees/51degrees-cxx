@@ -57,10 +57,7 @@ protected:
 		copyPath = std::string("ipi-failed-read-") +
 			::testing::UnitTest::GetInstance()->current_test_info()->name() +
 			".ipi";
-		std::filesystem::copy_file(
-			found,
-			copyPath,
-			std::filesystem::copy_options::overwrite_existing);
+		copyDataFile(found, copyPath);
 	}
 
 	void TearDown() override {
