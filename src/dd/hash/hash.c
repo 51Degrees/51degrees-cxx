@@ -127,13 +127,12 @@ typedef struct scan_filter_t {
 #define PREFIX_CAPACITY 512
 
 /**
- * Exact scans on x64 compare eight positions at once with AVX2 when the
- * processor has it. Every other build, and processors without AVX2, compare
- * one position at a time. Defining FIFTYONE_DEGREES_NO_SIMD always compares one
- * position at a time.
+ * Exact scans on x64 and 32-bit x86 compare eight positions at once with AVX2
+ * when the processor has it. Other processors, and builds for other
+ * architectures, compare one position at a time.
  */
-#if !defined(FIFTYONE_DEGREES_NO_SIMD) && \
-	(defined(_M_X64) || defined(__x86_64__)) && \
+#if (defined(_M_X64) || defined(__x86_64__) || \
+	defined(_M_IX86) || defined(__i386__)) && \
 	(defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
 #define PREFIX_AVX2
 #include <immintrin.h>
