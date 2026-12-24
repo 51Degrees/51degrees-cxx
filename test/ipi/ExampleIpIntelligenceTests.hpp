@@ -70,6 +70,22 @@ protected:
         const string path = getAsnDataFilePath();
         dataFilePath = path;
     }
+
+    /**
+     * Points the test at the first of _IpiTwoCopiesFileNames that is present,
+     * which off Windows is the Lite file, leaving the path empty when none
+     * is. For a test that holds two copies of the whole file in memory. The
+     * path is copied for the reason useAsnDataFile gives.
+     */
+    void useTwoCopiesDataFile() {
+        string path;
+        for (int i = 0;
+            i < _IpiTwoCopiesFileNamesLength && path.empty();
+            i++) {
+            path = GetFilePath(_dataFolderName, _IpiTwoCopiesFileNames[i]);
+        }
+        dataFilePath = path;
+    }
 };
 
 
