@@ -24,3 +24,21 @@
 
 void ExampleTests::SetUp() { Base::SetUp(); }
 void ExampleTests::TearDown() { Base::TearDown(); }
+
+void ExampleTests::readStdinFrom(const string &path) {
+#ifdef _MSC_VER
+	FILE *input = nullptr;
+	ASSERT_EQ(0, freopen_s(&input, path.c_str(), "r", stdin)) << path;
+#else
+	ASSERT_NE(nullptr, freopen(path.c_str(), "r", stdin)) << path;
+#endif
+}
+
+void ExampleTests::deleteStdinFile(const string &path) {
+#ifdef _WIN32
+	readStdinFrom("NUL");
+#else
+	readStdinFrom("/dev/null");
+#endif
+	EXPECT_EQ(0, remove(path.c_str())) << path;
+}

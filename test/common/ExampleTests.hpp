@@ -29,6 +29,19 @@ class ExampleTests : public Base {
 protected:
 	virtual void SetUp();
 	virtual void TearDown();
+
+	/**
+	 * Makes stdin read the file, for an example that reads its input there.
+	 * @param path of the file to read
+	 */
+	void readStdinFrom(const string &path);
+
+	/**
+	 * Points stdin away from the file and deletes it, as Windows doesn't
+	 * delete a file that is open.
+	 * @param path of the file stdin reads
+	 */
+	void deleteStdinFile(const string &path);
 };
 
 #endif
