@@ -557,28 +557,10 @@ TEST_F(StoredBinaryValues, StoredBinaryValue_Get_Object_FromMemory) {
 }
 
 
-// ========== 289 review coverage: StoredBinaryValueToText ==========
-// Added for PR 289 (IP Intelligence value text through a string builder). The
-// readers 289 changes reach fiftyoneDegreesStoredBinaryValueToText, which the
-// tests above do not cover (they only read with StoredBinaryValueGet). These
-// pass at rc and at rc with 289 merged.
-
-// A null value is rejected with NULL_POINTER, whatever type is asked for, and
-// nothing is written. Checks the status code only, not the message text.
-TEST(StoredBinaryValueToText289, NullValueGivesNullPointer) {
-    EXCEPTION_CREATE;
-    char buffer[64];
-    char* const text = StoredBinaryValueToText(
-        nullptr,
-        FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING,
-        0,
-        buffer,
-        sizeof(buffer),
-        exception);
-    EXPECT_EQ(nullptr, text);
-    EXPECT_FALSE(EXCEPTION_OKAY);
-    EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NULL_POINTER, exception->status);
-}
+// Added coverage for fiftyoneDegreesStoredBinaryValueToText. The
+// StoredBinaryValue_ToText_* tests below already cover the null pointer, the
+// stack buffer at and past its length, and the heap fallback. The one case they
+// do not have is a multi-byte UTF-8 value, added here.
 
 // Builds a STRING StoredBinaryValue of the given content into storage, laid out
 // as the stored form is: a uint16 size (which counts the terminating NUL)
@@ -596,55 +578,8 @@ static const fiftyoneDegreesStoredBinaryValue* makeStringStoredValue(
     return (const fiftyoneDegreesStoredBinaryValue*)storage.data();
 }
 
-// A string value is written to the buffer when it fits and to the heap when it
-// does not, and the text is the same bytes either way. The heap path is the one
-// 289 adds and the one the readers above never exercise: a reader that cut the
-// text at the stack buffer would pass every test above but fail here.
-TEST(StoredBinaryValueToText289, StringBufferAndHeapPaths) {
-    const size_t bufferBytes = 128;
-    const size_t lengths[] = { 0, 1, 100, 127, 128, 129, 200 };
-    for (const size_t n : lengths) {
-        EXCEPTION_CREATE;
-        const std::string content(n, 'x');
-        ByteBuffer storage;
-        const StoredBinaryValue* const value =
-            makeStringStoredValue(storage, content);
-        char buffer[bufferBytes];
-        char* const text = StoredBinaryValueToText(
-            value, FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING, 0,
-            buffer, sizeof(buffer), exception);
-        ASSERT_TRUE(EXCEPTION_OKAY) << "n=" << n;
-        ASSERT_NE(nullptr, text) << "n=" << n;
-        EXPECT_EQ(content, std::string(text)) << "n=" << n;
-        if (text != buffer) {
-            // Written to the heap, so it must be freed.
-            Free(text);
-        }
-    }
-    // A short value uses the caller's buffer; a value longer than the buffer is
-    // put on the heap, so the two paths are both proven above.
-    {
-        EXCEPTION_CREATE;
-        ByteBuffer shortStorage, longStorage;
-        char buffer[bufferBytes];
-        char* const shortText = StoredBinaryValueToText(
-            makeStringStoredValue(shortStorage, std::string(1, 'a')),
-            FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING, 0,
-            buffer, sizeof(buffer), exception);
-        EXPECT_EQ(buffer, shortText) << "a short value should use the buffer";
-        char* const longText = StoredBinaryValueToText(
-            makeStringStoredValue(longStorage, std::string(bufferBytes * 2, 'a')),
-            FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING, 0,
-            buffer, sizeof(buffer), exception);
-        EXPECT_NE(buffer, longText) << "a long value should use the heap";
-        if (longText != nullptr && longText != buffer) {
-            Free(longText);
-        }
-    }
-}
-
 // A multi-byte UTF-8 value is carried through byte for byte.
-TEST(StoredBinaryValueToText289, Utf8ValueBytesArePreserved) {
+TEST(StoredBinaryValueToText, Utf8BytesArePreserved) {
     EXCEPTION_CREATE;
     const std::string content = "caf\xC3\xA9 \xE2\x86\x92 \xF0\x9F\x8C\x8D";
     ByteBuffer storage;
