@@ -68,6 +68,13 @@ d->componentsList.items[i].data.ptr : NULL))
 #define RK_PRIME 997
 
 /**
+ * The prime to the powers of two, three and four, modulo 2^32, as in POWERS.
+ */
+#define RK_PRIME_2 UINT32_C(994009)
+#define RK_PRIME_3 UINT32_C(991026973)
+#define RK_PRIME_4 UINT32_C(211414001)
+
+/**
  * Forces inlining of what a scan calls at every position, because the rolling
  * hash only stays in registers when those functions are inlined.
  */
@@ -87,6 +94,56 @@ d->componentsList.items[i].data.ptr : NULL))
 #define FILTER_BIT(h) (UINT64_C(1) << ((h) & 63))
 #define FILTER_MAX_RECORDS 128
 #define FILTER_MIN_POSITIONS 32
+
+/**
+ * The miss filter of an exact table scan that uses prefix hashes. Each of the
+ * four bytes of a hash code sets one bit in that byte's own set of 256 bits. A
+ * hash can only be in the table if all four of its bits are set, so the filter
+ * never rejects a hash that the table holds. With a single set of 64 bits most
+ * positions passed the filter of a table with more than a few records, and
+ * each went on to a table lookup whose branches the processor can't predict.
+ * Creating the filter reads every record, so it is only done for tables up to
+ * SCAN_FILTER_MAX_RECORDS, with at least SCAN_FILTER_MIN_POSITIONS to compare,
+ * and with no more than SCAN_FILTER_RECORDS_PER_POSITION records for each
+ * position.
+ */
+#ifndef SCAN_FILTER_MAX_RECORDS
+#define SCAN_FILTER_MAX_RECORDS 1024
+#endif
+#ifndef SCAN_FILTER_MIN_POSITIONS
+#define SCAN_FILTER_MIN_POSITIONS 8
+#endif
+#ifndef SCAN_FILTER_RECORDS_PER_POSITION
+#define SCAN_FILTER_RECORDS_PER_POSITION 16
+#endif
+typedef struct scan_filter_t {
+	uint32_t bits[4][8]; /* A set of 256 bits for each byte of a hash code */
+} scanFilter;
+
+/**
+ * The number of target characters the prefix hashes of an exact scan cover.
+ * A scan that needs characters past this uses the rolling hash instead.
+ */
+#define PREFIX_CAPACITY 512
+
+/**
+ * Exact scans on x64 compare eight positions at once with AVX2 when the
+ * processor has it. Every other build, and processors without AVX2, compare
+ * one position at a time. Defining FIFTYONE_DEGREES_NO_SIMD always compares one
+ * position at a time.
+ */
+#if !defined(FIFTYONE_DEGREES_NO_SIMD) && \
+	(defined(_M_X64) || defined(__x86_64__)) && \
+	(defined(_MSC_VER) || defined(__GNUC__) || defined(__clang__))
+#define PREFIX_AVX2
+#include <immintrin.h>
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#define TARGET_AVX2
+#else
+#define TARGET_AVX2 __attribute__((target("avx2")))
+#endif
+#endif
 
 /**
  * Finds a hash in a usable hash table node without dividing. The lookup in
@@ -249,9 +306,13 @@ typedef struct detection_state_t {
 	int matchedNodes; /* Total number of nodes that matched in all graphs */
 	int performanceMatches; /* Number of nodes that matched in the performance 
 							   graph */
-	int predictiveMatches; /* Number of nodes that matched in the predictive 
+	int predictiveMatches; /* Number of nodes that matched in the predictive
 						      graph */
 	Exception *exception; /* Exception pointer */
+	int prefixCount; /* Number of prefix hashes of the target worked out so
+					 far. See prefixScanInit */
+	uint32_t prefix[PREFIX_CAPACITY + 1]; /* prefix[k] is the hash of the
+										  first k characters of the target */
 } detectionState;
 
 typedef struct deviceId_lookup_state_t {
@@ -512,6 +573,10 @@ static void detectionStateInit(
 	state->iterations = 0;
 	state->performanceMatches = 0;
 	state->predictiveMatches = 0;
+
+	// The prefix hashes of the target are worked out as scans need them.
+	state->prefixCount = 1;
+	state->prefix[0] = 0;
 }
 
 /**
@@ -836,6 +901,476 @@ SCAN_INLINE GraphNodeHash* scanTable(GraphNode *node, rollingHash *rolling) {
 }
 
 /**
+ * An exact scan that uses the prefix hashes of the target. With P[k] the hash
+ * of the first k characters, the hash of the L characters at position n is
+ *   P[n+L] - p^L * P[n]
+ * because P[n+L] = p^L * P[n] + the hash of those L characters. The rolling
+ * hash gives the same value, as both use unsigned arithmetic modulo 2^32. So
+ * each position's hash takes one multiply and doesn't wait for the previous
+ * position's, which lets a scan compare several positions at once. The prefix
+ * hashes are worked out once for each detection state, as far as the scans
+ * need them, and shared by every scan of the target.
+ */
+typedef struct prefix_scan_t {
+	const uint32_t *prefix; /* P[n] for position n */
+	const uint32_t *ahead; /* P[n+L] for position n */
+	uint32_t power; /* RK_PRIME to the power of L */
+	int first; /* First position to compare */
+	int last; /* Last position to compare */
+} prefixScan;
+
+SCAN_INLINE uint32_t prefixScanHash(const prefixScan *scan, int n) {
+	return scan->ahead[n] - scan->power * scan->prefix[n];
+}
+
+/**
+ * Sets the scan for the current node, working out any prefix hashes it needs.
+ * It compares the positions the rolling hash visits: firstIndex, then each
+ * position up to lastIndex while the node's characters are within the target.
+ * @return 1 if the scan is set; 0 if the node's characters from firstIndex
+ * pass the end of the target, which is when setInitialHash returns false; or
+ * -1 if the prefix hashes can't cover the scan, so it uses the rolling hash
+ */
+static int prefixScanInit(detectionState *state, prefixScan *scan) {
+	const int length = NODE(state)->length;
+	const int first = state->firstIndex;
+	const int64_t lastPosition =
+		(int64_t)state->result->b.targetUserAgentLength - length;
+	// A node with no characters has no power in POWERS, and its rolling hash
+	// isn't the hash of a substring, so it keeps the rolling hash.
+	if (first < 0 ||
+		length <= 0 ||
+		length >= (int)(sizeof(POWERS) / sizeof(POWERS[0]))) {
+		return -1;
+	}
+	if ((int64_t)first > lastPosition) {
+		return 0;
+	}
+	int last = (int64_t)state->lastIndex < lastPosition ?
+		state->lastIndex : (int)lastPosition;
+	if (last < first) {
+		last = first;
+	}
+	const int needed = last + length;
+	if (needed > PREFIX_CAPACITY) {
+		return -1;
+	}
+	if (state->prefixCount <= needed) {
+		const char * const target = state->result->b.targetUserAgent;
+		uint32_t * const prefix = state->prefix;
+		int k = state->prefixCount;
+		uint32_t hash = prefix[k - 1];
+		// Four characters at a time. Each of the four hashes is the hash
+		// before them times a power of the prime, plus the hash of the
+		// characters since, so the next four only wait for one multiply and
+		// one add, not four of each.
+		for (; k + 3 <= needed; k += 4) {
+			const uint32_t one = (uint32_t)target[k - 1];
+			const uint32_t two = one * RK_PRIME + (uint32_t)target[k];
+			const uint32_t three = two * RK_PRIME + (uint32_t)target[k + 1];
+			const uint32_t four = three * RK_PRIME + (uint32_t)target[k + 2];
+			prefix[k] = hash * RK_PRIME + one;
+			prefix[k + 1] = hash * RK_PRIME_2 + two;
+			prefix[k + 2] = hash * RK_PRIME_3 + three;
+			hash = hash * RK_PRIME_4 + four;
+			prefix[k + 3] = hash;
+		}
+		for (; k <= needed; k++) {
+			hash = hash * RK_PRIME + (uint32_t)target[k - 1];
+			prefix[k] = hash;
+		}
+		state->prefixCount = k;
+	}
+	scan->prefix = state->prefix;
+	scan->ahead = state->prefix + length;
+	scan->power = POWERS[length];
+	scan->first = first;
+	scan->last = last;
+	return 1;
+}
+
+/**
+ * Leaves the state as the rolling hash would at position n.
+ */
+SCAN_INLINE void prefixScanFinish(
+	detectionState *state,
+	const prefixScan *scan,
+	int n) {
+	state->power = scan->power;
+	state->hash = prefixScanHash(scan, n);
+	state->currentIndex = n;
+}
+
+/**
+ * @return the first position from n whose hash is c0, c1 or c2, or -1
+ */
+SCAN_INLINE int prefixScanFindScalar(
+	const prefixScan *scan,
+	int n,
+	uint32_t c0,
+	uint32_t c1,
+	uint32_t c2) {
+	for (; n <= scan->last; n++) {
+		const uint32_t hash = prefixScanHash(scan, n);
+		if (hash == c0 || hash == c1 || hash == c2) {
+			return n;
+		}
+	}
+	return -1;
+}
+
+/**
+ * Sets the bits of the filter for every record of the node. The records that
+ * mark empty slots and collision buckets have a hash code of zero, which is
+ * never looked for, so the bits they set only let a few more hashes through.
+ */
+static void scanFilterSet(scanFilter *filter, const GraphNode *node) {
+	const GraphNodeHash * const hashes = (const GraphNodeHash*)(node + 1);
+	memset(filter, 0, sizeof(scanFilter));
+	for (int i = 0; i < node->hashesCount; i++) {
+		const uint32_t hash = hashes[i].hashCode;
+		filter->bits[0][(hash >> 5) & 7] |= UINT32_C(1) << (hash & 31);
+		filter->bits[1][(hash >> 13) & 7] |= UINT32_C(1) << ((hash >> 8) & 31);
+		filter->bits[2][(hash >> 21) & 7] |= UINT32_C(1) << ((hash >> 16) & 31);
+		filter->bits[3][hash >> 29] |= UINT32_C(1) << ((hash >> 24) & 31);
+	}
+}
+
+/**
+ * @return true if the table might hold the hash, false if it can't
+ */
+SCAN_INLINE bool scanFilterTest(const scanFilter *filter, uint32_t hash) {
+	return ((filter->bits[0][(hash >> 5) & 7] >> (hash & 31)) &
+		(filter->bits[1][(hash >> 13) & 7] >> ((hash >> 8) & 31)) &
+		(filter->bits[2][(hash >> 21) & 7] >> ((hash >> 16) & 31)) &
+		(filter->bits[3][hash >> 29] >> ((hash >> 24) & 31)) & 1) != 0;
+}
+
+/**
+ * @param filter the miss filter of the table, or NULL to look up every hash
+ * @return the first position from n with a hash in the table, or -1
+ */
+SCAN_INLINE int prefixScanTableScalar(
+	GraphNode *node,
+	const prefixScan *scan,
+	int n,
+	const scanFilter *filter,
+	uint64_t reciprocal,
+	GraphNodeHash **found) {
+	for (; n <= scan->last; n++) {
+		const uint32_t hash = prefixScanHash(scan, n);
+		if (filter == NULL || scanFilterTest(filter, hash)) {
+			*found = getMatchingHashFromTablePrepared(node, hash, reciprocal);
+			if (*found != NULL) {
+				return n;
+			}
+		}
+	}
+	return -1;
+}
+
+#ifdef PREFIX_AVX2
+
+static inline int lowestBit(unsigned int mask) {
+#if defined(_MSC_VER) && !defined(__clang__)
+	unsigned long index;
+	_BitScanForward(&index, mask);
+	return (int)index;
+#else
+	return __builtin_ctz(mask);
+#endif
+}
+
+/**
+ * The 256 bit set with only the bit for one byte value, for every byte value.
+ * The AVX2 scan creates each set of a filter by combining one of these for
+ * each record, which keeps the sets in registers.
+ */
+#define ONE_HOT_WORD(b, w) (((b) >> 5) == (w) ? UINT32_C(1) << ((b) & 31) : 0)
+#define ONE_HOT_1(b) { \
+	ONE_HOT_WORD(b, 0), ONE_HOT_WORD(b, 1), ONE_HOT_WORD(b, 2), \
+	ONE_HOT_WORD(b, 3), ONE_HOT_WORD(b, 4), ONE_HOT_WORD(b, 5), \
+	ONE_HOT_WORD(b, 6), ONE_HOT_WORD(b, 7) }
+#define ONE_HOT_4(b) \
+	ONE_HOT_1(b), ONE_HOT_1((b) + 1), ONE_HOT_1((b) + 2), ONE_HOT_1((b) + 3)
+#define ONE_HOT_16(b) \
+	ONE_HOT_4(b), ONE_HOT_4((b) + 4), ONE_HOT_4((b) + 8), ONE_HOT_4((b) + 12)
+#define ONE_HOT_64(b) \
+	ONE_HOT_16(b), ONE_HOT_16((b) + 16), ONE_HOT_16((b) + 32), \
+	ONE_HOT_16((b) + 48)
+#if defined(_MSC_VER) && !defined(__clang__)
+__declspec(align(32))
+#else
+__attribute__((aligned(32)))
+#endif
+static const uint32_t ONE_HOT[256][8] = {
+	ONE_HOT_64(0), ONE_HOT_64(64), ONE_HOT_64(128), ONE_HOT_64(192) };
+
+/**
+ * Whether the processor and operating system support AVX2. Worked out on first
+ * use. Threads that race to work it out all store the same value, so relaxed
+ * order is enough. The read and the write are atomic so that neither is a data
+ * race. Visual Studio reads and writes an aligned volatile int in one access.
+ */
+static volatile int avx2Supported = -1;
+#if defined(_MSC_VER) && !defined(__clang__)
+#define AVX2_READ() (avx2Supported)
+#define AVX2_WRITE(v) (avx2Supported = (v))
+#else
+#define AVX2_READ() __atomic_load_n(&avx2Supported, __ATOMIC_RELAXED)
+#define AVX2_WRITE(v) __atomic_store_n(&avx2Supported, (v), __ATOMIC_RELAXED)
+#endif
+
+static bool hasAvx2(void) {
+	int supported = AVX2_READ();
+	if (supported < 0) {
+#if defined(_MSC_VER) && !defined(__clang__)
+		int registers[4];
+		const int osXSaveAndAvx = (1 << 27) | (1 << 28);
+		supported = 0;
+		__cpuid(registers, 0);
+		if (registers[0] >= 7) {
+			__cpuid(registers, 1);
+			if ((registers[2] & osXSaveAndAvx) == osXSaveAndAvx &&
+				(_xgetbv(0) & 6) == 6) {
+				__cpuidex(registers, 7, 0);
+				supported = (registers[1] & (1 << 5)) != 0 ? 1 : 0;
+			}
+		}
+#else
+		__builtin_cpu_init();
+		supported = __builtin_cpu_supports("avx2") ? 1 : 0;
+#endif
+		AVX2_WRITE(supported);
+	}
+	return supported == 1;
+}
+
+/**
+ * The hashes of the eight positions from n.
+ */
+#define PREFIX_HASHES_AVX2(scan, n, power) _mm256_sub_epi32( \
+	_mm256_loadu_si256((const __m256i*)((scan)->ahead + (n))), \
+	_mm256_mullo_epi32( \
+		_mm256_loadu_si256((const __m256i*)((scan)->prefix + (n))), \
+		(power)))
+
+/**
+ * prefixScanFindScalar for eight positions at a time.
+ */
+TARGET_AVX2 static int prefixScanFindAvx2(
+	const prefixScan *scan,
+	uint32_t c0,
+	uint32_t c1,
+	uint32_t c2) {
+	int n = scan->first;
+	const __m256i power = _mm256_set1_epi32((int)scan->power);
+	const __m256i v0 = _mm256_set1_epi32((int)c0);
+	const __m256i v1 = _mm256_set1_epi32((int)c1);
+	const __m256i v2 = _mm256_set1_epi32((int)c2);
+	for (; n + 7 <= scan->last; n += 8) {
+		const __m256i hash = PREFIX_HASHES_AVX2(scan, n, power);
+		const __m256i equal = _mm256_or_si256(
+			_mm256_or_si256(
+				_mm256_cmpeq_epi32(hash, v0),
+				_mm256_cmpeq_epi32(hash, v1)),
+			_mm256_cmpeq_epi32(hash, v2));
+		const int mask = _mm256_movemask_ps(_mm256_castsi256_ps(equal));
+		if (mask != 0) {
+			return n + lowestBit((unsigned int)mask);
+		}
+	}
+	return prefixScanFindScalar(scan, n, c0, c1, c2);
+}
+
+/**
+ * The top bit of each lane is set if the filter's set for one byte of a hash
+ * has that byte's bit. The permute picks the 32 bits that hold the bit from
+ * the low three bits of each lane of byte >> 5, and the shift moves bit
+ * (byte & 31) to the top.
+ */
+#define SCAN_FILTER_AVX2(set, bytes, low5) _mm256_sllv_epi32( \
+	_mm256_permutevar8x32_epi32((set), _mm256_srli_epi32((bytes), 5)), \
+	_mm256_andnot_si256((bytes), (low5)))
+
+/**
+ * prefixScanTableScalar for eight positions at a time. The miss filter is
+ * tested for all eight, and the table is only read for those that pass it, in
+ * position order.
+ */
+TARGET_AVX2 static int prefixScanTableAvx2(
+	GraphNode *node,
+	const prefixScan *scan,
+	uint64_t reciprocal,
+	GraphNodeHash **found) {
+	int n = scan->first;
+	scanFilter filter;
+	const __m256i power = _mm256_set1_epi32((int)scan->power);
+	const __m256i low5 = _mm256_set1_epi32(31);
+	// Create the filter as scanFilterSet does. A hash code's bytes are in
+	// memory from the lowest, as this only builds for x64.
+	__m256i set0 = _mm256_setzero_si256();
+	__m256i set1 = _mm256_setzero_si256();
+	__m256i set2 = _mm256_setzero_si256();
+	__m256i set3 = _mm256_setzero_si256();
+	const byte *record = (const byte*)(node + 1);
+	const byte * const end =
+		record + (size_t)node->hashesCount * sizeof(GraphNodeHash);
+	for (; record < end; record += sizeof(GraphNodeHash)) {
+		set0 = _mm256_or_si256(
+			set0, _mm256_load_si256((const __m256i*)ONE_HOT[record[0]]));
+		set1 = _mm256_or_si256(
+			set1, _mm256_load_si256((const __m256i*)ONE_HOT[record[1]]));
+		set2 = _mm256_or_si256(
+			set2, _mm256_load_si256((const __m256i*)ONE_HOT[record[2]]));
+		set3 = _mm256_or_si256(
+			set3, _mm256_load_si256((const __m256i*)ONE_HOT[record[3]]));
+	}
+	for (; n + 7 <= scan->last; n += 8) {
+		const __m256i hash = PREFIX_HASHES_AVX2(scan, n, power);
+		const __m256i pass = _mm256_and_si256(
+			_mm256_and_si256(
+				SCAN_FILTER_AVX2(set0, hash, low5),
+				SCAN_FILTER_AVX2(set1, _mm256_srli_epi32(hash, 8), low5)),
+			_mm256_and_si256(
+				SCAN_FILTER_AVX2(set2, _mm256_srli_epi32(hash, 16), low5),
+				SCAN_FILTER_AVX2(set3, _mm256_srli_epi32(hash, 24), low5)));
+		unsigned int mask =
+			(unsigned int)_mm256_movemask_ps(_mm256_castsi256_ps(pass));
+		while (mask != 0) {
+			const int position = n + lowestBit(mask);
+			*found = getMatchingHashFromTablePrepared(
+				node,
+				prefixScanHash(scan, position),
+				reciprocal);
+			if (*found != NULL) {
+				return position;
+			}
+			mask &= mask - 1;
+		}
+	}
+	if (n > scan->last) {
+		return -1;
+	}
+	// The last few positions use the scalar scan with the same filter.
+	_mm256_storeu_si256((__m256i*)filter.bits[0], set0);
+	_mm256_storeu_si256((__m256i*)filter.bits[1], set1);
+	_mm256_storeu_si256((__m256i*)filter.bits[2], set2);
+	_mm256_storeu_si256((__m256i*)filter.bits[3], set3);
+	return prefixScanTableScalar(node, scan, n, &filter, reciprocal, found);
+}
+
+#endif
+
+/**
+ * @return the first position whose hash is c0, c1 or c2, or -1
+ */
+SCAN_INLINE int prefixScanFind(
+	const prefixScan *scan,
+	uint32_t c0,
+	uint32_t c1,
+	uint32_t c2) {
+#ifdef PREFIX_AVX2
+	if (scan->last - scan->first >= 7 && hasAvx2()) {
+		return prefixScanFindAvx2(scan, c0, c1, c2);
+	}
+#endif
+	return prefixScanFindScalar(scan, scan->first, c0, c1, c2);
+}
+
+/**
+ * The prefix hash form of scanTable.
+ * @return the first position with a hash in the table, or -1
+ */
+static int prefixScanTable(
+	GraphNode *node,
+	const prefixScan *scan,
+	GraphNodeHash **found) {
+	const uint64_t reciprocal = (UINT64_C(1) << 32) / (uint32_t)node->modulo;
+	scanFilter filter;
+	*found = NULL;
+	const int positions = scan->last - scan->first + 1;
+	if (node->hashesCount <= SCAN_FILTER_MAX_RECORDS &&
+		positions >= SCAN_FILTER_MIN_POSITIONS &&
+		node->hashesCount <= positions * SCAN_FILTER_RECORDS_PER_POSITION) {
+#ifdef PREFIX_AVX2
+		if (hasAvx2()) {
+			return prefixScanTableAvx2(node, scan, reciprocal, found);
+		}
+#endif
+		scanFilterSet(&filter, node);
+		return prefixScanTableScalar(
+			node,
+			scan,
+			scan->first,
+			&filter,
+			reciprocal,
+			found);
+	}
+	return prefixScanTableScalar(
+		node,
+		scan,
+		scan->first,
+		NULL,
+		reciprocal,
+		found);
+}
+
+/**
+ * The prefix hash form of the exact scan of a list node, which leaves the state
+ * as the rolling hash scan would.
+ * @return the matching record, or NULL if the scan found none
+ */
+static GraphNodeHash* prefixScanList(
+	detectionState *state,
+	GraphNode *node,
+	const prefixScan *scan) {
+	GraphNodeHash *nodeHash = NULL;
+	GraphNodeHash * const hashes = (GraphNodeHash*)(node + 1);
+	int position = scan->first;
+	if (node->modulo == 0) {
+		if (node->hashesCount == 2 || node->hashesCount == 3) {
+			GraphNodeHash * const last = hashes + node->hashesCount - 1;
+			const int n = prefixScanFind(
+				scan,
+				hashes[0].hashCode,
+				hashes[1].hashCode,
+				last->hashCode);
+			if (n >= 0) {
+				const uint32_t hash = prefixScanHash(scan, n);
+				nodeHash = hash == hashes[0].hashCode ? hashes :
+					hash == hashes[1].hashCode ? hashes + 1 : last;
+				position = n;
+			}
+			else {
+				position = scan->last;
+			}
+		}
+		else {
+			for (position = scan->first; position <= scan->last; position++) {
+				nodeHash = GraphGetMatchingHashFromListNodeSearch(
+					node,
+					prefixScanHash(scan, position));
+				if (nodeHash != NULL) {
+					break;
+				}
+			}
+			if (nodeHash == NULL) {
+				position = scan->last;
+			}
+		}
+	}
+	else if (GRAPH_NODE_IS_HASH_TABLE(node)) {
+		const int n = prefixScanTable(node, scan, &nodeHash);
+		position = n >= 0 ? n : scan->last;
+	}
+	// Any other modulo cannot index the records of the node safely, so no hash
+	// is looked for, and the state stays at the first position.
+	prefixScanFinish(state, scan, position);
+	return nodeHash;
+}
+
+/**
  * Extend the search range by the size defined by the drift parameter.
  * @param match to extend the range in.
  */
@@ -923,8 +1458,13 @@ static void evaluateListNode(detectionState *state) {
 		}
 	}
 	else {
-		// Set the match structure with the initial hash value.
-		if (setInitialHash(state)) {
+		// Use the prefix hashes of the target where they cover the scan, and
+		// otherwise set the match structure with the initial hash value.
+		prefixScan scan;
+		if (prefixScanInit(state, &scan) > 0) {
+			nodeHash = prefixScanList(state, NODE(state), &scan);
+		}
+		else if (setInitialHash(state)) {
 			GraphNode * const node = NODE(state);
 			rollingHash rolling;
 			rollingHashInit(&rolling, state);
@@ -1069,7 +1609,15 @@ static void evaluateBinaryNode(detectionState *state) {
 		}
 	}
 	else {
-		if (setInitialHash(state)) {
+		// Use the prefix hashes of the target where they cover the scan, and
+		// otherwise roll the hash.
+		prefixScan scan;
+		if (prefixScanInit(state, &scan) > 0) {
+			const uint32_t code = hashes->hashCode;
+			const int n = prefixScanFind(&scan, code, code, code);
+			prefixScanFinish(state, &scan, n >= 0 ? n : scan.last);
+		}
+		else if (setInitialHash(state)) {
 			rollingHash rolling;
 			rollingHashInit(&rolling, state);
 			// Keep rolling the hash until the hash is found or the last index is
@@ -4094,6 +4642,12 @@ static ResultHash* getOverriddenResult(
 	return NULL;
 }
 
+// True if the component's graph has not been walked yet.
+static bool isPending(ResultsHash* results, byte componentIndex) {
+	return (results->b.b.pending[componentIndex >> 5] &
+		((uint32_t)1 << (componentIndex & 31))) != 0;
+}
+
 // Walks the component's graph on the first read of one of its properties,
 // unless a profile override has set its profile, which a walk would not
 // change.
@@ -4101,7 +4655,10 @@ static void evaluateComponent(
 	ResultsHash* results,
 	byte componentIndex,
 	Exception* exception) {
-	if (getOverriddenResult(results, componentIndex) == NULL) {
+	// Most reads are of a component that has been walked, so check that
+	// first, as it saves looking through the results for an override.
+	if (isPending(results, componentIndex) &&
+		getOverriddenResult(results, componentIndex) == NULL) {
 		ResultsEvaluate(&results->b.b, componentIndex, exception);
 	}
 }
@@ -4231,12 +4788,6 @@ static void resultsHashFromEvidence_SetMissingComponentDefaultProfile(
 			}
 		}
 	}
-}
-
-// True if the component's graph is still to be walked.
-static bool isPending(ResultsHash* results, byte componentIndex) {
-	return (results->b.b.pending[componentIndex >> 5] &
-		((uint32_t)1 << (componentIndex & 31))) != 0;
 }
 
 // Sets the default profiles for the components not waiting for a walk. A
