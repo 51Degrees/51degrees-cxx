@@ -62,10 +62,10 @@ static string storedValueText(
 		sizeof(buffer),
 		exception);
 	if (written != nullptr) {
+		const std::unique_ptr<char, void (*)(char*)> allocated(
+			written != buffer ? written : nullptr,
+			[](char *memory) { Free(memory); });
 		text.assign(written);
-		if (written != buffer) {
-			Free(written);
-		}
 	}
 	return text;
 }
