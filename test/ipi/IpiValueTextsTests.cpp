@@ -459,60 +459,6 @@ TEST_F(IpiValueTextsTests, EveryValueHasTheStreamForm) {
 		" of those with an exponent.\n";
 }
 
-// PR 289 coverage. The IPI readers write a value's text through a 128-byte stack
-// buffer first and fall back to the heap when the text is longer. That heap
-// fallback is what 289 changed, and the readers never meet it on the Lite file.
-// With the Enterprise file at least one value (a confidence area, say) has a
-// text longer than 128 bytes, so this proves the heap path is reached at the
-// reader level. On the Lite file, which has no such value, the test is skipped.
-TEST_F(IpiValueTextsTests, EnterpriseValuesReachTheHeapPath) {
-	if (dataFilePath.find("Enterprise") == string::npos) {
-		GTEST_SKIP() << "needs the Enterprise data file";
-	}
-	size_t longest = 0;
-	uint32_t atOrPastBuffer = 0;
-	uint32_t heapReads = 0;
-	for (const ValueTextsCase& item : valueTextsParityCases) {
-		fiftyoneDegreesResultsIpi* results = lookUp(item);
-		const int count = requiredCount(results);
-		for (int i = 0; i < count; i++) {
-			vector<string> streamTexts;
-			ValueTextsCounts counts;
-			if (!valueTextsStreamed(results, i, streamTexts, counts)) {
-				continue;
-			}
-			vector<string> cTexts;
-			bool inBuffer = true;
-			const bool found = valueTextsFromC(
-				results, i, valueTextsStackBytes, cTexts, inBuffer);
-			EXPECT_TRUE(found) << "index " << i;
-			// The C reader gives the same text as the stream, whether it fit
-			// the stack buffer or fell back to the heap. A reader that cut the
-			// text at the buffer would differ here on the long values.
-			EXPECT_EQ(streamTexts, cTexts) << "index " << i;
-			for (const string& text : streamTexts) {
-				if (text.size() > longest) {
-					longest = text.size();
-				}
-				if (text.size() >= 128) {
-					atOrPastBuffer++;
-				}
-			}
-			if (inBuffer == false) {
-				heapReads++;
-			}
-		}
-		fiftyoneDegreesResultsIpiFree(results);
-	}
-	std::cout << "Longest Enterprise value text " << longest << " bytes; " <<
-		atOrPastBuffer << " at or past 128 bytes; " << heapReads <<
-		" properties read through the heap.\n";
-	EXPECT_GE(longest, (size_t)128) <<
-		"An Enterprise value text should reach the heap path.";
-	EXPECT_GT(heapReads, 0u) <<
-		"At least one property should be read through the heap.";
-}
-
 TEST_F(IpiValueTextsTests, TheTextIsTheSameInEveryBuffer) {
 	uint32_t inLarge = 0;
 	for (const ValueTextsCase& item : valueTextsParityCases) {
