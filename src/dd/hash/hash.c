@@ -1207,7 +1207,7 @@ TARGET_AVX2 static int prefixScanTableAvx2(
 	const __m256i power = _mm256_set1_epi32((int)scan->power);
 	const __m256i low5 = _mm256_set1_epi32(31);
 	// Create the filter as scanFilterSet does. A hash code's bytes are in
-	// memory from the lowest, as this only builds for x64.
+	// memory from the lowest, as this only builds for x64 and 32-bit x86.
 	__m256i set0 = _mm256_setzero_si256();
 	__m256i set1 = _mm256_setzero_si256();
 	__m256i set2 = _mm256_setzero_si256();
