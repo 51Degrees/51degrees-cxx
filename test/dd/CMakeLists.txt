@@ -53,6 +53,28 @@ if (MINGW)
 	target_compile_options(HashTests PRIVATE "-Wa,-mbig-obj")
 endif()
 
+# Compares the scans hash.c can use for the same evidence. HashScans.c includes
+# hash.c so that it can choose the scan, so this is an executable of its own. The
+# linker takes nothing from the library's hash.c, as this one defines it all.
+add_executable(HashScanTests
+	${DD_TEST}/scan/HashScanTests.cpp
+	${DD_TEST}/scan/HashScans.c
+	${DD_TEST}/scan/HashScans.h
+	${COMMON_TEST}/Base.cpp)
+target_link_libraries(HashScanTests gtest_main fiftyone-hash-cxx)
+gtest_discover_tests(HashScanTests DISCOVERY_TIMEOUT 600 DISCOVERY_MODE PRE_TEST
+	PROPERTIES LABELS dd)
+set_target_properties(HashScanTests PROPERTIES FOLDER "Tests")
+if (MSVC)
+	target_compile_options(HashScanTests PRIVATE "/W4" ${_51DEGREES_WX})
+	target_link_options(HashScanTests PRIVATE ${_51DEGREES_WX})
+else()
+	target_compile_options(HashScanTests PRIVATE ${COMPILE_OPTION_DEBUG} "-Wall" "-Wextra" ${_51DEGREES_WERROR})
+endif()
+if (MINGW)
+	target_compile_options(HashScanTests PRIVATE "-Wa,-mbig-obj")
+endif()
+
 # Runs the real tool against the Lite data file and checks what it writes.
 add_test(NAME JsSnippetExportTests COMMAND ${CMAKE_COMMAND}
 	-DTOOL=$<TARGET_FILE:js-snippet-export>
