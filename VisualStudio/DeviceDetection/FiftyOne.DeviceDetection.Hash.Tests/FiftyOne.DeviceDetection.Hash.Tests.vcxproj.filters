@@ -60,6 +60,7 @@
     <ClCompile Include="..\..\..\test\dd\hash\SimpleEngineTestBase.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\SimpleEngineTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\TransformTests.cpp" />
+    <ClCompile Include="..\..\..\test\dd\hash\WebBotAuthTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\test\common\Base.hpp" />

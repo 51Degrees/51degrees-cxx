@@ -31,6 +31,33 @@
 #include "../../common/collectionKeyTypes.h"
 #include "../../common/threading.h"
 
+// The available index of a required property index. In a data set without
+// IsCrawler, the index Web Bot Auth gives for it, and its own index where the
+// caller named it, are the index one past the last available property, at which
+// that value is held.
+static int availableIndexOfRequired(
+	fiftyoneDegreesDataSetHash *dataSet,
+	int requiredPropertyIndex) {
+	const int availableIndex = fiftyoneDegreesPropertiesGetAvailableIndex(
+		dataSet->b.b.available,
+		requiredPropertyIndex);
+	const fiftyoneDegreesString *name;
+	if (availableIndex >= 0) {
+		return availableIndex;
+	}
+	if (requiredPropertyIndex != FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX) {
+		name = fiftyoneDegreesPropertiesGetNameFromRequiredIndex(
+			dataSet->b.b.available,
+			requiredPropertyIndex);
+		if (name == NULL || fiftyoneDegreesStringCompare(
+			FIFTYONE_DEGREES_STRING(name),
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) != 0) {
+			return -1;
+		}
+	}
+	return (int)dataSet->b.b.available->count;
+}
+
 MAP_TYPE(Collection)
 
 /**
@@ -4725,6 +4752,12 @@ static void resultsHashFromEvidence_extractOverrides(
 		overrideIndex < overridesCount && EXCEPTION_OKAY;
 		++overrideIndex)
 	{
+		// A value held past the last available property, as Web Bot Auth
+		// holds IsCrawler for a data set without it, overrides no property.
+		if (state->results->b.b.overrides->items[overrideIndex]
+			.requiredPropertyIndex >= state->dataSet->b.b.available->count) {
+			continue;
+		}
 		const int overridingPropertyIndex =
 			OverridesGetOverridingRequiredPropertyIndex(
 				state->dataSet->b.b.available,
@@ -5507,11 +5540,13 @@ fiftyoneDegreesResultsHash* fiftyoneDegreesResultsHashCreate(
 	// no longer has to work the size out from the evidence, which is what
 	// left values, in particular those empty values, unapplied. A caller
 	// asking for more still gets what it asks for, and a caller asking for
-	// none still gets none, which is how overrides are turned off.
-	if (overridesCapacity > 0 &&
-		dataSet->b.b.overridable != NULL &&
-		dataSet->b.b.overridable->count > overridesCapacity) {
-		overridesCapacity = dataSet->b.b.overridable->count;
+	// none still gets none, which is how overrides are turned off. Results
+	// with overrides on hold one more value than the evidence can fill, so
+	// IsCrawler always fits when Web Bot Auth sets it.
+	const uint32_t overridesNeeded = 1 + (dataSet->b.b.overridable != NULL ?
+		dataSet->b.b.overridable->count : 0);
+	if (overridesCapacity > 0 && overridesNeeded > overridesCapacity) {
+		overridesCapacity = overridesNeeded;
 	}
 
 	// Create a new instance of results with a result for each component in the
@@ -6206,9 +6241,7 @@ size_t fiftyoneDegreesResultsHashGetValuesStringByRequiredPropertyIndex(
 	DataSetHash* dataSet = (DataSetHash*)results->b.b.dataSet;
 	return getValuesStringForAvailableIndex(
 		results,
-		PropertiesGetAvailableIndex(
-			dataSet->b.b.available,
-			requiredPropertyIndex),
+		availableIndexOfRequired(dataSet, requiredPropertyIndex),
 		buffer,
 		length,
 		separator,
@@ -6229,10 +6262,9 @@ size_t fiftyoneDegreesResultsHashGetValuesStringAllProperties(
 		dataSet->b.b.available);
 	for (uint32_t i = 0; i < count; i++) {
 		// One line for each required property index, empty for a property
-		// the data set does not have.
-		const int availableIndex = PropertiesGetAvailableIndex(
-			dataSet->b.b.available,
-			(int)i);
+		// the data set does not have, other than IsCrawler set by Web Bot
+		// Auth.
+		const int availableIndex = availableIndexOfRequired(dataSet, (int)i);
 		if (availableIndex >= 0) {
 			getValuesStringByAvailableIndex(
 				results,
@@ -6258,10 +6290,16 @@ size_t fiftyoneDegreesResultsHashGetValuesString(
 	DataSetHash *dataSet = (DataSetHash*)results->b.b.dataSet;
 	size_t charactersAdded = 0;
 
-	// Get the available index for the property name.
-	const int availableIndex = PropertiesGetAvailableIndexFromName(
+	// Get the available index for the property name, or the slot for
+	// IsCrawler set by Web Bot Auth where the data set has no IsCrawler.
+	int availableIndex = PropertiesGetAvailableIndexFromName(
 		dataSet->b.b.available,
 		propertyName);
+	if (availableIndex < 0 &&
+		StringCompare(propertyName, FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY)
+			== 0) {
+		availableIndex = (int)dataSet->b.b.available->count;
+	}
 	if (availableIndex >= 0) {
 
 		// Add the values into the buffer returning the number required.
@@ -6396,6 +6434,10 @@ static bool resultsHashGetHasValues(
 	// Ensure any previous uses of the results to get values are released.
 	resultsHashRelease(results);
 
+	if (availableIndex == (int)dataSet->b.b.available->count) {
+		// IsCrawler set by Web Bot Auth for a data set without IsCrawler.
+		return ResultsHasOverrideValue(&results->b.b, (uint32_t)availableIndex);
+	}
 	if (availableIndex < 0 ||
 		availableIndex >= (int)dataSet->b.b.available->count) {
 		// The property index is not valid.
@@ -6463,9 +6505,7 @@ bool fiftyoneDegreesResultsHashGetHasValues(
 	DataSetHash *dataSet = (DataSetHash*)results->b.b.dataSet;
 	return resultsHashGetHasValues(
 		results,
-		PropertiesGetAvailableIndex(
-			dataSet->b.b.available,
-			requiredPropertyIndex),
+		availableIndexOfRequired(dataSet, requiredPropertyIndex),
 		exception);
 }
 
@@ -6587,9 +6627,14 @@ static Item* resultsHashGetValues(
 	// Check the overrides first.
 	firstValue = getValuesFromOverrides(results, availableIndex);
 
-	if (firstValue == NULL) {
-
-		dataSet = (DataSetHash*)results->b.b.dataSet;
+	dataSet = (DataSetHash*)results->b.b.dataSet;
+	if (firstValue == NULL &&
+		availableIndex == (int)dataSet->b.b.available->count) {
+		// The slot for IsCrawler set by Web Bot Auth in a data set without
+		// IsCrawler holds no value, and the data set has none to give.
+		ListRelease(&results->values);
+	}
+	else if (firstValue == NULL) {
 
 		// Work out the property index from the available index.
 		uint32_t propertyIndex =
@@ -6661,9 +6706,7 @@ fiftyoneDegreesCollectionItem* fiftyoneDegreesResultsHashGetValues(
 	DataSetHash *dataSet = (DataSetHash*)results->b.b.dataSet;
 	return resultsHashGetValues(
 		results,
-		PropertiesGetAvailableIndex(
-			dataSet->b.b.available,
-			requiredPropertyIndex),
+		availableIndexOfRequired(dataSet, requiredPropertyIndex),
 		exception);
 }
 
@@ -7712,6 +7755,18 @@ size_t fiftyoneDegreesResultsHashGetValuesJson(
                 }
             }
 		}
+	}
+
+	// IsCrawler set by Web Bot Auth where the data set has no IsCrawler.
+	if (ResultsHasOverrideValue(
+		&results->b.b,
+		dataSet->b.b.available->count)) {
+		static const char isCrawler[] = "\"" FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY
+			"\":\"" FIFTYONE_DEGREES_WEB_BOT_AUTH_VALUE "\"";
+		if (!firstProperty) {
+			JsonPropertySeparator(&s);
+		}
+		StringBuilderAddChars(&s.builder, isCrawler, sizeof(isCrawler) - 1);
 	}
 
 	// Add the end character.

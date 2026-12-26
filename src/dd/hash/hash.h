@@ -754,10 +754,11 @@ EXTERNAL int fiftyoneDegreesResultsHashFromDeviceId(
  * addon, which still passes it) continue to compile unchanged. Results are
  * now sized by the number of components determined at initialisation.
  * @param overridesCapacity 0 to disable overrides, any other number to
- * enable them. The list is sized at the number of properties the data set
- * allows evidence to override, which is as many as a set of results can
- * need, or at this number where that is larger, so a caller processing
- * evidence does not have to work the size out for itself.
+ * enable them. The list is sized at one more than the number of properties
+ * the data set allows evidence to override, which is as many as a set of
+ * results can need with the value webbotauth.h sets, or at this number where
+ * that is larger, so a caller processing evidence does not have to work the
+ * size out for itself.
  * @return newly created results structure
  */
 EXTERNAL fiftyoneDegreesResultsHash* fiftyoneDegreesResultsHashCreate(

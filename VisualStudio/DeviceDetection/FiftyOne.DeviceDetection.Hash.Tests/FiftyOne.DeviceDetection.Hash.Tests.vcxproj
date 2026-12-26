@@ -86,6 +86,7 @@
     <ClCompile Include="..\..\..\test\dd\hash\ResultsHashSerializerTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\SimpleEngineTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\SimpleEngineTestBase.cpp" />
+    <ClCompile Include="..\..\..\test\dd\hash\WebBotAuthTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />

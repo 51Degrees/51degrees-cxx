@@ -20,7 +20,9 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+#include <algorithm>
 #include "ResultsDeviceDetection.hpp"
+#include "webbotauth.h"
 
 using namespace FiftyoneDegrees::DeviceDetection;
 
@@ -31,4 +33,44 @@ ResultsDeviceDetection::ResultsDeviceDetection(
 	shared_ptr<fiftyoneDegreesResourceManager> manager)
 	: ResultsBase(&results->b, manager) {
 	this->results = results;
+}
+
+bool ResultsDeviceDetection::hasAddedIsCrawler() const {
+	// The value is held one past the last available property.
+	return fiftyoneDegreesResultsHasOverrideValue(&results->b, available->count);
+}
+
+bool ResultsDeviceDetection::containsProperty(const string &propertyName) const {
+	return ResultsBase::containsProperty(propertyName) || (
+		fiftyoneDegreesStringCompare(
+			propertyName.c_str(),
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) == 0 &&
+		hasAddedIsCrawler());
+}
+
+vector<string> ResultsDeviceDetection::getProperties() const {
+	vector<string> names = ResultsBase::getProperties();
+	if (hasAddedIsCrawler()) {
+		const string name(FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY);
+		names.insert(
+			std::lower_bound(
+				names.begin(),
+				names.end(),
+				name,
+				[](const string &a, const string &b) {
+					return fiftyoneDegreesStringCompare(a.c_str(), b.c_str()) < 0;
+				}),
+			name);
+	}
+	return names;
+}
+
+int ResultsDeviceDetection::getRequiredPropertyIndex(const char *propertyName) {
+	const int index = ResultsBase::getRequiredPropertyIndex(propertyName);
+	return index < 0 &&
+		fiftyoneDegreesStringCompare(
+			propertyName,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) == 0 &&
+		hasAddedIsCrawler() ?
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX : index;
 }

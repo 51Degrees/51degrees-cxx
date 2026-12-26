@@ -6,6 +6,7 @@
     <ClCompile Include="..\..\..\src\dd\EngineDeviceDetection.cpp" />
     <ClCompile Include="..\..\..\src\dd\EvidenceDeviceDetection.cpp" />
     <ClCompile Include="..\..\..\src\dd\ResultsDeviceDetection.cpp" />
+    <ClCompile Include="..\..\..\src\dd\WebBotAuth.cpp" />
     <ClCompile Include="..\..\..\src\dd\Transform.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -13,6 +14,7 @@
     <ClInclude Include="..\..\..\src\dd\EngineDeviceDetection.hpp" />
     <ClInclude Include="..\..\..\src\dd\EvidenceDeviceDetection.hpp" />
     <ClInclude Include="..\..\..\src\dd\ResultsDeviceDetection.hpp" />
+    <ClInclude Include="..\..\..\src\dd\WebBotAuth.hpp" />
     <ClInclude Include="..\..\..\src\dd\Transform.hpp" />
   </ItemGroup>
   <ItemGroup>
