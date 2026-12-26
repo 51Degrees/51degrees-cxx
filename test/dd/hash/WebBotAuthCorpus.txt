@@ -8,14 +8,17 @@
 # byte-sequence-rule, as section 4.2 makes a Signature member a Byte Sequence,
 # and tag-as-token, as section 2.3 makes tag a String.
 # For the outcome they are member-type-true and member-type-integer, as a type
-# other than directory, jwks_uri, and cimd makes the header unreadable,
-# member-uri-space-before, member-uri-space-after, member-uri-dot-path, and
-# member-uri-backslash, as a directory member is a bare origin and RFC 3986
-# allows none of these in one, member-data-longer-type and
+# other than directory, jwks_uri, and cimd makes the header unreadable, the
+# member-uri-space, member-uri-backslash, and member-uri-dot-path cases and
+# member-data-base64-spaces, as RFC 3986 has no space or backslash in a URI
+# and a directory member is a bare origin, member-data-longer-type and
 # member-data-type-space, as a data: URI states the directory media type and
-# no other, component-sf-with-key, as a component with sf cannot be rebuilt
-# whatever else it has, and authority-spaces-https, authority-spaces-http, and
-# authority-spaces-<absent>, as a host of spaces alone is empty.
+# no other, component-sf-with-key and the cases with sf, bs, or tr on a
+# derived component, as a component with any of them cannot be rebuilt
+# whatever else it has, and authority-spaces-https, authority-spaces-http,
+# authority-spaces-<absent>, and the authority-only cases, as RFC 9110 section
+# 5.6.3 has only spaces and tabs as optional white space, and a host of those
+# alone is empty.
 # The outcome cases were signed with the RFC 9421 test Ed25519 key. Each is
 # named for what the .NET element gives it when it can fetch the key, and the
 # ones that then depend on the key read DirectoryUnavailable here.
