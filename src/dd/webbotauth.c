@@ -1331,6 +1331,21 @@ static bool isHostAndPort(const char *text, size_t length) {
 	return true;
 }
 
+// Whether a String holds a space or a backslash, which no URI does (RFC 3986).
+// Its text has the escapes left in, so a backslash is there twice.
+static bool hasSpaceOrBackslash(const char *text, size_t length) {
+	size_t i;
+	for (i = 0; i < length; i++) {
+		if (text[i] == ' ') {
+			return true;
+		}
+		if (text[i] == '\\' && ++i < length && text[i] == '\\') {
+			return true;
+		}
+	}
+	return false;
+}
+
 // Whether a String is a URI that a Signature-Agent member of the type can
 // hold. A directory is a bare origin, with at most the path "/", or a key set
 // in a data: URI. The other types are any https address.
@@ -1340,7 +1355,8 @@ static bool isAgentUri(const char *uri, size_t length, bool directory) {
 	if (isDataUri(uri, length)) {
 		return directory && isInlineDirectory(uri, length);
 	}
-	if (startsWithIgnoreCase(uri, length, https) == false) {
+	if (startsWithIgnoreCase(uri, length, https) == false ||
+		hasSpaceOrBackslash(uri, length)) {
 		return false;
 	}
 	host = uri + sizeof(https) - 1;
