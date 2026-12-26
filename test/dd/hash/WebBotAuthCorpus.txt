@@ -13,15 +13,19 @@
 # member-jwks-space, and member-data-base64-spaces, as RFC 3986 has no space
 # or backslash in a URI and a directory member is a bare origin, the
 # member-address cases, as RFC 3986 does not allow the address,
-# member-host-zone, as a zone id is no part of a host in RFC 3986, the
-# component-not-ascii cases, as the signature base is ASCII,
-# member-data-longer-type and member-data-type-space, as a data: URI states
-# the directory media type and no other, component-sf-with-key and the cases
-# with sf, bs, or tr on a derived component, as a component with any of them
-# cannot be rebuilt whatever else it has, and authority-spaces-https,
-# authority-spaces-http, authority-spaces-<absent>, and the authority-only
-# cases, as RFC 9110 section 5.6.3 has only spaces and tabs as optional white
-# space, and a host of those alone is empty.
+# member-host-zone, as a zone id is no part of a host in RFC 3986,
+# member-uri-hyphen-start and the member-host cases with a label that starts
+# with a hyphen or an underscore or is too long, as RFC 1123 section 2.1 has a
+# label start with a letter or a digit and RFC 1035 section 2.3.4 has 63
+# characters at most in one, the component-not-ascii cases, as the signature
+# base is ASCII, member-data-longer-type and member-data-type-space, as a
+# data: URI states the directory media type and no other,
+# component-sf-with-key and the cases with sf, bs, or tr on a derived
+# component, as a component with any of them cannot be rebuilt whatever else
+# it has, and authority-spaces-https, authority-spaces-http,
+# authority-spaces-<absent>, and the authority-only cases, as RFC 9110 section
+# 5.6.3 has only spaces and tabs as optional white space, and a host of those
+# alone is empty.
 # The outcome cases were signed with the RFC 9421 test Ed25519 key. Each is
 # named for what the .NET element gives it when it can fetch the key, and the
 # ones that then depend on the key read DirectoryUnavailable here.
