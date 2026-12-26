@@ -26,6 +26,18 @@
 class ExampleTestReloadFromFile : public ExampleIpIntelligenceTest {
 public:
     void run(fiftyoneDegreesConfigIpi config) {
+        // A reload holds the old data set and the new one at once, and these
+        // configs hold the whole file in memory.
+        if (config.b.allInMemory || config.profiles.loaded) {
+            useTwoCopiesDataFile();
+            if (dataFilePath.empty()) {
+                GTEST_SKIP() << "The Lite data file is not present.";
+            }
+        }
+        runExample(config);
+    }
+
+    void runExample(fiftyoneDegreesConfigIpi config) {
         // Capture stdout for the test.
         testing::internal::CaptureStdout();
 
@@ -53,5 +65,5 @@ TEST_F(ExampleTestReloadFromFile, AsnDataFile) {
         GTEST_SKIP() << "The free ASN data file is not present.";
     }
     requiredProperties = "RegisteredName,AsnName";
-    run(fiftyoneDegreesIpiInMemoryConfig);
+    runExample(fiftyoneDegreesIpiInMemoryConfig);
 }
