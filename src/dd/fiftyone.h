@@ -55,6 +55,16 @@ MAP_TYPE(DataSetDeviceDetection)
 MAP_TYPE(ResultUserAgent)
 MAP_TYPE(ConfigDeviceDetection)
 MAP_TYPE(TransformIterateResult)
+MAP_TYPE(WebBotAuthStatus)
+MAP_TYPE(WebBotAuthReason)
+MAP_TYPE(WebBotAuthNoValue)
+MAP_TYPE(WebBotAuthProperty)
+MAP_TYPE(WebBotAuthField)
+MAP_TYPE(WebBotAuthRequest)
+MAP_TYPE(WebBotAuthOptions)
+MAP_TYPE(WebBotAuthString)
+MAP_TYPE(WebBotAuthTime)
+MAP_TYPE(WebBotAuthResult)
 
 #define OverrideValuesCreate fiftyoneDegreesOverrideValuesCreate /**< Synonym for #fiftyoneDegreesOverrideValuesCreate function. */
 #define OverrideValuesFree fiftyoneDegreesOverrideValuesFree /**< Synonym for #fiftyoneDegreesOverrideValuesFree function. */
@@ -81,6 +91,19 @@ MAP_TYPE(TransformIterateResult)
 #define GhevDeviceDetectionInit fiftyoneDegreesGhevDeviceDetectionInit /**< Synonym for fiftyoneDegreesGhevDeviceDetectionInit */
 #define GhevDeviceDetectionAllPresent fiftyoneDegreesGhevDeviceDetectionAllPresent /**< Synonym for fiftyoneDegreesGhevDeviceDetectionAllPresent */
 #define GhevDeviceDetectionOverride fiftyoneDegreesGhevDeviceDetectionOverride /**< Synonym for fiftyoneDegreesGhevDeviceDetectionOverride */
+#define WebBotAuthOptionsCheck fiftyoneDegreesWebBotAuthOptionsCheck /**< Synonym for fiftyoneDegreesWebBotAuthOptionsCheck */
+#define WebBotAuthEvaluate fiftyoneDegreesWebBotAuthEvaluate /**< Synonym for fiftyoneDegreesWebBotAuthEvaluate */
+#define WebBotAuthStatusGetText fiftyoneDegreesWebBotAuthStatusGetText /**< Synonym for fiftyoneDegreesWebBotAuthStatusGetText */
+#define WebBotAuthReasonGetText fiftyoneDegreesWebBotAuthReasonGetText /**< Synonym for fiftyoneDegreesWebBotAuthReasonGetText */
+#define WebBotAuthReasonGetStatus fiftyoneDegreesWebBotAuthReasonGetStatus /**< Synonym for fiftyoneDegreesWebBotAuthReasonGetStatus */
+#define WebBotAuthNoValueGetMessage fiftyoneDegreesWebBotAuthNoValueGetMessage /**< Synonym for fiftyoneDegreesWebBotAuthNoValueGetMessage */
+#define WebBotAuthGetPropertyName fiftyoneDegreesWebBotAuthGetPropertyName /**< Synonym for fiftyoneDegreesWebBotAuthGetPropertyName */
+#define WebBotAuthGetPropertyFromName fiftyoneDegreesWebBotAuthGetPropertyFromName /**< Synonym for fiftyoneDegreesWebBotAuthGetPropertyFromName */
+#define WebBotAuthGetNoValue fiftyoneDegreesWebBotAuthGetNoValue /**< Synonym for fiftyoneDegreesWebBotAuthGetNoValue */
+#define WebBotAuthGetValueString fiftyoneDegreesWebBotAuthGetValueString /**< Synonym for fiftyoneDegreesWebBotAuthGetValueString */
+#define WebBotAuthGetValueStringByName fiftyoneDegreesWebBotAuthGetValueStringByName /**< Synonym for fiftyoneDegreesWebBotAuthGetValueStringByName */
+#define WebBotAuthGetEvidenceKey fiftyoneDegreesWebBotAuthGetEvidenceKey /**< Synonym for fiftyoneDegreesWebBotAuthGetEvidenceKey */
+#define WebBotAuthDefaultOptions fiftyoneDegreesWebBotAuthDefaultOptions /**< Synonym for fiftyoneDegreesWebBotAuthDefaultOptions */
 #define WebBotAuthHasSignature fiftyoneDegreesWebBotAuthHasSignature /**< Synonym for fiftyoneDegreesWebBotAuthHasSignature */
 #define WebBotAuthSetIsCrawler fiftyoneDegreesWebBotAuthSetIsCrawler /**< Synonym for fiftyoneDegreesWebBotAuthSetIsCrawler */
 #define WebBotAuthGetRequiredPropertyIndex fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex /**< Synonym for fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex */

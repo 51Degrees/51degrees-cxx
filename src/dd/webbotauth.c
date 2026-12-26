@@ -22,6 +22,7 @@
 
 #include "webbotauth.h"
 #include "fiftyone.h"
+#include "../common/ip.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -156,6 +157,36 @@ static bool isAlpha(char c) {
 
 static bool isDigit(char c) {
 	return c >= '0' && c <= '9';
+}
+
+static char toLower(char c) {
+	return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+}
+
+// Whether the text is the lower case literal, without regard to case.
+static bool equalsIgnoreCase(
+	const char *text,
+	size_t length,
+	const char *literal) {
+	size_t i;
+	if (length != strlen(literal)) {
+		return false;
+	}
+	for (i = 0; i < length; i++) {
+		if (toLower(text[i]) != literal[i]) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool startsWithIgnoreCase(
+	const char *text,
+	size_t length,
+	const char *literal) {
+	const size_t literalLength = strlen(literal);
+	return length >= literalLength &&
+		equalsIgnoreCase(text, literalLength, literal);
 }
 
 static int compareSizes(size_t a, size_t b) {
@@ -598,11 +629,12 @@ static int compareParameterPositions(
 // Leaves one parameter for each name, with the last value written and in the
 // first one's place, as RFC 8941 section 4.2.3.2 says.
 static void keepLastParameters(dictionary *found, size_t first) {
-	parameter *list = found->parameters + first;
+	parameter *list;
 	size_t count = found->parametersCount - first, i, kept = 0;
 	if (count < 2) {
 		return;
 	}
+	list = found->parameters + first;
 	sortElements(
 		list, count, sizeof(parameter), compareParameterNames, found);
 	for (i = 1; i < count; i++) {
@@ -846,6 +878,1324 @@ static bool anyTaggedSigned(
 		}
 	}
 	return false;
+}
+
+// The text of each status, reason, no value reason, property, and evidence
+// key, in the order of its enumeration.
+static const char* const statusText[FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_COUNT] = {
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_TEXT_ABSENT,
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_TEXT_INVALID,
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_TEXT_UNVERIFIED,
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_TEXT_TIMEOUT,
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_TEXT_VERIFIED
+};
+
+static const struct {
+	const char *text;
+	fiftyoneDegreesWebBotAuthStatus status;
+} reasons[FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_COUNT] = {
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_NO_SIGNATURE,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_ABSENT },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_MALFORMED,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_TAG_MISMATCH,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_MISSING_PARAMETER,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_EXPIRED,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_NOT_YET_VALID,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_NO_AGENT,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_INLINE_DIRECTORY,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_UNBOUND_SIGNATURE,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_COMPONENT_UNAVAILABLE,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_DIRECTORY_PENDING,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_TIMEOUT },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_DIRECTORY_UNAVAILABLE,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_UNKNOWN_KEY,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_KEY_EXPIRED,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_UNSUPPORTED_ALGORITHM,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_BASE_TOO_LARGE,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_SIGNATURE_MISMATCH,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_INVALID },
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TEXT_VERIFIED,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_VERIFIED }
+};
+
+static const char* const noValueMessages[FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_COUNT] = {
+	NULL,
+	"No signature headers were present in the request",
+	"The signature headers could not be read",
+	"No signature in the request was made for automated agent traffic",
+	"The signature named no agent, so there was nowhere to fetch a key from",
+	"The signature covered nothing that ties it to this request, so it was "
+		"not checked.",
+	"The agent sent its key with the request rather than publishing it, "
+		"which this element does not accept.",
+	"The signature did not carry this information",
+	"The signature was not verified so the directory was not read",
+	"No agent card available"
+};
+
+static const char* const propertyNames[FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_COUNT] = {
+	"AgentSignature",
+	"AgentSignatureReason",
+	"AgentSignatureAgent",
+	"AgentSignatureKeyId",
+	"AgentSignatureAlgorithm",
+	"AgentSignatureCreated",
+	"AgentSignatureExpires",
+	"AgentSignatureNonce",
+	"AgentSignaturePurpose",
+	"AgentSignatureName",
+	"AgentSignatureProductToken",
+	"AgentSignatureCardUrl"
+};
+
+static const char* const evidenceKeys[
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_EVIDENCE_KEYS_COUNT] = {
+	"header.signature",
+	"header.signature-input",
+	"header.signature-agent",
+	"header.host",
+	"header.protocol",
+	"server.request-method",
+	"server.request-path",
+	"server.request-query"
+};
+
+// The reason for a signature that passes every check of the headers. The
+// specification defines it as "The key directory could not be fetched or could
+// not be read", and no directory is fetched here.
+static const fiftyoneDegreesWebBotAuthReason reasonHeadersPassed =
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_DIRECTORY_UNAVAILABLE;
+
+// The media type a key set in a data: URI has to state.
+static const char directoryMediaType[] =
+	"application/http-message-signatures-directory+json";
+
+static const int64_t secondsInDay = 86400;
+
+const fiftyoneDegreesWebBotAuthOptions
+	fiftyoneDegreesWebBotAuthDefaultOptions = {
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_DEFAULT_CLOCK_SKEW_SECONDS,
+		0,
+		true
+};
+
+// What a request with no signature gets.
+#define NO_SIGNATURE_STRING \
+	{ NULL, 0, FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NO_SIGNATURE }
+#define NO_SIGNATURE_TIME { 0, FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NO_SIGNATURE }
+static const fiftyoneDegreesWebBotAuthResult noSignatureResult = {
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_ABSENT,
+	FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_NO_SIGNATURE,
+	false,
+	NO_SIGNATURE_STRING,
+	NO_SIGNATURE_STRING,
+	NO_SIGNATURE_STRING,
+	NO_SIGNATURE_STRING,
+	NO_SIGNATURE_TIME,
+	NO_SIGNATURE_TIME,
+	0,
+	{ FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_NO_SIGNATURE,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_NO_SIGNATURE,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_NO_SIGNATURE }
+};
+
+// The request being evaluated, with each of its headers read at most once.
+typedef struct evaluation_t {
+	fiftyoneDegreesWebBotAuthRequest request; // Headers without outer space
+	int64_t now;
+	int64_t clockSkew;
+	int64_t maxLifetime;
+	dictionary signatures;
+	dictionary inputs;
+	dictionary agents;
+	bool agentsOlderForm; // One quoted string, so there is no dictionary
+	dictionary host; // Read only where a component names a member of it
+	dictionary protocol;
+} evaluation;
+
+// The value without the space around it.
+static fiftyoneDegreesWebBotAuthField trim(
+	fiftyoneDegreesWebBotAuthField field) {
+	#define IS_SPACE(c) ((c) == ' ' || ((c) >= '\t' && (c) <= '\r'))
+	if (field.text != NULL) {
+		while (field.length > 0 && IS_SPACE(field.text[field.length - 1])) {
+			field.length--;
+		}
+		while (field.length > 0 && IS_SPACE(*field.text)) {
+			field.text++;
+			field.length--;
+		}
+	}
+	return field;
+	#undef IS_SPACE
+}
+
+static int base64Value(char c) {
+	if (c >= 'A' && c <= 'Z') {
+		return c - 'A';
+	}
+	if (isLowerAlpha(c)) {
+		return c - 'a' + 26;
+	}
+	if (isDigit(c)) {
+		return c - '0' + 52;
+	}
+	return c == '+' ? 62 : 63;
+}
+
+// The value of the last character of a Byte Sequence, without the bits that
+// are past the last byte.
+static int lastBase64Value(const value *bytes) {
+	const int last = base64Value(bytes->text[bytes->length - 1]);
+	const size_t over = bytes->length % base64Group;
+	return over == 2 ? last & ~15 : (over == 3 ? last & ~3 : last);
+}
+
+// Orders values so that two are equal where their serialization is.
+static int compareValues(const value *a, const value *b) {
+	int difference;
+	if (a->type != b->type) {
+		return a->type < b->type ? -1 : 1;
+	}
+	if (a->negative != b->negative) {
+		return a->negative ? -1 : 1;
+	}
+	if (a->type == VALUE_BYTES && a->length == b->length && a->length > 0) {
+		difference = memcmp(a->text, b->text, a->length - 1);
+		return difference != 0 ?
+			difference : lastBase64Value(a) - lastBase64Value(b);
+	}
+	return compareText(a->text, a->length, b->text, b->length);
+}
+
+// Orders items so that two are equal where their serialization is, with
+// their parameters.
+static int compareItems(const void *a, const void *b, const dictionary *found) {
+	const item *x = (const item*)a, *y = (const item*)b;
+	const parameter *xNext = found->parameters + x->parameters.first;
+	const parameter *yNext = found->parameters + y->parameters.first;
+	size_t i;
+	int difference = compareValues(&x->value, &y->value);
+	if (difference == 0) {
+		difference = compareSizes(x->parameters.count, y->parameters.count);
+	}
+	for (i = 0; difference == 0 && i < x->parameters.count; i++) {
+		difference = compareText(
+			xNext[i].name,
+			xNext[i].nameLength,
+			yNext[i].name,
+			yNext[i].nameLength);
+		if (difference == 0) {
+			difference = compareValues(&xNext[i].value, &yNext[i].value);
+		}
+	}
+	return difference;
+}
+
+static int compareItemPositions(
+	const void *a,
+	const void *b,
+	const dictionary *found) {
+	(void)found;
+	return comparePositions(
+		((const item*)a)->value.text, ((const item*)b)->value.text);
+}
+
+// Whether a list of covered components has one identifier more than once,
+// which section 2.1 of RFC 9421 does not allow.
+static bool hasRepeatedIdentifier(dictionary *inputs, const range *components) {
+	item *list = inputs->items + components->first;
+	size_t i;
+	bool repeated = false;
+	if (components->count < 2) {
+		return false;
+	}
+	sortElements(
+		list, components->count, sizeof(item), compareItems, inputs);
+	for (i = 1; i < components->count && repeated == false; i++) {
+		repeated = compareItems(&list[i - 1], &list[i], inputs) == 0;
+	}
+	sortElements(
+		list, components->count, sizeof(item), compareItemPositions, inputs);
+	return repeated;
+}
+
+// The number of bytes in the serialized value (RFC 8941 section 4.1.3.1).
+static uint64_t valueBytes(const value *measured) {
+	switch (measured->type) {
+	case VALUE_STRING:
+		return (uint64_t)measured->length + 2;
+	case VALUE_BYTES:
+		return ((uint64_t)measured->length + base64Group - 1) /
+			base64Group * base64Group + 2;
+	case VALUE_BOOLEAN:
+		return 2;
+	default:
+		return (uint64_t)measured->length + (measured->negative ? 1 : 0);
+	}
+}
+
+// The number of bytes in the serialized parameters (RFC 8941 section 4.1.1.2),
+// where one that is true is its name alone.
+static uint64_t parametersBytes(
+	const dictionary *found,
+	const range *parameters) {
+	const parameter *current;
+	uint64_t length = 0;
+	size_t i;
+	for (i = 0; i < parameters->count; i++) {
+		current = &found->parameters[parameters->first + i];
+		length += 1 + (uint64_t)current->nameLength;
+		if (current->value.type != VALUE_BOOLEAN ||
+			*current->value.text != '1') {
+			length += 1 + valueBytes(&current->value);
+		}
+	}
+	return length;
+}
+
+static uint64_t itemBytes(const dictionary *found, const item *measured) {
+	return valueBytes(&measured->value) +
+		parametersBytes(found, &measured->parameters);
+}
+
+// The number of bytes in the serialized member value with its parameters,
+// without its key.
+static uint64_t memberBytes(const dictionary *found, const member *measured) {
+	uint64_t length = parametersBytes(found, &measured->parameters);
+	size_t i;
+	if (measured->innerList == false) {
+		return length + valueBytes(&measured->value);
+	}
+	// The parentheses, and a space between each two items.
+	length += 2;
+	for (i = 0; i < measured->items.count; i++) {
+		length += (i > 0 ? 1 : 0) +
+			itemBytes(found, &found->items[measured->items.first + i]);
+	}
+	return length;
+}
+
+static const member* findMember(
+	const dictionary *found,
+	const char *key,
+	size_t keyLength) {
+	size_t low = 0, high = found->membersCount, middle;
+	int difference;
+	while (low < high) {
+		middle = low + (high - low) / 2;
+		difference = compareText(
+			found->members[middle].key,
+			found->members[middle].keyLength,
+			key,
+			keyLength);
+		if (difference == 0) {
+			return &found->members[middle];
+		}
+		if (difference < 0) {
+			low = middle + 1;
+		}
+		else {
+			high = middle;
+		}
+	}
+	return NULL;
+}
+
+// The first member written at or after the position, or NULL where there is
+// none. The members are in order of key.
+static const member* findMemberFrom(
+	const dictionary *found,
+	const char *position,
+	bool (*matches)(const dictionary *found, const member *checked)) {
+	const member *first = NULL, *current = found->members;
+	size_t i;
+	for (i = 0; i < found->membersCount; i++, current++) {
+		if ((position == NULL ||
+				comparePositions(current->position, position) >= 0) &&
+			(first == NULL ||
+				comparePositions(current->position, first->position) < 0) &&
+			(matches == NULL || matches(found, current))) {
+			first = current;
+		}
+	}
+	return first;
+}
+
+// Whether the base64 of a data: URI can be read, leaving out any spaces.
+static bool isBase64(const char *text, size_t length) {
+	size_t i, count = 0, padding = 0;
+	for (i = 0; i < length; i++) {
+		if (text[i] == ' ') {
+			continue;
+		}
+		if (text[i] == '=') {
+			padding++;
+		}
+		else if (padding > 0 || (
+			isAlpha(text[i]) == false &&
+			isDigit(text[i]) == false &&
+			text[i] != '+' &&
+			text[i] != '/')) {
+			return false;
+		}
+		count++;
+	}
+	return count % base64Group == 0 && padding <= base64MaxPadding;
+}
+
+static bool isDataUri(const char *uri, size_t length) {
+	return startsWithIgnoreCase(uri, length, "data:");
+}
+
+// Whether a data: URI states the key directory media type and holds data that
+// can be read (RFC 2397).
+static bool isInlineDirectory(const char *uri, size_t length) {
+	static const char base64Marker[] = ";base64";
+	const size_t markerLength = sizeof(base64Marker) - 1;
+	const size_t mediaTypeLength = sizeof(directoryMediaType) - 1;
+	const char *type = uri + sizeof("data:") - 1;
+	const char *comma;
+	size_t typeLength;
+	length -= sizeof("data:") - 1;
+	comma = length == 0 ? NULL : (const char*)memchr(type, ',', length);
+	if (comma == NULL) {
+		return false;
+	}
+	typeLength = (size_t)(comma - type);
+	if (startsWithIgnoreCase(type, typeLength, directoryMediaType) == false ||
+		(typeLength > mediaTypeLength && type[mediaTypeLength] != ';')) {
+		return false;
+	}
+	return typeLength < mediaTypeLength + markerLength ||
+		equalsIgnoreCase(
+			comma - markerLength, markerLength, base64Marker) == false ||
+		isBase64(comma + 1, length - typeLength - 1);
+}
+
+// Whether the text is a host with an optional port (RFC 3986 section 3.2).
+static bool isHostAndPort(const char *text, size_t length) {
+	static const uint32_t maxPort = 65535;
+	const char *end = text + length, *port = text, *c;
+	fiftyoneDegreesIpAddress address;
+	uint32_t number = 0;
+	if (length == 0) {
+		return false;
+	}
+	if (*text == '[') {
+		port = (const char*)memchr(text, ']', length);
+		if (port == NULL ||
+			fiftyoneDegreesIpAddressParse(text, ++port, &address) == false) {
+			return false;
+		}
+	}
+	else {
+		while (port < end && (
+			isAlpha(*port) ||
+			isDigit(*port) ||
+			*port == '-' ||
+			*port == '_' ||
+			// A label is not empty.
+			(*port == '.' && port > text && *(port - 1) != '.'))) {
+			port++;
+		}
+		if (port == text) {
+			return false;
+		}
+	}
+	if (port == end) {
+		return true;
+	}
+	if (*port != ':') {
+		return false;
+	}
+	for (c = port + 1; c < end; c++) {
+		if (isDigit(*c) == false) {
+			return false;
+		}
+		number = number * 10 + (uint32_t)(*c - '0');
+		if (number > maxPort) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Whether a String is a URI that a Signature-Agent member of the type can
+// hold. A directory is a bare origin, with at most the path "/", or a key set
+// in a data: URI. The other types are any https address.
+static bool isAgentUri(const char *uri, size_t length, bool directory) {
+	static const char https[] = "https://";
+	const char *end = uri + length, *host, *hostEnd, *at;
+	if (isDataUri(uri, length)) {
+		return directory && isInlineDirectory(uri, length);
+	}
+	if (startsWithIgnoreCase(uri, length, https) == false) {
+		return false;
+	}
+	host = uri + sizeof(https) - 1;
+	hostEnd = host;
+	while (hostEnd < end &&
+		*hostEnd != '/' && *hostEnd != '?' && *hostEnd != '#') {
+		hostEnd++;
+	}
+	if (directory) {
+		return isHostAndPort(host, (size_t)(hostEnd - host)) && (
+			hostEnd == end || (hostEnd + 1 == end && *hostEnd == '/'));
+	}
+	// User information is no part of the host. Such an address is refused when
+	// it is fetched, and none is fetched here.
+	at = hostEnd;
+	while (at > host && *(at - 1) != '@') {
+		at--;
+	}
+	return isHostAndPort(at, (size_t)(hostEnd - at));
+}
+
+// Whether a Signature-Agent member can be read. It is a String holding a URI,
+// with an optional type of directory, jwks_uri, or cimd.
+static bool isAgent(const dictionary *agents, const member *agent) {
+	const parameter *type;
+	bool directory = true;
+	if (agent->innerList || agent->value.type != VALUE_STRING) {
+		return false;
+	}
+	type = findParameter(agents, &agent->parameters, "type");
+	if (type != NULL) {
+		if (type->value.type != VALUE_STRING &&
+			type->value.type != VALUE_TOKEN) {
+			return false;
+		}
+		directory = isText(&type->value, "directory");
+		if (directory == false &&
+			isText(&type->value, "jwks_uri") == false &&
+			isText(&type->value, "cimd") == false) {
+			return false;
+		}
+	}
+	return isAgentUri(agent->value.text, agent->value.length, directory);
+}
+
+// Reads the older form of Signature-Agent, one String with no label. It is
+// held as a member whose key is empty, which no dictionary has.
+static bool readOlderAgent(
+	const fiftyoneDegreesWebBotAuthField *header,
+	dictionary *agents) {
+	parser p;
+	member agent;
+	memset(&agent, 0, sizeof(agent));
+	agent.key = header->text;
+	agent.position = header->text;
+	p.next = header->text;
+	p.end = header->text + header->length;
+	p.found = agents;
+	return parseBareItem(&p, &agent.value) &&
+		parseParameters(&p, &agent.parameters) &&
+		atEnd(&p) &&
+		addMember(agents, &agent);
+}
+
+// Reads the Signature-Agent header, where there is one. Answers false where it
+// cannot be read or memory runs out.
+static bool readAgents(
+	evaluation *e,
+	const fiftyoneDegreesWebBotAuthField *header,
+	bool allowOlderForm) {
+	const fiftyoneDegreesWebBotAuthField *trimmed =
+		&e->request.signatureAgent;
+	size_t i;
+	if (header->text == NULL) {
+		return true;
+	}
+	e->agentsOlderForm = trimmed->length > 0 && *trimmed->text == '"';
+	if ((e->agentsOlderForm ?
+		allowOlderForm && readOlderAgent(trimmed, &e->agents) :
+		readDictionary(header->text, header->length, &e->agents)) == false) {
+		return false;
+	}
+	for (i = 0; i < e->agents.membersCount; i++) {
+		if (isAgent(&e->agents, &e->agents.members[i]) == false) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Whether each label is in both headers, with an Inner List in Signature-Input
+// and a Byte Sequence in Signature. Both are in order of key.
+static bool arePaired(
+	const dictionary *inputs,
+	const dictionary *signatures) {
+	size_t i;
+	if (inputs->membersCount == 0 ||
+		inputs->membersCount != signatures->membersCount) {
+		return false;
+	}
+	for (i = 0; i < inputs->membersCount; i++) {
+		if (inputs->members[i].innerList == false ||
+			isSignature(&signatures->members[i]) == false ||
+			compareKeys(
+				&inputs->members[i], &signatures->members[i]) != 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// The dictionary a header is, read the first time a component names a member
+// of a header that is not one of the three signature headers. NULL where it is
+// not a dictionary.
+static const dictionary* getHeaderDictionary(
+	const fiftyoneDegreesWebBotAuthField *header,
+	dictionary *found) {
+	if (found->state == DICTIONARY_NOT_READ && header->text != NULL) {
+		readDictionary(header->text, header->length, found);
+	}
+	return found->state == DICTIONARY_READ ? found : NULL;
+}
+
+// The number of bytes in the @authority component (RFC 9421 section 2.2.3),
+// being the host without the port where that is the scheme's default.
+static bool authorityBytes(const evaluation *e, uint64_t *length) {
+	const fiftyoneDegreesWebBotAuthField *host = &e->request.host;
+	const char *defaultPort = e->request.protocol.text != NULL &&
+		equalsIgnoreCase(
+			e->request.protocol.text, e->request.protocol.length, "http") ?
+		":80" : ":443";
+	size_t port = 0, i;
+	if (host->text == NULL || host->length == 0) {
+		return false;
+	}
+	// An IPv6 address is in brackets, and has a colon of its own.
+	for (i = 0; i < host->length; i++) {
+		if (host->text[i] == ']') {
+			port = i;
+		}
+	}
+	while (port < host->length && host->text[port] != ':') {
+		port++;
+	}
+	*length = equalsIgnoreCase(
+		host->text + port, host->length - port, defaultPort) ?
+		port : host->length;
+	return true;
+}
+
+// The number of bytes in a component whose name starts with @ (RFC 9421
+// section 2.2). Answers false where the request does not hold what it is made
+// from.
+static bool derivedBytes(
+	const evaluation *e,
+	const value *name,
+	uint64_t *length) {
+	const fiftyoneDegreesWebBotAuthRequest *request = &e->request;
+	// An empty path is a single slash.
+	const uint64_t pathBytes =
+		request->path.length == 0 ? 1 : (uint64_t)request->path.length;
+	if (isText(name, "@authority")) {
+		return authorityBytes(e, length);
+	}
+	if (isText(name, "@scheme")) {
+		*length = request->protocol.length;
+		return request->protocol.text != NULL;
+	}
+	if (isText(name, "@method")) {
+		*length = request->method.length;
+		return request->method.text != NULL && request->method.length > 0;
+	}
+	if (isText(name, "@path")) {
+		*length = pathBytes;
+		return request->path.text != NULL;
+	}
+	if (isText(name, "@query")) {
+		*length = 1 + (uint64_t)request->query.length;
+		return request->query.text != NULL;
+	}
+	if (isText(name, "@target-uri")) {
+		if (request->protocol.text == NULL ||
+			request->path.text == NULL ||
+			request->query.text == NULL ||
+			authorityBytes(e, length) == false) {
+			return false;
+		}
+		*length += request->protocol.length + sizeof("://") - 1 + pathBytes +
+			(request->query.length == 0 ?
+				0 : 1 + (uint64_t)request->query.length);
+		return true;
+	}
+	return false;
+}
+
+// The number of bytes in the value of a covered component. Answers false where
+// it cannot be rebuilt from the request.
+static bool componentBytes(
+	evaluation *e,
+	const item *component,
+	uint64_t *length) {
+	const range *parameters = &component->parameters;
+	const value *name = &component->value;
+	const fiftyoneDegreesWebBotAuthField *header;
+	const dictionary *found;
+	const parameter *key;
+	const member *named;
+	if (name->type != VALUE_STRING ||
+		// A part of a related request, which only a response has.
+		findParameter(&e->inputs, parameters, "req") != NULL) {
+		return false;
+	}
+	if (name->length > 0 && *name->text == '@') {
+		return derivedBytes(e, name, length);
+	}
+	// These ask for the header to be written another way, or to be read from
+	// the trailers.
+	if (findParameter(&e->inputs, parameters, "sf") != NULL ||
+		findParameter(&e->inputs, parameters, "bs") != NULL ||
+		findParameter(&e->inputs, parameters, "tr") != NULL) {
+		return false;
+	}
+	key = findParameter(&e->inputs, parameters, "key");
+	if (equalsIgnoreCase(name->text, name->length, "signature")) {
+		header = &e->request.signature;
+		found = &e->signatures;
+	}
+	else if (equalsIgnoreCase(name->text, name->length, "signature-input")) {
+		header = &e->request.signatureInput;
+		found = &e->inputs;
+	}
+	else if (equalsIgnoreCase(name->text, name->length, "signature-agent")) {
+		header = &e->request.signatureAgent;
+		found = e->agentsOlderForm ? NULL : &e->agents;
+	}
+	else if (equalsIgnoreCase(name->text, name->length, "host")) {
+		header = &e->request.host;
+		found = key == NULL ? NULL : getHeaderDictionary(header, &e->host);
+	}
+	else if (equalsIgnoreCase(name->text, name->length, "protocol")) {
+		header = &e->request.protocol;
+		found = key == NULL ? NULL : getHeaderDictionary(header, &e->protocol);
+	}
+	else {
+		return false;
+	}
+	if (header->text == NULL) {
+		return false;
+	}
+	if (key == NULL) {
+		*length = header->length;
+		return true;
+	}
+	// The key is a String that names a member (RFC 9421 section 2.1.2).
+	if (key->value.type != VALUE_STRING || found == NULL) {
+		return false;
+	}
+	named = findMember(found, key->value.text, key->value.length);
+	if (named == NULL) {
+		return false;
+	}
+	*length = memberBytes(found, named);
+	return true;
+}
+
+// Whether the signature base can be built (RFC 9421 section 2.5), adding up
+// its length and stopping where it passes the limit. Sets the reason and
+// answers false where it cannot.
+static bool checkBase(
+	evaluation *e,
+	const member *input,
+	fiftyoneDegreesWebBotAuthReason *reason) {
+	// The line with the signature parameters is the last, and has no newline.
+	uint64_t length = sizeof("\"@signature-params\": ") - 1 +
+		memberBytes(&e->inputs, input), valueLength;
+	const item *component;
+	size_t i;
+	for (i = 0; i < input->items.count; i++) {
+		component = &e->inputs.items[input->items.first + i];
+		if (componentBytes(e, component, &valueLength) == false) {
+			*reason = FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_COMPONENT_UNAVAILABLE;
+			return false;
+		}
+		// The identifier, a colon and a space, the value, and a newline.
+		length += itemBytes(&e->inputs, component) + 2 + valueLength + 1;
+		if (length > FIFTYONE_DEGREES_WEB_BOT_AUTH_MAX_SIGNATURE_BASE_BYTES) {
+			*reason = FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_BASE_TOO_LARGE;
+			return false;
+		}
+	}
+	return true;
+}
+
+// The Signature-Agent member the signature covers, or NULL where it covers
+// none, or where which one is in doubt.
+static const member* findAgent(const evaluation *e, const member *input) {
+	const item *component = e->inputs.items + input->items.first;
+	const parameter *key;
+	size_t i;
+	for (i = 0; i < input->items.count; i++, component++) {
+		if (isString(&component->value, "signature-agent") == false) {
+			continue;
+		}
+		key = findParameter(&e->inputs, &component->parameters, "key");
+		if (key == NULL) {
+			return e->agents.membersCount == 1 ? e->agents.members : NULL;
+		}
+		return key->value.type != VALUE_STRING ? NULL : findMember(
+			&e->agents, key->value.text, key->value.length);
+	}
+	return NULL;
+}
+
+// Whether the signature covers a part of the request that says which site it
+// was sent to.
+static bool isBound(const evaluation *e, const member *input) {
+	const item *component = e->inputs.items + input->items.first;
+	size_t i;
+	for (i = 0; i < input->items.count; i++, component++) {
+		if (isString(&component->value, "@authority") ||
+			isString(&component->value, "@target-uri")) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void setString(
+	fiftyoneDegreesWebBotAuthString *target,
+	const value *source) {
+	if (source->length > 0) {
+		target->text = source->text;
+		target->length = source->length;
+		target->noValue = FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE;
+	}
+}
+
+// Sets a property from a parameter that is a String. One of another type is
+// read as absent (RFC 9421 section 2.3).
+static void setStringParameter(
+	const evaluation *e,
+	const member *input,
+	const char *name,
+	fiftyoneDegreesWebBotAuthString *target) {
+	const parameter *found =
+		findParameter(&e->inputs, &input->parameters, name);
+	if (found != NULL && found->value.type == VALUE_STRING) {
+		setString(target, &found->value);
+	}
+}
+
+// Sets a property from a parameter that is an Integer, being a time in seconds
+// since the start of 1970. Answers false where the time is out of range.
+static bool setTimeParameter(
+	const evaluation *e,
+	const member *input,
+	const char *name,
+	fiftyoneDegreesWebBotAuthTime *target) {
+	const parameter *found =
+		findParameter(&e->inputs, &input->parameters, name);
+	int64_t seconds = 0;
+	size_t i;
+	if (found == NULL || found->value.type != VALUE_INTEGER) {
+		return true;
+	}
+	// An Integer has 15 digits at most.
+	for (i = 0; i < found->value.length; i++) {
+		seconds = seconds * 10 + (found->value.text[i] - '0');
+	}
+	if (found->value.negative) {
+		seconds = -seconds;
+	}
+	if (seconds < FIFTYONE_DEGREES_WEB_BOT_AUTH_MIN_TIME_SECONDS ||
+		seconds > FIFTYONE_DEGREES_WEB_BOT_AUTH_MAX_TIME_SECONDS) {
+		return false;
+	}
+	target->seconds = seconds;
+	target->noValue = FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE;
+	return true;
+}
+
+static void setNoValue(
+	fiftyoneDegreesWebBotAuthNoValue *current,
+	fiftyoneDegreesWebBotAuthNoValue noValue) {
+	if (*current != FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE) {
+		*current = noValue;
+	}
+}
+
+// Sets the outcome, and why each property still without a value has none.
+static void finish(
+	fiftyoneDegreesWebBotAuthResult *result,
+	fiftyoneDegreesWebBotAuthReason reason,
+	fiftyoneDegreesWebBotAuthNoValue noValue) {
+	result->reason = reason;
+	result->status = reasons[reason].status;
+	setNoValue(&result->agent.noValue, noValue);
+	setNoValue(&result->keyId.noValue, noValue);
+	setNoValue(&result->algorithm.noValue, noValue);
+	setNoValue(&result->nonce.noValue, noValue);
+	setNoValue(&result->created.noValue, noValue);
+	setNoValue(&result->expires.noValue, noValue);
+}
+
+// Checks one signature, in the order the specification's process has.
+static void evaluateSignature(
+	evaluation *e,
+	const member *input,
+	fiftyoneDegreesWebBotAuthResult *result) {
+	const member *agent;
+	fiftyoneDegreesWebBotAuthReason reason;
+
+	setStringParameter(e, input, "keyid", &result->keyId);
+	setStringParameter(e, input, "alg", &result->algorithm);
+	setStringParameter(e, input, "nonce", &result->nonce);
+
+	if (hasRepeatedIdentifier(&e->inputs, &input->items) ||
+		setTimeParameter(e, input, "created", &result->created) == false ||
+		setTimeParameter(e, input, "expires", &result->expires) == false) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_MALFORMED,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_MALFORMED);
+		return;
+	}
+	if (result->created.noValue != FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE ||
+		result->expires.noValue != FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE ||
+		result->keyId.noValue != FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_MISSING_PARAMETER,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED);
+		return;
+	}
+
+	if (result->created.seconds - e->clockSkew > e->now) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_NOT_YET_VALID,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED);
+		return;
+	}
+	if (result->expires.seconds + e->clockSkew < e->now || (
+		e->maxLifetime > 0 &&
+		result->expires.seconds - result->created.seconds >
+			e->maxLifetime)) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_EXPIRED,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED);
+		return;
+	}
+
+	agent = findAgent(e, input);
+	if (agent == NULL) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_NO_AGENT,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NO_AGENT);
+		return;
+	}
+	setString(&result->agent, &agent->value);
+	if (isDataUri(agent->value.text, agent->value.length)) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_INLINE_DIRECTORY,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_INLINE_DIRECTORY);
+		return;
+	}
+
+	if (isBound(e, input) == false) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_UNBOUND_SIGNATURE,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_UNBOUND_SIGNATURE);
+		return;
+	}
+	if (checkBase(e, input, &reason) == false) {
+		finish(result, reason, FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED);
+		return;
+	}
+	finish(
+		result,
+		reasonHeadersPassed,
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED);
+}
+
+// Checks each signature with the Web Bot Auth tag, up to the limit. None can
+// be verified here, so the first one's outcome is the request's.
+static void evaluateSignatures(
+	evaluation *e,
+	fiftyoneDegreesWebBotAuthResult *result) {
+	fiftyoneDegreesWebBotAuthResult current;
+	const fiftyoneDegreesWebBotAuthString agent = result->agent;
+	const char *position = NULL;
+	const member *input;
+	while (result->checkedCount < FIFTYONE_DEGREES_WEB_BOT_AUTH_MAX_SIGNATURES_CHECKED &&
+		(input = findMemberFrom(&e->inputs, position, isTagged)) != NULL) {
+		if (result->checkedCount == 0) {
+			evaluateSignature(e, input, result);
+			result->checkedReasons[0] = result->reason;
+		}
+		else {
+			current = noSignatureResult;
+			current.agent = agent;
+			evaluateSignature(e, input, &current);
+			result->checkedReasons[result->checkedCount] = current.reason;
+		}
+		result->checkedCount++;
+		position = input->position + 1;
+	}
+	if (result->checkedCount == 0) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_TAG_MISMATCH,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_TAG_MISMATCH);
+	}
+}
+
+static bool isOutOfMemory(const evaluation *e) {
+	return e->signatures.state == DICTIONARY_NO_MEMORY ||
+		e->inputs.state == DICTIONARY_NO_MEMORY ||
+		e->agents.state == DICTIONARY_NO_MEMORY ||
+		e->host.state == DICTIONARY_NO_MEMORY ||
+		e->protocol.state == DICTIONARY_NO_MEMORY;
+}
+
+// The nearest period that the options can hold.
+static int64_t limitPeriod(int64_t seconds) {
+	return seconds < 0 ? 0 : (
+		seconds > FIFTYONE_DEGREES_WEB_BOT_AUTH_MAX_PERIOD_SECONDS ?
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_MAX_PERIOD_SECONDS : seconds);
+}
+
+bool fiftyoneDegreesWebBotAuthOptionsCheck(
+	const fiftyoneDegreesWebBotAuthOptions *options) {
+	return limitPeriod(options->clockSkewSeconds) ==
+			options->clockSkewSeconds &&
+		limitPeriod(options->maxLifetimeSeconds) ==
+			options->maxLifetimeSeconds;
+}
+
+void fiftyoneDegreesWebBotAuthEvaluate(
+	const fiftyoneDegreesWebBotAuthRequest *request,
+	const fiftyoneDegreesWebBotAuthOptions *options,
+	int64_t now,
+	fiftyoneDegreesWebBotAuthResult *result,
+	fiftyoneDegreesException *exception) {
+	(void)exception; // Not used when exceptions are disabled.
+	storage signatureStorage, inputStorage, agentStorage;
+	const member *agent;
+	evaluation e;
+
+	*result = noSignatureResult;
+	// Nearly every request carries neither header.
+	if (request->signature.text == NULL &&
+		request->signatureInput.text == NULL) {
+		return;
+	}
+	if (request->signature.text == NULL ||
+		request->signatureInput.text == NULL) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_MALFORMED,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_MALFORMED);
+		return;
+	}
+	if (options == NULL) {
+		options = &fiftyoneDegreesWebBotAuthDefaultOptions;
+	}
+
+	e.request.signature = trim(request->signature);
+	e.request.signatureInput = trim(request->signatureInput);
+	e.request.signatureAgent = trim(request->signatureAgent);
+	e.request.host = trim(request->host);
+	e.request.protocol = trim(request->protocol);
+	e.request.method = request->method;
+	e.request.path = request->path;
+	e.request.query = request->query;
+	e.now = now;
+	e.clockSkew = limitPeriod(options->clockSkewSeconds);
+	e.maxLifetime = limitPeriod(options->maxLifetimeSeconds);
+	e.agentsOlderForm = false;
+	initDictionary(&e.signatures, &signatureStorage);
+	initDictionary(&e.inputs, &inputStorage);
+	initDictionary(&e.agents, &agentStorage);
+	initDictionary(&e.host, NULL);
+	initDictionary(&e.protocol, NULL);
+
+	if (readDictionary(
+			request->signatureInput.text,
+			request->signatureInput.length,
+			&e.inputs) &&
+		readDictionary(
+			request->signature.text,
+			request->signature.length,
+			&e.signatures)) {
+		result->carriesSignature = anyTaggedSigned(&e.inputs, &e.signatures);
+		if (arePaired(&e.inputs, &e.signatures) &&
+			readAgents(
+				&e,
+				&request->signatureAgent,
+				options->allowOlderSignatureAgent)) {
+			agent = findMemberFrom(&e.agents, NULL, NULL);
+			if (agent != NULL) {
+				setString(&result->agent, &agent->value);
+			}
+			evaluateSignatures(&e, result);
+		}
+	}
+	if (result->reason == FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_NO_SIGNATURE) {
+		finish(
+			result,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_MALFORMED,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_MALFORMED);
+	}
+	if (isOutOfMemory(&e)) {
+		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY);
+		*result = noSignatureResult;
+		finish(
+			result,
+			reasonHeadersPassed,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED);
+	}
+	freeDictionary(&e.signatures);
+	freeDictionary(&e.inputs);
+	freeDictionary(&e.agents);
+	freeDictionary(&e.host);
+	freeDictionary(&e.protocol);
+}
+
+const char* fiftyoneDegreesWebBotAuthStatusGetText(
+	fiftyoneDegreesWebBotAuthStatus status) {
+	const int index = (int)status;
+	return index >= 0 && index < (int)FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_COUNT ?
+		statusText[index] : NULL;
+}
+
+const char* fiftyoneDegreesWebBotAuthReasonGetText(
+	fiftyoneDegreesWebBotAuthReason reason) {
+	const int index = (int)reason;
+	return index >= 0 && index < (int)FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_COUNT ?
+		reasons[index].text : NULL;
+}
+
+fiftyoneDegreesWebBotAuthStatus fiftyoneDegreesWebBotAuthReasonGetStatus(
+	fiftyoneDegreesWebBotAuthReason reason) {
+	const int index = (int)reason;
+	return index >= 0 && index < (int)FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_COUNT ?
+		reasons[index].status : FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_COUNT;
+}
+
+const char* fiftyoneDegreesWebBotAuthNoValueGetMessage(
+	fiftyoneDegreesWebBotAuthNoValue noValue) {
+	const int index = (int)noValue;
+	return index >= 0 && index < (int)FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_COUNT ?
+		noValueMessages[index] : NULL;
+}
+
+const char* fiftyoneDegreesWebBotAuthGetPropertyName(
+	fiftyoneDegreesWebBotAuthProperty property) {
+	const int index = (int)property;
+	return index >= 0 && index < (int)FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_COUNT ?
+		propertyNames[index] : NULL;
+}
+
+fiftyoneDegreesWebBotAuthProperty fiftyoneDegreesWebBotAuthGetPropertyFromName(
+	const char *name) {
+	int i;
+	for (i = 0; i < (int)FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_COUNT; i++) {
+		if (StringCompare(name, propertyNames[i]) == 0) {
+			return (fiftyoneDegreesWebBotAuthProperty)i;
+		}
+	}
+	return FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_UNKNOWN;
+}
+
+const char* fiftyoneDegreesWebBotAuthGetEvidenceKey(uint32_t index) {
+	return index < FIFTYONE_DEGREES_WEB_BOT_AUTH_EVIDENCE_KEYS_COUNT ?
+		evidenceKeys[index] : NULL;
+}
+
+// Text being copied to a buffer that may not hold all of it.
+typedef struct output_t {
+	char *buffer;
+	size_t length;
+	size_t written;
+} output;
+
+static void writeCharacter(output *o, char c) {
+	// One byte is kept for the NUL.
+	if (o->length > 0 && o->written < o->length - 1) {
+		o->buffer[o->written] = c;
+	}
+	o->written++;
+}
+
+static void writeText(output *o, const char *text) {
+	while (*text != '\0') {
+		writeCharacter(o, *text++);
+	}
+}
+
+// Writes a String without the backslash before a quote or a backslash.
+static void writeString(
+	output *o,
+	const fiftyoneDegreesWebBotAuthString *source) {
+	size_t i;
+	for (i = 0; i < source->length; i++) {
+		if (source->text[i] == '\\' && i + 1 < source->length) {
+			i++;
+		}
+		writeCharacter(o, source->text[i]);
+	}
+}
+
+static void writeNumber(output *o, int64_t number, int64_t largestDigit) {
+	for (; largestDigit > 0; largestDigit /= 10) {
+		writeCharacter(o, (char)('0' + number / largestDigit % 10));
+	}
+}
+
+// Writes a time as an ISO 8601 date, time, and offset, in the calendar .NET
+// uses, which is the Gregorian one for every year.
+static void writeTime(output *o, int64_t seconds) {
+	// Counts from 1 March of year 0, so a leap day is the last of its year.
+	static const int64_t daysToYear1970 = 719468;
+	static const int64_t daysIn400Years = 146097;
+	const int64_t fromYear1 =
+		seconds - FIFTYONE_DEGREES_WEB_BOT_AUTH_MIN_TIME_SECONDS;
+	const int64_t secondOfDay = fromYear1 % secondsInDay;
+	const int64_t days = fromYear1 / secondsInDay + daysToYear1970 +
+		FIFTYONE_DEGREES_WEB_BOT_AUTH_MIN_TIME_SECONDS / secondsInDay;
+	const int64_t era = days / daysIn400Years;
+	const int64_t dayOfEra = days % daysIn400Years;
+	const int64_t yearOfEra = (dayOfEra - dayOfEra / 1460 +
+		dayOfEra / 36524 - dayOfEra / 146096) / 365;
+	const int64_t dayOfYear = dayOfEra -
+		(365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
+	const int64_t monthFromMarch = (5 * dayOfYear + 2) / 153;
+	const int64_t day = dayOfYear - (153 * monthFromMarch + 2) / 5 + 1;
+	const int64_t month =
+		monthFromMarch < 10 ? monthFromMarch + 3 : monthFromMarch - 9;
+	const int64_t year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+	writeNumber(o, year, 1000);
+	writeCharacter(o, '-');
+	writeNumber(o, month, 10);
+	writeCharacter(o, '-');
+	writeNumber(o, day, 10);
+	writeCharacter(o, 'T');
+	writeNumber(o, secondOfDay / 3600, 10);
+	writeCharacter(o, ':');
+	writeNumber(o, secondOfDay / 60 % 60, 10);
+	writeCharacter(o, ':');
+	writeNumber(o, secondOfDay % 60, 10);
+	writeText(o, "+00:00");
+}
+
+fiftyoneDegreesWebBotAuthNoValue fiftyoneDegreesWebBotAuthGetNoValue(
+	const fiftyoneDegreesWebBotAuthResult *result,
+	fiftyoneDegreesWebBotAuthProperty property) {
+	switch (property) {
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_STATUS:
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_REASON:
+		return FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE;
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_AGENT:
+		return result->agent.noValue;
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_KEY_ID:
+		return result->keyId.noValue;
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_ALGORITHM:
+		return result->algorithm.noValue;
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_CREATED:
+		return result->created.noValue;
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_EXPIRES:
+		return result->expires.noValue;
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_NONCE:
+		return result->nonce.noValue;
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_PURPOSE:
+		return FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_DIRECTORY_NOT_READ;
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_NAME:
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_PRODUCT_TOKEN:
+	case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_CARD_URL:
+		return FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NO_CARD;
+	default:
+		return FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_COUNT;
+	}
+}
+
+size_t fiftyoneDegreesWebBotAuthGetValueString(
+	const fiftyoneDegreesWebBotAuthResult *result,
+	fiftyoneDegreesWebBotAuthProperty property,
+	char *buffer,
+	size_t length,
+	bool *hasValue) {
+	output o = { buffer, length, 0 };
+	const fiftyoneDegreesWebBotAuthNoValue noValue =
+		fiftyoneDegreesWebBotAuthGetNoValue(result, property);
+	const char *message =
+		fiftyoneDegreesWebBotAuthNoValueGetMessage(noValue);
+	*hasValue = noValue == FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE;
+	if (message != NULL) {
+		writeText(&o, message);
+	}
+	else if (*hasValue) {
+		switch (property) {
+		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_STATUS:
+			writeText(&o, statusText[result->status]);
+			break;
+		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_REASON:
+			writeText(&o, reasons[result->reason].text);
+			break;
+		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_AGENT:
+			writeString(&o, &result->agent);
+			break;
+		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_KEY_ID:
+			writeString(&o, &result->keyId);
+			break;
+		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_ALGORITHM:
+			writeString(&o, &result->algorithm);
+			break;
+		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_CREATED:
+			writeTime(&o, result->created.seconds);
+			break;
+		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_EXPIRES:
+			writeTime(&o, result->expires.seconds);
+			break;
+		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_NONCE:
+			writeString(&o, &result->nonce);
+			break;
+		default:
+			break;
+		}
+	}
+	if (length > 0) {
+		buffer[o.written < length ? o.written : length - 1] = '\0';
+	}
+	return o.written;
+}
+
+size_t fiftyoneDegreesWebBotAuthGetValueStringByName(
+	const fiftyoneDegreesWebBotAuthResult *result,
+	const char *name,
+	char *buffer,
+	size_t length,
+	bool *hasValue) {
+	return fiftyoneDegreesWebBotAuthGetValueString(
+		result,
+		fiftyoneDegreesWebBotAuthGetPropertyFromName(name),
+		buffer,
+		length,
+		hasValue);
 }
 
 bool fiftyoneDegreesWebBotAuthHasSignature(
