@@ -122,9 +122,43 @@ namespace FiftyoneDegrees {
 
 			/**
 			 * @}
+			 * @name Available Properties
+			 * @{
 			 */
 
+			/**
+			 * As ResultsBase::containsProperty, and true for IsCrawler once
+			 * WebBotAuth has set it, where the data set has no such property.
+			 * @param propertyName name of the property to check for
+			 * @return true if there is a value for the requested property
+			 */
+			bool containsProperty(const string &propertyName) const override;
+
+			/**
+			 * As ResultsBase::getProperties, with IsCrawler among them once
+			 * WebBotAuth has set it, where the data set has no such property.
+			 * @return vector containing the names of all available properties
+			 */
+			vector<string> getProperties() const override;
+
+			/**
+			 * @}
+			 */
+
+		protected:
+			/**
+			 * As ResultsBase::getRequiredPropertyIndex, and the index that
+			 * WebBotAuth gives IsCrawler once it has set it, where the data
+			 * set has no such property.
+			 * @return the index, or -1 if not found
+			 */
+			int getRequiredPropertyIndex(const char *propertyName) override;
+
 		private:
+			/** Whether the results hold an IsCrawler that is no property of
+			the data set. */
+			bool hasAddedIsCrawler() const;
+
 			/** The underlying results structure */
 			fiftyoneDegreesResultsDeviceDetection *results;
 		};
