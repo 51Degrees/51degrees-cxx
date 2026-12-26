@@ -1600,6 +1600,62 @@ TEST_F(WebBotAuthHashTests, ResetClearsTheValue) {
 }
 
 /*
+ * Where the caller names IsCrawler and the data file does not have it, its
+ * own required property index gives it as well, and so does the list of every
+ * value, which keeps one line for each name.
+ */
+TEST_F(WebBotAuthHashTests, NamedIsCrawlerNotInDataFile) {
+	const string lite = GetFilePath(_dataFolderName, "51Degrees-LiteV4.1.hash");
+	if (lite.empty()) {
+		SUCCEED() << "The Lite data file, which has no IsCrawler, was not "
+			"found, so there is nothing to check.";
+		return;
+	}
+	dataFilePath = lite;
+	init("IsMobile,iscrawler,NotAProperty");
+	EvidenceKeyValuePairArray *evidence = desktopChromeEvidence(0);
+	ResultsHash *results = detect(1, evidence);
+	EXCEPTION_CREATE;
+	const auto all = [&]() {
+		char buffer[64] = "";
+		fiftyoneDegreesResultsHashGetValuesStringAllProperties(
+			results, buffer, sizeof(buffer), (char*)",", exception);
+		return string(buffer);
+	};
+	const auto byIndex = [&](int index) {
+		char buffer[16] = "";
+		ResultsHashGetValuesStringByRequiredPropertyIndex(
+			results, index, buffer, sizeof(buffer), (char*)",", exception);
+		return string(buffer);
+	};
+	EXPECT_EQ("False\r\r\r", all());
+	EXPECT_EQ("", byIndex(1));
+	EXPECT_FALSE(ResultsHashGetHasValues(results, 1, exception));
+	EXPECT_EQ(nullptr, ResultsHashGetValues(results, 1, exception));
+	EXPECT_TRUE(EXCEPTION_OKAY);
+
+	EXPECT_TRUE(apply(verified(), results));
+	EXPECT_EQ("False\rTrue\r\r", all());
+	EXPECT_EQ("True", byIndex(1));
+	EXPECT_EQ("True", byIndex(FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX));
+	EXPECT_TRUE(ResultsHashGetHasValues(results, 1, exception));
+	EXPECT_NE(nullptr, ResultsHashGetValues(results, 1, exception));
+	for (const int index : { -1, 2, 3 }) {
+		// No property is at any of these.
+		EXPECT_FALSE(ResultsHashGetHasValues(results, index, exception)) <<
+			index;
+	}
+	EXPECT_EQ(FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_INVALID_PROPERTY,
+		fiftyoneDegreesResultsHashGetNoValueReason(
+			results,
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX,
+			exception));
+	EXPECT_TRUE(EXCEPTION_OKAY);
+	ResultsHashFree(results);
+	EvidenceFree(evidence);
+}
+
+/*
  * The Lite data file has no IsCrawler property. A signed request still gives
  * IsCrawler True, by name, by the index Web Bot Auth gives, in the JSON, and
  * through the C++ results, as the specification has no exception for a file.

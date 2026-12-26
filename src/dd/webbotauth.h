@@ -108,8 +108,9 @@
  * through every method that gets a value. The results must have been created
  * with overrides on, which is a capacity other than 0. Where the data set has
  * no IsCrawler property, as the Lite data file has not, IsCrawler still reads
- * as True by name, and by the required property index that
- * #fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex gives. A header sent
+ * as True by name, by the required property index that
+ * #fiftyoneDegreesWebBotAuthGetRequiredPropertyIndex gives, and by its own
+ * index where the caller named it as a required property. A header sent
  * on more than one line is passed as one value, its lines joined with a
  * comma, as RFC 8941 section 4.2 says.
  *
@@ -139,8 +140,10 @@
 
 /**
  * The required property index that gives IsCrawler where the data set has no
- * IsCrawler property. The Hash results methods that take a required property
- * index accept it.
+ * IsCrawler property. The Hash results methods that get a value by a required
+ * property index, or say whether there is one, accept it.
+ * #fiftyoneDegreesResultsHashGetNoValueReason answers that the property is
+ * invalid, because the data set does not have it.
  */
 #define FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX (-2)
 

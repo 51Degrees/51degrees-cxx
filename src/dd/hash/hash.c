@@ -31,18 +31,31 @@
 #include "../../common/collectionKeyTypes.h"
 #include "../../common/threading.h"
 
-// The available index of a required property index, where the index Web Bot
-// Auth gives for IsCrawler in a data set without IsCrawler is the index one
-// past the last available property, at which that value is held.
+// The available index of a required property index. In a data set without
+// IsCrawler, the index Web Bot Auth gives for it, and its own index where the
+// caller named it, are the index one past the last available property, at which
+// that value is held.
 static int availableIndexOfRequired(
 	fiftyoneDegreesDataSetHash *dataSet,
 	int requiredPropertyIndex) {
-	if (requiredPropertyIndex == FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX) {
-		return (int)dataSet->b.b.available->count;
-	}
-	return fiftyoneDegreesPropertiesGetAvailableIndex(
+	const int availableIndex = fiftyoneDegreesPropertiesGetAvailableIndex(
 		dataSet->b.b.available,
 		requiredPropertyIndex);
+	const fiftyoneDegreesString *name;
+	if (availableIndex >= 0) {
+		return availableIndex;
+	}
+	if (requiredPropertyIndex != FIFTYONE_DEGREES_WEB_BOT_AUTH_REQUIRED_INDEX) {
+		name = fiftyoneDegreesPropertiesGetNameFromRequiredIndex(
+			dataSet->b.b.available,
+			requiredPropertyIndex);
+		if (name == NULL || fiftyoneDegreesStringCompare(
+			FIFTYONE_DEGREES_STRING(name),
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY) != 0) {
+			return -1;
+		}
+	}
+	return (int)dataSet->b.b.available->count;
 }
 
 MAP_TYPE(Collection)
@@ -6241,10 +6254,9 @@ size_t fiftyoneDegreesResultsHashGetValuesStringAllProperties(
 		dataSet->b.b.available);
 	for (uint32_t i = 0; i < count; i++) {
 		// One line for each required property index, empty for a property
-		// the data set does not have.
-		const int availableIndex = PropertiesGetAvailableIndex(
-			dataSet->b.b.available,
-			(int)i);
+		// the data set does not have, other than IsCrawler set by Web Bot
+		// Auth.
+		const int availableIndex = availableIndexOfRequired(dataSet, (int)i);
 		if (availableIndex >= 0) {
 			getValuesStringByAvailableIndex(
 				results,
