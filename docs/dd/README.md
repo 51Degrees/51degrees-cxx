@@ -1,4 +1,4 @@
-# 51Degrees Device Detection API
+# 51Degrees Device Detection for C/C++
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-cxx/main/.github/images/logo-160.png "Data rewards the curious") **Device Detection**
 
