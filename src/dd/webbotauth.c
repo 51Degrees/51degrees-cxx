@@ -1236,13 +1236,10 @@ static const member* findMemberFrom(
 	return first;
 }
 
-// Whether the base64 of a data: URI can be read, leaving out any spaces.
+// Whether the base64 of a data: URI can be read.
 static bool isBase64(const char *text, size_t length) {
-	size_t i, count = 0, padding = 0;
+	size_t i, padding = 0;
 	for (i = 0; i < length; i++) {
-		if (text[i] == ' ') {
-			continue;
-		}
 		if (text[i] == '=') {
 			padding++;
 		}
@@ -1253,9 +1250,8 @@ static bool isBase64(const char *text, size_t length) {
 			text[i] != '/')) {
 			return false;
 		}
-		count++;
 	}
-	return count % base64Group == 0 && padding <= base64MaxPadding;
+	return length % base64Group == 0 && padding <= base64MaxPadding;
 }
 
 static bool isDataUri(const char *uri, size_t length) {
