@@ -258,7 +258,9 @@ static bool trackAllocation(void* pointer, size_t size) {
 		return true;
 	}
 
-	// Create a new tree node to record the allocation.
+	// Create a new tree node to record the allocation. It is made before the
+	// lock, so a thread that turns out not to be measured makes one too, and
+	// frees it.
 	record = (allocation*)malloc(sizeof(allocation));
 	if (record == NULL) {
 		return false;

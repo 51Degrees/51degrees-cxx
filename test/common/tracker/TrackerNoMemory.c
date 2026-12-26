@@ -73,6 +73,8 @@ int main(void) {
 		"An allocation with no memory for its record gave memory.");
 	failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 0,
 		"An allocation with no memory for its record was counted.");
+	failed += check(fiftyoneDegreesMemoryTrackingGetMax() == 0,
+		"An allocation with no memory for its record changed the maximum.");
 	fiftyoneDegreesFree(memory);
 
 	/* Aligned memory does not come from malloc here, so the first call to
@@ -84,6 +86,9 @@ int main(void) {
 		"An aligned allocation with no memory for its record gave memory.");
 	failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 0,
 		"An aligned allocation with no memory for its record was counted.");
+	failed += check(fiftyoneDegreesMemoryTrackingGetMax() == 0,
+		"An aligned allocation with no memory for its record changed the "
+		"maximum.");
 	fiftyoneDegreesFreeAligned(memory);
 
 	/* With memory for the record, the next allocation is counted and freed. */
