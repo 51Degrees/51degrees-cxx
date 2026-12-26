@@ -1,4 +1,4 @@
-# 51Degrees Ip Intelligence API
+# 51Degrees IP Intelligence for C/C++
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-cxx/main/.github/images/logo-160.png "Data rewards the curious") **IP Intelligence in C**
 
