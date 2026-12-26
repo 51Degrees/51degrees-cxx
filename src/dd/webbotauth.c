@@ -2137,7 +2137,7 @@ static void writeCharacter(output *o, char c) {
 	o->written++;
 }
 
-static void writeText(output *o, const char *text) {
+static void appendText(output *o, const char *text) {
 	while (*text != '\0') {
 		writeCharacter(o, *text++);
 	}
@@ -2195,7 +2195,7 @@ static void writeTime(output *o, int64_t seconds) {
 	writeNumber(o, secondOfDay / 60 % 60, 10);
 	writeCharacter(o, ':');
 	writeNumber(o, secondOfDay % 60, 10);
-	writeText(o, "+00:00");
+	appendText(o, "+00:00");
 }
 
 fiftyoneDegreesWebBotAuthNoValue fiftyoneDegreesWebBotAuthGetNoValue(
@@ -2241,15 +2241,15 @@ size_t fiftyoneDegreesWebBotAuthGetValueString(
 		fiftyoneDegreesWebBotAuthNoValueGetMessage(noValue);
 	*hasValue = noValue == FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NONE;
 	if (message != NULL) {
-		writeText(&o, message);
+		appendText(&o, message);
 	}
 	else if (*hasValue) {
 		switch (property) {
 		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_STATUS:
-			writeText(&o, statusText[result->status]);
+			appendText(&o, statusText[result->status]);
 			break;
 		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_REASON:
-			writeText(&o, reasons[result->reason].text);
+			appendText(&o, reasons[result->reason].text);
 			break;
 		case FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_AGENT:
 			writeString(&o, &result->agent);
