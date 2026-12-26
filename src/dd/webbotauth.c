@@ -1332,19 +1332,46 @@ static bool isHostAndPort(const char *text, size_t length) {
 	return true;
 }
 
-// Whether a String holds a space or a backslash, which no URI does (RFC 3986).
-// Its text has the escapes left in, so a backslash is there twice.
-static bool hasSpaceOrBackslash(const char *text, size_t length) {
+static bool isHexDigit(char c) {
+	return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+// Whether a part of a URI has only what RFC 3986 allows in it, being the
+// characters every part can have, those given, and percent encodings (sections
+// 2 and 3). A String's text has the escapes left in, and as a URI has neither
+// a quote nor a backslash, text with an escape is refused.
+static bool isUriPart(const char *text, size_t length, const char *others) {
 	size_t i;
 	for (i = 0; i < length; i++) {
-		if (text[i] == ' ') {
-			return true;
+		if (text[i] == '%') {
+			if (length - i < 3 ||
+				isHexDigit(text[i + 1]) == false ||
+				isHexDigit(text[i + 2]) == false) {
+				return false;
+			}
+			i += 2;
 		}
-		if (text[i] == '\\' && ++i < length && text[i] == '\\') {
-			return true;
+		else if (isAlpha(text[i]) == false &&
+			isDigit(text[i]) == false && (
+				text[i] == '\0' || (
+				strchr("-._~!$&'()*+,;=", text[i]) == NULL &&
+				strchr(others, text[i]) == NULL))) {
+			return false;
 		}
 	}
-	return false;
+	return true;
+}
+
+// Whether what follows the host is a path, a query, and a fragment, each of
+// which can be missing.
+static bool isUriRest(const char *text, size_t length) {
+	static const char others[] = ":@/?";
+	const char *fragment = length == 0 ?
+		NULL : (const char*)memchr(text, '#', length);
+	const size_t before =
+		fragment == NULL ? length : (size_t)(fragment - text);
+	return isUriPart(text, before, others) && (fragment == NULL ||
+		isUriPart(fragment + 1, length - before - 1, others));
 }
 
 // Whether a String is a URI that a Signature-Agent member of the type can
@@ -1356,8 +1383,7 @@ static bool isAgentUri(const char *uri, size_t length, bool directory) {
 	if (isDataUri(uri, length)) {
 		return directory && isInlineDirectory(uri, length);
 	}
-	if (startsWithIgnoreCase(uri, length, https) == false ||
-		hasSpaceOrBackslash(uri, length)) {
+	if (startsWithIgnoreCase(uri, length, https) == false) {
 		return false;
 	}
 	host = uri + sizeof(https) - 1;
@@ -1376,7 +1402,9 @@ static bool isAgentUri(const char *uri, size_t length, bool directory) {
 	while (at > host && *(at - 1) != '@') {
 		at--;
 	}
-	return isHostAndPort(at, (size_t)(hostEnd - at));
+	return isHostAndPort(at, (size_t)(hostEnd - at)) &&
+		(at == host || isUriPart(host, (size_t)(at - host) - 1, ":")) &&
+		isUriRest(hostEnd, (size_t)(end - hostEnd));
 }
 
 // Whether a Signature-Agent member can be read. It is a String holding a URI,
