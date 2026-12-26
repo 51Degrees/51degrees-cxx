@@ -1290,8 +1290,9 @@ protected:
  * The list of override values is sized by the data set rather than by the
  * number the caller passes, so a caller asking for overrides gets room for
  * every property the data set lets evidence override however little evidence
- * the request carries. A caller asking for more than that still gets what it
- * asked for, and a caller asking for none still gets none. See #411.
+ * the request carries, and one more for IsCrawler where the caller finds a
+ * Web Bot Auth signature. A caller asking for more than that still gets what
+ * it asked for, and a caller asking for none still gets none. See #411.
  */
 TEST_F(HashCOverridesTests, OverrideListIsSizedFromTheDataSet) {
 	EXCEPTION_CREATE;
@@ -1317,9 +1318,10 @@ TEST_F(HashCOverridesTests, OverrideListIsSizedFromTheDataSet) {
 	ResultsHash* results = ResultsHashCreate(&manager, 1);
 	ResultsHashFromEvidence(results, evidence, exception);
 	EXCEPTION_THROW;
-	EXPECT_EQ(overridableCount, results->b.b.overrides->capacity) <<
+	EXPECT_EQ(overridableCount + 1, results->b.b.overrides->capacity) <<
 		"The list should hold one item for each property the data set lets "
-		"evidence override, whatever the request carries.\n";
+		"evidence override, whatever the request carries, and one for "
+		"IsCrawler.\n";
 
 	// A caller asking for more than the data set needs gets what it asked
 	// for.

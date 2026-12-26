@@ -14,12 +14,14 @@
     <ClInclude Include="..\..\..\src\dd\results-dd.h" />
     <ClInclude Include="..\..\..\src\dd\transform.h" />
     <ClInclude Include="..\..\..\src\dd\gethighentropyvalues.h" />
+    <ClInclude Include="..\..\..\src\dd\webbotauth.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\src\dd\dataset-dd.c" />
     <ClCompile Include="..\..\..\src\dd\results-dd.c" />
     <ClCompile Include="..\..\..\src\dd\transformc.c" />
     <ClCompile Include="..\..\..\src\dd\gethighentropyvalues.c" />
+    <ClCompile Include="..\..\..\src\dd\webbotauth.c" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Common\FiftyOne.Common.C\FiftyOne.Common.C.vcxproj">

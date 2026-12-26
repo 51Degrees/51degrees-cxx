@@ -146,7 +146,7 @@ namespace FiftyoneDegrees {
 			 * @param propertyName name of the property to check for
 			 * @return true if there is a value for the requested property
 			 */
-			bool containsProperty(const string &propertyName) const;
+			virtual bool containsProperty(const string &propertyName) const;
 
 			/**
 			 * Get the names of the properties the data set has, in ascending
@@ -158,7 +158,7 @@ namespace FiftyoneDegrees {
 			 * index and read as invalid.
 			 * @return vector containing the names of all available properties
 			 */
-			vector<string> getProperties() const;
+			virtual vector<string> getProperties() const;
 
 			/**
 			 * Get the name of the property at the required property index, or
@@ -520,7 +520,7 @@ namespace FiftyoneDegrees {
 			 * Get the required property index of the property name provided.
 			 * @return 0 based index or -1 if not found
 			 */
-			int getRequiredPropertyIndex(const char *propertyName);
+			virtual int getRequiredPropertyIndex(const char *propertyName);
 
 			/**
 			 * Get the values for the index in required properties and add them
