@@ -468,7 +468,8 @@ EXTERNAL bool fiftyoneDegreesWebBotAuthOptionsCheck(
  * @param exception pointer to an exception data structure to be used if an
  * exception occurs. See exceptions.h. Set only where memory runs out, in
  * which case the result is Unverified with the reason DirectoryUnavailable
- * and has no values.
+ * and has no values. It still says whether the request carries a signature
+ * where the two signature headers could be read.
  */
 EXTERNAL void fiftyoneDegreesWebBotAuthEvaluate(
 	const fiftyoneDegreesWebBotAuthRequest *request,

@@ -1985,6 +1985,7 @@ void fiftyoneDegreesWebBotAuthEvaluate(
 	storage signatureStorage, inputStorage, agentStorage;
 	const member *agent;
 	evaluation e;
+	bool carries;
 
 	*result = noSignatureResult;
 	// Nearly every request carries neither header.
@@ -2051,7 +2052,9 @@ void fiftyoneDegreesWebBotAuthEvaluate(
 	}
 	if (isOutOfMemory(&e)) {
 		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY);
+		carries = result->carriesSignature;
 		*result = noSignatureResult;
+		result->carriesSignature = carries;
 		finish(
 			result,
 			reasonHeadersPassed,

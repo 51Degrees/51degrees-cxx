@@ -943,21 +943,47 @@ TEST(WebBotAuth, NoMemory) {
 		large.signature += ", s" + std::to_string(i) + "=:AAAA:";
 		large.signatureInput += ", s" + std::to_string(i) + "=()";
 	}
+	// Only the Signature-Agent header is long.
+	WebBotAuthCase largeAgent = passing();
+	for (int i = 0; i < 20; i++) {
+		largeAgent.part[0] += ", s" + std::to_string(i) +
+			"=\"https://agent.example\"";
+	}
 	const RequestBuffers absentBuffers(absent), ordinaryBuffers(ordinary),
-		largeBuffers(large);
+		largeBuffers(large), largeAgentBuffers(largeAgent);
 	const fiftyoneDegreesWebBotAuthRequest requests[] = {
-		absentBuffers.get(), ordinaryBuffers.get(), largeBuffers.get() };
-	fiftyoneDegreesWebBotAuthResult results[3];
-	bool okay[3];
+		absentBuffers.get(), ordinaryBuffers.get(), largeBuffers.get(),
+		largeAgentBuffers.get() };
+	const int count = 4;
+	fiftyoneDegreesWebBotAuthResult results[count];
+	bool okay[count], has[count], hasOkay[count];
 	void *(FIFTYONE_DEGREES_CALL_CONV *before)(size_t) = fiftyoneDegreesMalloc;
 	fiftyoneDegreesMalloc = noMemory;
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < count; i++) {
 		EXCEPTION_CREATE;
 		fiftyoneDegreesWebBotAuthEvaluate(
 			&requests[i], nullptr, corpusNow, &results[i], exception);
 		okay[i] = EXCEPTION_OKAY;
+		EXCEPTION_CLEAR;
+		has[i] = fiftyoneDegreesWebBotAuthHasSignature(
+			requests[i].signature.text,
+			requests[i].signature.length,
+			requests[i].signatureInput.text,
+			requests[i].signatureInput.length,
+			exception);
+		hasOkay[i] = EXCEPTION_OKAY;
 	}
 	fiftyoneDegreesMalloc = before;
+	for (int i = 0; i < count; i++) {
+		EXPECT_EQ(has[i], results[i].carriesSignature) << i;
+	}
+	EXPECT_FALSE(has[0]);
+	EXPECT_TRUE(has[1]);
+	EXPECT_FALSE(has[2]);
+	EXPECT_TRUE(has[3]);
+	EXPECT_TRUE(hasOkay[0]);
+	EXPECT_TRUE(hasOkay[1]);
+	EXPECT_TRUE(hasOkay[3]);
 	EXPECT_TRUE(okay[0]);
 	EXPECT_EQ(FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_NO_SIGNATURE,
 		results[0].reason);
@@ -967,12 +993,17 @@ TEST(WebBotAuth, NoMemory) {
 	EXPECT_TRUE(results[1].carriesSignature);
 #ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 	EXPECT_FALSE(okay[2]);
+	EXPECT_FALSE(okay[3]);
+	EXPECT_FALSE(hasOkay[2]);
 #endif
-	EXPECT_EQ(FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED,
-		results[2].status);
-	EXPECT_EQ(nullptr, results[2].keyId.text);
-	EXPECT_EQ(FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED,
-		results[2].keyId.noValue);
+	for (int i = 2; i < count; i++) {
+		EXPECT_EQ(FIFTYONE_DEGREES_WEB_BOT_AUTH_STATUS_UNVERIFIED,
+			results[i].status);
+		EXPECT_EQ(nullptr, results[i].keyId.text);
+		EXPECT_EQ(FIFTYONE_DEGREES_WEB_BOT_AUTH_NO_VALUE_NOT_CARRIED,
+			results[i].keyId.noValue);
+	}
+	EXPECT_TRUE(hasSignature(large));
 	EXPECT_EQ(FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_DIRECTORY_UNAVAILABLE,
 		evaluate(large).reason);
 }
