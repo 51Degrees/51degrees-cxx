@@ -33,7 +33,7 @@ You will learn:
 
 This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/C/Hash/GettingStarted.c).
 
-@include{doc} example-require-datafile.text
+@include{doc} example-require-datafile.txt
 */
 
 #include <stdio.h>

@@ -266,6 +266,8 @@ void memReloadRun(
 		free((void*)reqProps.string);
 	}
 
+	EXPECT_EQ(SUCCESS, status) << "The data set could not be loaded from '" <<
+		dataFilePath << "'";
 	if (status == SUCCESS) {
 
 		// Run the performance tests.
@@ -281,6 +283,22 @@ void memReloadRun(
 	}
 }
 
+/**
+ * Whether the test uses the ASN data file. A reload from the file with a
+ * config that holds the whole file in memory holds two copies of the data,
+ * and off Windows two copies of the Enterprise file need more memory than a
+ * 16 GB runner has.
+ */
+static bool useAsnForReload(bool fromFile, fiftyoneDegreesConfigIpi config) {
+#ifdef _WIN32
+	(void)fromFile;
+	(void)config;
+	return false;
+#else
+	return fromFile && config.b.allInMemory;
+#endif
+}
+
 /*
  * Reload template class test
  */
@@ -288,6 +306,13 @@ void memReloadRun(
 class MemLeakTestReloadFrom##t : public ExampleIpIntelligenceTest {	\
 public:	\
 	void run(fiftyoneDegreesConfigIpi config) {	\
+		if (useAsnForReload(f, config)) {	\
+			useAsnDataFile();	\
+			if (dataFilePath.empty()) {	\
+				GTEST_SKIP() << "The free ASN data file is not present.";	\
+			}	\
+			requiredProperties = "RegisteredName,AsnName";	\
+		}	\
 		MemoryTrackingReset();	\
 		Malloc = MemoryTrackingMalloc;	\
 		MallocAligned = MemoryTrackingMallocAligned;	\

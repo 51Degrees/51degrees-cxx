@@ -1,10 +1,12 @@
-# 51Degrees Ip Intelligence API
+# 51Degrees IP Intelligence for C/C++
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-cxx/main/.github/images/logo-160.png "Data rewards the curious") **IP Intelligence in C**
 
 [C Documentation](https://51degrees.com/documentation/apis/ip-intelligence-cxx/group___fifty_one_degrees_ip_intelligence_api.html?utm_source=github&utm_medium=readme&utm_campaign=51degrees-cxx&utm_content=readme.md&utm_term=51degrees-ip-intelligence-api) and the [C++ Documentation](https://51degrees.com/documentation/apis/ip-intelligence-cxx/namespaces.html?utm_source=github&utm_medium=readme&utm_campaign=51degrees-cxx&utm_content=readme.md&utm_term=51degrees-ip-intelligence-api).
 
 The 51Degrees IP intelligence API is built on the 51Degrees [common API](../../src/common/README.md).
+
+An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.
 
 ## Pre-requisites
 
@@ -26,7 +28,7 @@ On a free data file, the examples show the properties only the Enterprise data f
 
 Cloning, building with CMake or Visual Studio, and running the tests are the
 same for every product in this repository, and are described in the
-[repository README](../../README.md).
+[repository README](https://github.com/51Degrees/51degrees-cxx/blob/main/README.md).
 
 ## Memory and the required properties
 

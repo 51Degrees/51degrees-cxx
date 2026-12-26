@@ -23,7 +23,9 @@
 %include exception.i
 
 /*
- * Exceptions returned by the C++ code are handled here.
+ * Exceptions returned by the C++ code are handled here. Any other standard
+ * exception, such as the out_of_range a collection throws for an index past
+ * its end, is caught last, as it would otherwise end the process.
  */
 %exception {
 	try {
@@ -55,5 +57,8 @@
 	}
 	catch(invalid_argument& e) {
 		SWIG_exception(SWIG_ValueError, e.what());
+	}
+	catch(std::exception& e) {
+		SWIG_exception(SWIG_RuntimeError, e.what());
 	}
 }

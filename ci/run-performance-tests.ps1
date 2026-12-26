@@ -55,13 +55,17 @@ foreach ($product in $Products) {
     try {
         switch ($product) {
             'common' { & "$BinPath/CachePerf$Exe" $output }
+            # Device Detection measures TAC-HashV41.hash, the TAC data file,
+            # which holds every Enterprise property, and IP Intelligence
+            # measures 51Degrees-EnterpriseIpiV41.ipi, each the same file from
+            # one run to the next. The common tests above read no data file.
             'dd' {
                 & "$BinPath/PerformanceHashC$Exe" --json-output $output `
                     --data-file "$RepoPath/data/device-detection/TAC-HashV41.hash"
             }
             'ipi' {
                 & "$BinPath/PerformanceC$Exe" --json-output $output `
-                    --data-file "$RepoPath/data/ip-intelligence/51Degrees-LiteV41.ipi" `
+                    --data-file "$RepoPath/data/ip-intelligence/51Degrees-EnterpriseIpiV41.ipi" `
                     --ip-addresses-file "$RepoPath/data/ip-intelligence/evidence.yml"
             }
         }

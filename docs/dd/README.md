@@ -1,4 +1,4 @@
-# 51Degrees Device Detection API
+# 51Degrees Device Detection for C/C++
 
 ![51Degrees](https://raw.githubusercontent.com/51Degrees/51degrees-cxx/main/.github/images/logo-160.png "Data rewards the curious") **Device Detection**
 
@@ -40,7 +40,7 @@ The examples find the data file in this order:
 
 Cloning, building with CMake or Visual Studio, and running the tests are the
 same for every product in this repository, and are described in the
-[repository README](../../README.md).
+[repository README](https://github.com/51Degrees/51degrees-cxx/blob/main/README.md).
 
 # Referencing the API
 

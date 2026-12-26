@@ -116,7 +116,7 @@ namespace FiftyoneDegrees {
 			class ReloadFromFile : public ExampleBase {
 			public:
 				/**
-				 * @copydoc ExampleBase::ExampleBase(string, IpIntelligence::ConfigIpi*)
+				 * @copydoc ExampleBase::ExampleBase(const string&, const std::shared_ptr<ConfigIpi>&)
 				 * @param ipAddressFilePath path to the YAML evidence file containing the
 				 * IP Addresses to process
 				 */

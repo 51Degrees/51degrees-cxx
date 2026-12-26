@@ -49,19 +49,19 @@
 /**
  * Structure containing raw bytes and size from data files.
  *
- * @example
+ * @par Example
  * String:
  * 			Short – length – 10
  * 			Byte value – first character of string – '5'
- * @example
+ * @par Example
  * Byte array:
  * 			Short – length – 3
  * 			Byte[] – bytes – [ 1, 2 ]
- * @example
+ * @par Example
  * IP (v4) address:
  * 			Short – length – 5
  * 			Byte[] – IP – [ 1, 2, 3, 4 ]
- * @example
+ * @par Example
  * WKB (value of  POINT(2.0 4.0)):
  * 			Unsigned short – length - 21
  * 			Byte[] – value – [

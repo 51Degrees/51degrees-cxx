@@ -140,7 +140,7 @@ namespace FiftyoneDegrees {
 			class GettingStarted : public ExampleBase {
 			public:
 				/**
-				 * @copydoc ExampleBase::ExampleBase(string)
+				 * @copydoc ExampleBase::ExampleBase(const string&)
 				 */
 				GettingStarted(string dataFilePath)
 					: ExampleBase(dataFilePath) {

@@ -27,4 +27,6 @@ jobs:
       # test runs, so each build and test job gets 300 rather than common-ci's
       # 120.
       build-test-timeout-minutes: 300
+      # Compared with the history Nightly Performance records for rc.
+      performance-branch: rc
     secrets: inherit

@@ -33,6 +33,43 @@ using namespace FiftyoneDegrees::IpIntelligence;
 
 #define RESULT(r,i) ((ResultIpi*)r->b.items + i)
 
+/*
+ * Gives the text of a stored value, the characters
+ * writeStoredBinaryValueToStringStream writes into a stream, without the cost
+ * of making a stream and copying the text out of it.
+ * @param binaryValue the value
+ * @param valueType the type the value is stored as
+ * @param decimalPlaces the most places to write after the decimal point
+ * @param exception set if the value is null or can't be written
+ * @return the text, empty if it could not be written
+ */
+static string storedValueText(
+	const StoredBinaryValue * const binaryValue,
+	const PropertyValueType valueType,
+	const uint8_t decimalPlaces,
+	Exception * const exception) {
+	string text;
+	if (binaryValue == nullptr) {
+		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_NULL_POINTER);
+		return text;
+	}
+	char buffer[REASONABLE_WKT_STRING_LENGTH];
+	char * const written = StoredBinaryValueToText(
+		binaryValue,
+		valueType,
+		decimalPlaces,
+		buffer,
+		sizeof(buffer),
+		exception);
+	if (written != nullptr) {
+		const std::unique_ptr<char, void (*)(char*)> allocated(
+			written != buffer ? written : nullptr,
+			[](char *memory) { Free(memory); });
+		text.assign(written);
+	}
+	return text;
+}
+
 IpIntelligence::ResultsIpi::ResultsIpi(
 	fiftyoneDegreesResultsIpi *results,
 	shared_ptr<fiftyoneDegreesResourceManager> manager)
@@ -331,7 +368,6 @@ IpIntelligence::ResultsIpi::valuesAsWeightedStringListAt(
 
     vector<WeightedValue<string>> values;
     Common::Value<vector<WeightedValue<string>>> result;
-    stringstream stream;
     iterateWeightedValues(
         requiredPropertyIndex,
         [&result](const fiftyoneDegreesResultsNoValueReason reason, const char * const reasonStr) {
@@ -340,27 +376,24 @@ IpIntelligence::ResultsIpi::valuesAsWeightedStringListAt(
         [&values](const uint32_t count) {
             values.reserve(count);
         },
-        [&values, &stream](
+        [&values](
             const StoredBinaryValue * const binaryValue,
             const PropertyValueType storedValueType,
             const uint32_t rawWeighting,
             Exception * const exception) {
             WeightedValue<string> weightedString;
-            // Clear stream before the construction
-            stream.str("");
-            writeStoredBinaryValueToStringStream(
+            string text = storedValueText(
                 binaryValue,
                 storedValueType,
-                stream,
                 DefaultWktDecimalPlaces,
                 exception);
             EXCEPTION_THROW;
-            weightedString.setValue(stream.str());
+            weightedString.setValue(std::move(text));
             weightedString.setRawWeight(rawWeighting);
-            values.push_back(weightedString);
+            values.push_back(std::move(weightedString));
         },
         [&result, &values] {
-            result.setValue(values);
+            result.setValue(std::move(values));
         });
     return result;
 }
@@ -457,7 +490,6 @@ IpIntelligence::ResultsIpi::valuesAsWeightedUTF8StringListAt(
 
     vector<WeightedValue<std::vector<uint8_t>>> values;
     Common::Value<vector<WeightedValue<std::vector<uint8_t>>>> result;
-    std::unique_ptr<stringstream> stream;
     std::vector<uint8_t> byteVector;
     iterateWeightedValues(
         requiredPropertyIndex,
@@ -467,7 +499,7 @@ IpIntelligence::ResultsIpi::valuesAsWeightedUTF8StringListAt(
         [&values](const uint32_t count) {
             values.reserve(count);
         },
-        [&values, &stream, &byteVector](
+        [&values, &byteVector](
             const StoredBinaryValue * const binaryValue,
             const PropertyValueType storedValueType,
             const uint32_t rawWeighting,
@@ -486,20 +518,12 @@ IpIntelligence::ResultsIpi::valuesAsWeightedUTF8StringListAt(
                     byteVector.assign(firstByte, pastLastByte);
                 }
             } else {
-                // Created only here, as string values do not need one.
-                if (!stream) {
-                    stream.reset(new stringstream());
-                }
-                // Clear stream before the construction
-                stream->str("");
-                writeStoredBinaryValueToStringStream(
+                const std::string valueAsString = storedValueText(
                     binaryValue,
                     storedValueType,
-                    *stream,
                     DefaultWktDecimalPlaces,
                     exception);
                 EXCEPTION_THROW;
-                const std::string valueAsString = stream->str();
                 byteVector.reserve(valueAsString.size());
                 const uint8_t * const firstByte = reinterpret_cast<const uint8_t *>(valueAsString.c_str());
                 byteVector.assign(firstByte, firstByte + valueAsString.size());
@@ -539,7 +563,6 @@ IpIntelligence::ResultsIpi::valueAsUTF8StringAt(
     int requiredPropertyIndex) {
 
     Common::Value<std::vector<uint8_t>> result;
-    stringstream stream;
     std::vector<uint8_t> byteVector;
     uint32_t itemsCount = 0;
     iterateWeightedValues(
@@ -550,7 +573,7 @@ IpIntelligence::ResultsIpi::valueAsUTF8StringAt(
         [&itemsCount](const uint32_t count) {
             itemsCount = count;
         },
-        [&itemsCount, &stream, &byteVector](
+        [&itemsCount, &byteVector](
             const StoredBinaryValue * const binaryValue,
             const PropertyValueType storedValueType,
             const uint32_t /* rawWeighting */,
@@ -571,16 +594,12 @@ IpIntelligence::ResultsIpi::valueAsUTF8StringAt(
                     byteVector.assign(firstByte, pastLastByte);
                 }
             } else {
-                // Clear stream before the construction
-                stream.str("");
-                writeStoredBinaryValueToStringStream(
+                const std::string valueAsString = storedValueText(
                     binaryValue,
                     storedValueType,
-                    stream,
                     DefaultWktDecimalPlaces,
                     exception);
                 EXCEPTION_THROW;
-                const std::string valueAsString = stream.str();
                 byteVector.reserve(valueAsString.size());
                 const uint8_t * const firstByte = reinterpret_cast<const uint8_t *>(valueAsString.c_str());
                 byteVector.assign(firstByte, firstByte + valueAsString.size());
@@ -674,25 +693,21 @@ IpIntelligence::ResultsIpi::valuesAsWeightedWKTStringListAt(
             // inserted.
             values.reserve(results->values.count);
 
-            stringstream stream;
             // Add the values in their original form to the result.
             for (i = 0; i < results->values.count; i++) {
                 WeightedValue<string> weightedString;
-                // Clear stream before the construction
-                stream.str("");
                 const StoredBinaryValue * const binaryValue = (StoredBinaryValue *)valuesItems[i].item.data.ptr;
-                writeStoredBinaryValueToStringStream(
+                string text = storedValueText(
                     binaryValue,
                     storedValueType,
-                    stream,
                     decimalPlaces,
                     exception);
                 EXCEPTION_THROW;
-                weightedString.setValue(stream.str());
+                weightedString.setValue(std::move(text));
                 weightedString.setRawWeight(valuesItems[i].rawWeighting);
-                values.push_back(weightedString);
+                values.push_back(std::move(weightedString));
             }
-            result.setValue(values);
+            result.setValue(std::move(values));
         }
     }
     return result;

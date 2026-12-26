@@ -156,12 +156,12 @@ namespace FiftyoneDegrees {
 				 */
 
 				/**
-				 * @copydoc EngineDeviceDetection::processDeviceDetection(EvidenceDeviceDetection*)
+				 * @copydoc EngineDeviceDetection::processDeviceDetection(EvidenceDeviceDetection*) const
 				 */
 				ResultsHash* process(EvidenceDeviceDetection *evidence) const;
 
 				/**
-				 * @copydoc EngineDeviceDetection::processDeviceDetection(const char*)
+				 * @copydoc EngineDeviceDetection::processDeviceDetection(const char*) const
 				 */
 				ResultsHash* process(const char *userAgent) const;
 

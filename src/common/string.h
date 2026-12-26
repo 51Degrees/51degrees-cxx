@@ -88,7 +88,7 @@
  * String structure containing its value and size which maps to the string 
  * byte format used in data files.
  *
- * @example
+ * @par Example
  * String:
  * 			Unsigned short – length – 10
  * 			Byte value – first character of string – '5'

@@ -1,13 +1,23 @@
 name: CI script tests
 
-# Runs the tests of the scripts in ci/ when a pull request changes them, or
-# changes a workflow, which ci/data-files.Tests.ps1 reads.
+# Runs the tests of the scripts in ci/ when a pull request or a push to main
+# or rc changes them, or changes a file the tests read: a workflow, which
+# ci/data-files.Tests.ps1 reads, or CMakeLists.txt, whose googletest line
+# ci/update-packages.Tests.ps1 checks.
 on:
   pull_request:
-    branches: [rc, main]
     paths:
       - 'ci/**'
       - '.github/workflows/**'
+      - 'CMakeLists.txt'
+  push:
+    branches:
+      - main
+      - rc
+    paths:
+      - 'ci/**'
+      - '.github/workflows/**'
+      - 'CMakeLists.txt'
   workflow_dispatch:
 
 permissions:
