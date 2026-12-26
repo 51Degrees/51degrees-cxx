@@ -409,9 +409,10 @@ typedef struct fiftyone_degrees_web_bot_auth_time_t {
 
 /**
  * What the headers say. Where more than one signature has the Web Bot Auth
- * tag, each is checked, and the status, the reason, and the values are those
- * of the first in the Signature-Input header, because none can be verified
- * here.
+ * tag, each is checked, up to
+ * #FIFTYONE_DEGREES_WEB_BOT_AUTH_MAX_SIGNATURES_CHECKED of them, and the
+ * status, the reason, and the values are those of the first in the
+ * Signature-Input header, because none can be verified here.
  */
 typedef struct fiftyone_degrees_web_bot_auth_result_t {
 	fiftyoneDegreesWebBotAuthStatus status; /**< AgentSignature */
@@ -422,7 +423,7 @@ typedef struct fiftyone_degrees_web_bot_auth_result_t {
 	fiftyoneDegreesWebBotAuthString agent; /**< AgentSignatureAgent */
 	fiftyoneDegreesWebBotAuthString keyId; /**< AgentSignatureKeyId */
 	fiftyoneDegreesWebBotAuthString algorithm; /**< AgentSignatureAlgorithm,
-	being the name the agent asked for */
+	being the name the agent asked for, in the case it was sent */
 	fiftyoneDegreesWebBotAuthString nonce; /**< AgentSignatureNonce. Whether it
 	was used before is for the caller to check. */
 	fiftyoneDegreesWebBotAuthTime created; /**< AgentSignatureCreated */
@@ -538,7 +539,7 @@ EXTERNAL fiftyoneDegreesWebBotAuthNoValue fiftyoneDegreesWebBotAuthGetNoValue(
 
 /**
  * Copies the text of a property into the buffer, or the message that says why
- * it has no value. A time is written as the .NET Pipeline's JSON has it, for
+ * it has no value. A time is written as an ISO 8601 date, time, and offset, for
  * example 2025-01-01T00:00:00+00:00. The buffer is given a terminating NUL
  * where its length is not 0, and holds as much of the text as fits.
  * @param result from #fiftyoneDegreesWebBotAuthEvaluate

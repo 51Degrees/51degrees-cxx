@@ -2147,8 +2147,8 @@ static void writeNumber(output *o, int64_t number, int64_t largestDigit) {
 	}
 }
 
-// Writes a time as an ISO 8601 date, time, and offset, in the calendar .NET
-// uses, which is the Gregorian one for every year.
+// Writes a time as an ISO 8601 date, time, and offset, in the Gregorian
+// calendar for every year.
 static void writeTime(output *o, int64_t seconds) {
 	// Counts from 1 March of year 0, so a leap day is the last of its year.
 	static const int64_t daysToYear1970 = 719468;

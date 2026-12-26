@@ -46,27 +46,26 @@ using std::vector;
  *
  *  1. its name
  *  2. 1 where the request carries a Web Bot Auth signature, 0 where not
- *  3. how the parity check's stand-in key directory answers (key, error or
- *     held), which nothing here reads
+ *  3. how a key directory answers for a check that fetches one (key, error,
+ *     or held), which nothing here reads
  *  4. the Signature-Agent header (fixture for the one the signed cases name,
  *     none, or a value)
  *  5. the Signature header
  *  6. the Signature-Input header
  *  7. the rest of the request, as host|protocol|method|path|query, or default
  *     for example.com over https with no request line
- *  8. the options, as any of skew=, lifetime=, older=off and now=, separated
+ *  8. the options, as any of skew=, lifetime=, older=off, and now=, separated
  *     by commas, or default
  *  9. the expected status
  * 10. the expected reason
- * 11. to 16. the expected agent, key id, algorithm, nonce, created and
+ * 11. to 16. the expected agent, key id, algorithm, nonce, created, and
  *     expires, or <none>
  *
- * In a value, \\ is a backslash, \t a tab and \xHH the byte HH. <absent> is a
+ * In a value, \\ is a backslash, \t a tab, and \xHH the byte HH. <absent> is a
  * value the request does not have and <empty> one that is empty. Lines
  * starting # are comments. The expected answers are those of the agent
- * signature element in the .NET Pipeline when its key directory cannot be
- * fetched, except those the corpus says the specification or an RFC decides,
- * so the corpus is also the parity check between the two.
+ * signature element specification, and of the RFCs it names, for a request
+ * whose key directory cannot be fetched.
  */
 
 static const char corpusFolder[] = "test/dd/hash";
@@ -100,13 +99,13 @@ struct WebBotAuthCase {
 	string signature;
 	bool hasSignatureInput = false;
 	string signatureInput;
-	// Signature-Agent, host, protocol, method, path and query.
+	// Signature-Agent, host, protocol, method, path, and query.
 	bool hasPart[6] = {};
 	string part[6];
 	fiftyoneDegreesWebBotAuthOptions options =
 		fiftyoneDegreesWebBotAuthDefaultOptions;
 	int64_t now = corpusNow;
-	// Status, reason, agent, key id, algorithm, nonce, created and expires.
+	// Status, reason, agent, key id, algorithm, nonce, created, and expires.
 	vector<string> values;
 };
 
@@ -1269,7 +1268,7 @@ protected:
 		return found;
 	}
 
-	// The case the .NET element verifies, which every test that needs one
+	// The case that a fetched key verifies, which every test that needs one
 	// signature uses.
 	WebBotAuthCase verified() {
 		vector<WebBotAuthCase> found = casesStartingWith("outcome-verified");
@@ -1316,8 +1315,8 @@ protected:
 
 /*
  * A desktop Chrome request with a signature that counts gives IsCrawler
- * True through every way of getting a value, for each header set the .NET
- * element gives Invalid, Unverified, Timeout or Verified for.
+ * True through every way of getting a value, for a header set of each outcome
+ * that the specification sets it for.
  */
 TEST_F(WebBotAuthHashTests, SignedDesktopChromeIsCrawler) {
 	vector<WebBotAuthCase> outcomes = casesStartingWith("outcome-");
@@ -1474,8 +1473,8 @@ TEST_F(WebBotAuthHashTests, OverridesOffIsReported) {
 
 /*
  * Where the caller did not ask for IsCrawler the results still give it once
- * a signature sets it, as the .NET element writes it into the device data
- * whatever device detection holds.
+ * a signature sets it, as the specification has it written into the device
+ * data whatever device detection holds.
  */
 TEST_F(WebBotAuthHashTests, IsCrawlerNotRequired) {
 	init("IsMobile");
@@ -1511,8 +1510,8 @@ TEST_F(WebBotAuthHashTests, ResetClearsTheValue) {
 
 /*
  * The Lite data file has no IsCrawler property. A signed request still gives
- * IsCrawler True, by name, by the index Web Bot Auth gives, in the JSON and
- * through the C++ results, as the .NET element gives it with the same file.
+ * IsCrawler True, by name, by the index Web Bot Auth gives, in the JSON, and
+ * through the C++ results, as the specification has no exception for a file.
  * A request with no signature gives no IsCrawler, as before.
  */
 TEST_F(WebBotAuthHashTests, DataFileWithoutIsCrawler) {
