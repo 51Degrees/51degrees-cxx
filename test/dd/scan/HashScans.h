@@ -55,6 +55,22 @@ typedef enum {
  */
 bool hashScansSet(hashScansKind kind);
 
+/** @return true if a scan with prefix hashes would use AVX2 */
+bool hashScansAvx2(void);
+
+/**
+ * Asks whether the prefix hashes cover a scan, as a detection does.
+ * @param nodeLength characters the node hashes, up to 255
+ * @return 1 if they do, -1 if the scan uses the rolling hash, or 0 if the first
+ * position is past the end of the target
+ */
+int hashScansPrefix(
+	int nodeLength,
+	const char *target,
+	size_t length,
+	int first,
+	int last);
+
 /**
  * Finds the first of three codes. Position n has the hash hashes[n].
  * @param zeros as many zeros as there are hashes

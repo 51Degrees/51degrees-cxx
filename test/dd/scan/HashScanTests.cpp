@@ -79,9 +79,9 @@ std::vector<Record> readRecords(const std::string &fileName) {
 	}
 	std::vector<char> buffer(maxLength * 2);
 	std::vector<Record> records;
-	fiftyoneDegreesYamlFileIterate(
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, fiftyoneDegreesYamlFileIterate(
 		fileName.c_str(), buffer.data(), buffer.size(), pairs.data(), maxPairs,
-		&records, addRecord);
+		&records, addRecord)) << "The evidence file wasn't read to the end.";
 	return records;
 }
 
@@ -114,10 +114,16 @@ protected:
 		if (loaded) {
 			fiftyoneDegreesResourceManagerFree(&manager);
 		}
+		// Released here as the memory check in the base class would otherwise
+		// count them as leaks.
+		std::vector<Record>().swap(records);
 		Base::TearDown();
 	}
 
-	/** The device id and the match metrics of every result of a detection. */
+	/**
+	 * The device id, the match metrics and the matched characters of every
+	 * result of a detection.
+	 */
 	std::string detect(const Record &record) {
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
 		std::ostringstream text;
@@ -153,6 +159,14 @@ protected:
 			text << " | method " << method << " difference " << difference <<
 				" drift " << drift << " iterations " << iterations <<
 				" nodes " << matchedNodes;
+			const char * const characters =
+				results->items[i].b.matchedUserAgent;
+			if (characters != NULL) {
+				text << " characters " << characters;
+			}
+			if (matchedNodes > 0) {
+				matchedResults++;
+			}
 		}
 		fiftyoneDegreesResultsHashFree(results);
 		fiftyoneDegreesEvidenceFree(evidence);
@@ -166,6 +180,7 @@ protected:
 		for (const Record &record : evidence) {
 			expected.push_back(detect(record));
 		}
+		EXPECT_GT(matchedResults, 0) << "No evidence matched a node.";
 		for (const hashScansKind kind : { HASH_SCANS_ONE, HASH_SCANS_AVX2 }) {
 			if (hashScansSet(kind) == false) {
 				continue;
@@ -179,6 +194,7 @@ protected:
 
 	fiftyoneDegreesResourceManager manager;
 	bool loaded = false;
+	int matchedResults = 0;
 	std::vector<Record> records;
 };
 
@@ -191,7 +207,9 @@ public:
 		}
 	}
 
-	/** A hash no other call gives. The lowest 12 bits count the calls. */
+	/**
+	 * A hash no other of 4,096 calls gives, as the lowest 12 bits count them.
+	 */
 	uint32_t next() {
 		return ((uint32_t)random() << 12) | ++calls;
 	}
@@ -226,8 +244,8 @@ TEST_F(HashScanTests, EvidenceRecords) {
 /**
  * User-Agents up to 2,000 characters. Each has a real User-Agent at the start,
  * in the middle or at the end, with others or bytes that aren't ASCII around
- * it. The nodes of the data files don't look past 500 characters, so
- * HashScanPositionTests.PastThePrefixHashes tests the ones that would.
+ * it. The nodes of a data file may not look past the 512 characters the prefix
+ * hashes cover, so HashScanPositionTests.PastThePrefixHashes uses some that do.
  */
 TEST_F(HashScanTests, LongUserAgents) {
 	std::string bytes;
@@ -264,6 +282,44 @@ TEST_F(HashScanTests, LongUserAgents) {
 	}
 	ASSERT_FALSE(evidence.empty()) << "No User-Agent was read.";
 	expectScansAgree(evidence);
+}
+
+/**
+ * Each kind is the scan a detection then uses, so the other tests compare what
+ * they say they do. The prefix hashes cover a scan of up to 512 characters.
+ */
+TEST(HashScanPositionTests, Choice) {
+	const std::string text(700, 'a');
+	const auto prefix = [&text](int nodeLength, int first, int last) {
+		return hashScansPrefix(
+			nodeLength, text.c_str(), text.size(), first, last);
+	};
+	ASSERT_TRUE(hashScansSet(HASH_SCANS_ROLLING));
+	EXPECT_EQ(-1, prefix(12, 0, 500));
+	EXPECT_EQ(-1, prefix(1, 0, 0));
+	for (const hashScansKind kind : prefixScans()) {
+		hashScansSet(kind);
+		EXPECT_EQ(kind == HASH_SCANS_AVX2, hashScansAvx2()) << "Scan " << kind;
+		EXPECT_EQ(1, prefix(12, 0, 500)) << "512 characters";
+		EXPECT_EQ(-1, prefix(12, 0, 501)) << "513 characters";
+		EXPECT_EQ(1, prefix(12, 10, 5)) << "Last position before the first";
+		EXPECT_EQ(-1, prefix(12, 510, 5)) << "First position needs more";
+		EXPECT_EQ(0, prefix(12, 689, 695)) << "Past the end of the target";
+		EXPECT_EQ(-1, prefix(12, -1, 5)) << "Before the target";
+		EXPECT_EQ(-1, prefix(0, 0, 5)) << "Node with no characters";
+		EXPECT_EQ(1, prefix(128, 0, 5)) << "Longest node with a power";
+		EXPECT_EQ(-1, prefix(129, 0, 5)) << "Node longer than the powers";
+	}
+	hashScansSet(HASH_SCANS_AVX2);
+}
+
+/** Skipped where the other tests compare two scans, not three. */
+TEST(HashScanPositionTests, Avx2) {
+	if (hashScansSet(HASH_SCANS_AVX2) == false) {
+		GTEST_SKIP() << "This build or processor has no AVX2, so these tests "
+			"didn't compare that scan.";
+	}
+	EXPECT_TRUE(hashScansAvx2());
 }
 
 /**

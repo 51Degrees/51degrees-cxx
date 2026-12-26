@@ -33,7 +33,7 @@
  */
 
 /** A scan that needs more characters than this uses the rolling hash. */
-static int scanPrefixLimit = 512;
+static int scanPrefixLimit = 0;
 #define PREFIX_LIMIT scanPrefixLimit
 
 #include "../../../src/dd/hash/hash.c"
@@ -50,6 +50,14 @@ bool hashScansSet(hashScansKind kind) {
 #endif
 }
 
+bool hashScansAvx2(void) {
+#ifdef PREFIX_AVX2
+	return hasAvx2();
+#else
+	return false;
+#endif
+}
+
 /** Sets the hashes of a scan so that position n has the hash hashes[n]. */
 static void setScan(
 	prefixScan *scan,
@@ -62,6 +70,30 @@ static void setScan(
 	scan->power = 1;
 	scan->first = first;
 	scan->last = last;
+}
+
+int hashScansPrefix(
+	int nodeLength,
+	const char *target,
+	size_t length,
+	int first,
+	int last) {
+	GraphNode node;
+	ResultHash result;
+	detectionState state;
+	prefixScan scan;
+	memset(&node, 0, sizeof(node));
+	memset(&result, 0, sizeof(result));
+	memset(&state, 0, sizeof(state));
+	node.length = (byte)nodeLength;
+	result.b.targetUserAgent = target;
+	result.b.targetUserAgentLength = length;
+	state.result = &result;
+	state.node.data.ptr = (byte*)&node;
+	state.firstIndex = first;
+	state.lastIndex = last;
+	state.prefixCount = 1;
+	return prefixScanInit(&state, &scan);
 }
 
 int hashScansFind(
