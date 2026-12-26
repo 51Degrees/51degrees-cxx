@@ -25,10 +25,81 @@
 
 using namespace FiftyoneDegrees::DeviceDetection;
 
-// An empty header is passed to the C functions as an absent one, so that
-// nothing is parsed for it.
-static const char *headerValue(const std::string &value) {
-	return value.empty() ? nullptr : value.data();
+// The value of a part of the request, which is absent where there is no
+// string. The data of an empty string is not null.
+static fiftyoneDegreesWebBotAuthField field(const std::string *value) {
+	fiftyoneDegreesWebBotAuthField result = { nullptr, 0 };
+	if (value != nullptr) {
+		result.text = value->data();
+		result.length = value->size();
+	}
+	return result;
+}
+
+// The text of a property. It is measured first, and then copied.
+static FiftyoneDegrees::Common::Value<std::string> propertyValue(
+	const fiftyoneDegreesWebBotAuthResult &result,
+	fiftyoneDegreesWebBotAuthProperty property) {
+	FiftyoneDegrees::Common::Value<std::string> value;
+	bool hasValue = false;
+	const size_t length = WebBotAuthGetValueString(
+		&result, property, nullptr, 0, &hasValue);
+	if (hasValue) {
+		// The buffer has a byte for the terminating NUL.
+		std::string text(length + 1, '\0');
+		WebBotAuthGetValueString(
+			&result, property, &text[0], text.size(), &hasValue);
+		text.resize(length);
+		value.setValue(text);
+	}
+	else {
+		value.setNoValueReason(
+			FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NO_RESULT_FOR_PROPERTY,
+			WebBotAuthNoValueGetMessage(
+				WebBotAuthGetNoValue(&result, property)));
+	}
+	return value;
+}
+
+FiftyoneDegrees::DeviceDetection::WebBotAuthResult::WebBotAuthResult(
+	const fiftyoneDegreesWebBotAuthResult &result)
+	: status(result.status),
+	reason(result.reason),
+	carries(result.carriesSignature) {
+	for (int i = 0; i < FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_COUNT; i++) {
+		values.push_back(propertyValue(
+			result, (fiftyoneDegreesWebBotAuthProperty)i));
+	}
+}
+
+fiftyoneDegreesWebBotAuthStatus
+FiftyoneDegrees::DeviceDetection::WebBotAuthResult::getStatus() const {
+	return status;
+}
+
+fiftyoneDegreesWebBotAuthReason
+FiftyoneDegrees::DeviceDetection::WebBotAuthResult::getReason() const {
+	return reason;
+}
+
+bool FiftyoneDegrees::DeviceDetection::WebBotAuthResult::carriesSignature()
+	const {
+	return carries;
+}
+
+FiftyoneDegrees::Common::Value<std::string>
+FiftyoneDegrees::DeviceDetection::WebBotAuthResult::getValueAsString(
+	const std::string &propertyName) const {
+	const fiftyoneDegreesWebBotAuthProperty property =
+		WebBotAuthGetPropertyFromName(propertyName.c_str());
+	if (property == FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_UNKNOWN) {
+		FiftyoneDegrees::Common::Value<std::string> value;
+		value.setNoValueReason(
+			FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_INVALID_PROPERTY,
+			"There is no agent signature property with this name.");
+		return value;
+	}
+	return values[(size_t)property];
 }
 
 bool WebBotAuth::hasSignature(
@@ -36,9 +107,9 @@ bool WebBotAuth::hasSignature(
 	const std::string &signatureInput) {
 	EXCEPTION_CREATE;
 	bool result = WebBotAuthHasSignature(
-		headerValue(signature),
+		signature.data(),
 		signature.size(),
-		headerValue(signatureInput),
+		signatureInput.data(),
 		signatureInput.size(),
 		exception);
 	EXCEPTION_THROW;
@@ -65,11 +136,32 @@ bool WebBotAuth::setIsCrawlerFromHeaders(
 	EXCEPTION_CREATE;
 	bool result = WebBotAuthSetIsCrawlerFromHeaders(
 		results->results,
-		headerValue(signature),
+		signature.data(),
 		signature.size(),
-		headerValue(signatureInput),
+		signatureInput.data(),
 		signatureInput.size(),
 		exception);
 	EXCEPTION_THROW;
 	return result;
+}
+
+FiftyoneDegrees::DeviceDetection::WebBotAuthResult WebBotAuth::evaluate(
+	const WebBotAuthRequest &request,
+	int64_t now,
+	const fiftyoneDegreesWebBotAuthOptions &options) {
+	EXCEPTION_CREATE;
+	const fiftyoneDegreesWebBotAuthRequest fields = {
+		field(request.signature),
+		field(request.signatureInput),
+		field(request.signatureAgent),
+		field(request.host),
+		field(request.protocol),
+		field(request.method),
+		field(request.path),
+		field(request.query)
+	};
+	fiftyoneDegreesWebBotAuthResult result;
+	WebBotAuthEvaluate(&fields, &options, now, &result, exception);
+	EXCEPTION_THROW;
+	return WebBotAuthResult(result);
 }
