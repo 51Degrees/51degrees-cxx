@@ -139,7 +139,10 @@ namespace FiftyoneDegrees {
 					if (fiftyoneDegreesThreadingGetIsThreadSafe()) {
 						printf("** Multi Threaded Reload Example **\r\n");
 						state.startThreads();
-						while (state.threadsFinished < THREAD_COUNT) {
+						// Reload before looking at the count, so there is
+						// always at least one reload, even if the threads
+						// finish first.
+						do {
 							try {
 								engine->refreshData();
 								numberOfReloads++;
@@ -152,7 +155,7 @@ namespace FiftyoneDegrees {
 #else
 							usleep(2000000); // microseconds
 #endif
-						}
+						} while (state.threadsFinished < THREAD_COUNT);
 						state.joinThreads();
 					}
 					else {
