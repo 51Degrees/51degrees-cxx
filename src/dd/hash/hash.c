@@ -127,6 +127,14 @@ typedef struct scan_filter_t {
 #define PREFIX_CAPACITY 512
 
 /**
+ * A scan that needs more target characters than this uses the rolling hash. The
+ * tests set it to compare the two on the same evidence.
+ */
+#ifndef PREFIX_LIMIT
+#define PREFIX_LIMIT PREFIX_CAPACITY
+#endif
+
+/**
  * Exact scans on x64 and 32-bit x86 compare eight positions at once with AVX2
  * when the processor has it. Other processors, and builds for other
  * architectures, compare one position at a time.
@@ -951,7 +959,7 @@ static int prefixScanInit(detectionState *state, prefixScan *scan) {
 		last = first;
 	}
 	const int needed = last + length;
-	if (needed > PREFIX_CAPACITY) {
+	if (needed > PREFIX_LIMIT) {
 		return -1;
 	}
 	if (state->prefixCount <= needed) {
