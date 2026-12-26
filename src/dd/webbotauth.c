@@ -1284,6 +1284,32 @@ static bool isInlineDirectory(const char *uri, size_t length) {
 		isBase64(comma + 1, length - typeLength - 1);
 }
 
+// Whether the text is a host name. RFC 3986 leaves which names a scheme takes
+// open. A name here has labels of letters, digits, hyphens, and underscores,
+// each starting with a letter or a digit as in RFC 1123 section 2.1 and with 63
+// characters at most, and can end with a dot.
+static bool isHostName(const char *text, size_t length) {
+	static const size_t maxLabelLength = 63;
+	size_t i, start = 0;
+	if (length > 0 && text[length - 1] == '.') {
+		length--;
+	}
+	for (i = 0; i <= length; i++) {
+		if (i == length || text[i] == '.') {
+			if (i == start || i - start > maxLabelLength) {
+				return false;
+			}
+			start = i + 1;
+		}
+		else if (isAlpha(text[i]) == false &&
+			isDigit(text[i]) == false &&
+			(i == start || (text[i] != '-' && text[i] != '_'))) {
+			return false;
+		}
+	}
+	return true;
+}
+
 // Whether the text is a host with an optional port (RFC 3986 section 3.2).
 static bool isHostAndPort(const char *text, size_t length) {
 	static const uint32_t maxPort = 65535;
@@ -1301,16 +1327,10 @@ static bool isHostAndPort(const char *text, size_t length) {
 		}
 	}
 	else {
-		while (port < end && (
-			isAlpha(*port) ||
-			isDigit(*port) ||
-			*port == '-' ||
-			*port == '_' ||
-			// A label is not empty.
-			(*port == '.' && port > text && *(port - 1) != '.'))) {
+		while (port < end && *port != ':') {
 			port++;
 		}
-		if (port == text) {
+		if (isHostName(text, (size_t)(port - text)) == false) {
 			return false;
 		}
 	}
