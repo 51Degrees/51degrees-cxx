@@ -48,14 +48,20 @@ EngineIpIntelligenceTests::EngineIpIntelligenceTests(
 	const char * const *fileNames,
 	int fileNamesLength,
 	const char *evidenceFileName)
-	: EngineTests(requiredProperties, directory, fileNames, fileNamesLength) {
+	: EngineTests(requiredProperties, directory, fileNames, fileNamesLength),
+	evidenceFile(evidenceFileName) {
+	this->config = config;
+	engine = nullptr;
 	char evidenceFullName[FIFTYONE_DEGREES_FILE_MAX_PATH];
 	char ipAddress[500] = "";
-	fiftyoneDegreesFileGetPath(
+	// The tests that need evidence fail where the file is not found.
+	if (fiftyoneDegreesFileGetPath(
 		directory,
 		evidenceFileName,
 		evidenceFullName,
-		sizeof(evidenceFullName));
+		sizeof(evidenceFullName)) != FIFTYONE_DEGREES_STATUS_SUCCESS) {
+		return;
+	}
 	// The IP address of each record of the evidence file.
 	fiftyoneDegreesEvidenceFileIterate(
 		evidenceFullName,
@@ -63,8 +69,6 @@ EngineIpIntelligenceTests::EngineIpIntelligenceTests(
 		sizeof(ipAddress),
 		this,
 		EngineIpIntelligenceTests::ipAddressRead);
-	this->config = config;
-	engine = nullptr;
 }
 
 EngineIpIntelligenceTests::~EngineIpIntelligenceTests() {
@@ -687,6 +691,8 @@ void EngineIpIntelligenceTests::boundIpAddressPresent(const char *ipAddress) {
 }
 
 void EngineIpIntelligenceTests::randomIpAddressPresent(int count) {
+	ASSERT_FALSE(ipAddresses.empty()) <<
+		"No IP addresses were read from " << evidenceFile << ".";
 	auto const engineIpi = (EngineIpi*)getEngine();
 
 	for (int i = 0; i < count; i++) {

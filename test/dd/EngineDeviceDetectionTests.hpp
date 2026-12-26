@@ -141,6 +141,8 @@ public:
 #endif
 protected:
 	vector<string> userAgents;
+	/** The name of the file they are read from. */
+	const string evidenceFile;
 	void compareResults(ResultsDeviceDetection *a, ResultsDeviceDetection *b);
 	bool fileReadToByteArray();
 	fiftyoneDegreesMemoryReader data = { nullptr, nullptr, nullptr, 0 };
