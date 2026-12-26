@@ -57,10 +57,12 @@ endif()
 project(51Degrees VERSION ${_51DEGREES_VERSION} LANGUAGES CXX C)
 
 # Settings for every target, here and for coverage below, are added to
-# CMAKE_C_FLAGS and CMAKE_CXX_FLAGS. CMake uses them to compile and to link,
-# and they also reach a project that includes this file. CMake 4.5 and later
-# report add_compile_options, add_link_options and the other directory-wide
-# commands as an author warning.
+# CMAKE_C_FLAGS and CMAKE_CXX_FLAGS. CMake uses them to compile, to link, and in
+# its own configure checks. They also reach every target of a project that
+# includes this file. CMake 4.5 and later report add_compile_options,
+# add_link_options, and the other directory-wide commands as an author warning,
+# which stops a configure with -Werror=author. The sanitizers are not turned on
+# in a build on Windows, as MSVC doesn't take these flags.
 if (_51DEGREES_WITH_ASAN AND NOT CMAKE_HOST_WIN32)
 	string(APPEND CMAKE_C_FLAGS " -fsanitize=address")
 	string(APPEND CMAKE_CXX_FLAGS " -fsanitize=address")
