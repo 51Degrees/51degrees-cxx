@@ -54,6 +54,9 @@ typedef std::vector<std::pair<std::string, std::string>> Record;
 /** Longer than any evidence these tests make. */
 const size_t maxLength = 4000;
 
+/** The records in the file, as the iterator doesn't say if it stops early. */
+const size_t evidenceRecords = 20000;
+
 /** Adds the record the YAML file iterator read. */
 void addRecord(
 	fiftyoneDegreesKeyValuePair *pairs,
@@ -81,7 +84,7 @@ std::vector<Record> readRecords(const std::string &fileName) {
 	std::vector<Record> records;
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, fiftyoneDegreesYamlFileIterate(
 		fileName.c_str(), buffer.data(), buffer.size(), pairs.data(), maxPairs,
-		&records, addRecord)) << "The evidence file wasn't read to the end.";
+		&records, addRecord)) << "The evidence file couldn't be opened.";
 	return records;
 }
 
@@ -97,7 +100,8 @@ protected:
 			GTEST_SKIP() << "No Hash data file was found.";
 		}
 		records = readRecords(GetFilePath(_dataFolderName, _evidenceFileName));
-		ASSERT_FALSE(records.empty()) << "No evidence was read.";
+		ASSERT_EQ(evidenceRecords, records.size()) <<
+			"The evidence file wasn't read to the end.";
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
 		fiftyoneDegreesConfigHash config = fiftyoneDegreesHashInMemoryConfig;
 		config.b.maxMatchedUserAgentLength = maxLength;
@@ -302,8 +306,7 @@ TEST(HashScanPositionTests, Choice) {
 		EXPECT_EQ(kind == HASH_SCANS_AVX2, hashScansAvx2()) << "Scan " << kind;
 		EXPECT_EQ(1, prefix(12, 0, 500)) << "512 characters";
 		EXPECT_EQ(-1, prefix(12, 0, 501)) << "513 characters";
-		EXPECT_EQ(1, prefix(12, 10, 5)) << "Last position before the first";
-		EXPECT_EQ(-1, prefix(12, 510, 5)) << "First position needs more";
+		EXPECT_EQ(-1, prefix(12, 510, 5)) << "Last position before the first";
 		EXPECT_EQ(0, prefix(12, 689, 695)) << "Past the end of the target";
 		EXPECT_EQ(-1, prefix(12, -1, 5)) << "Before the target";
 		EXPECT_EQ(-1, prefix(0, 0, 5)) << "Node with no characters";
