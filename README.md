@@ -214,9 +214,10 @@ ctest -C Release
 ```
 
 Keep the data files on a local disk. Some tests make millions of small reads,
-so from a network share they can run for hours and reach the 1,500 second limit
-ctest gives each test. The `BalancedTemp` tests each copy the data file to the
-working folder, so with a large data file run fewer of them at once.
+so from a network share the suite can take hours, and single tests can reach the
+1,500 second limit ctest gives each test. The `BalancedTemp` tests can each copy
+the data file to the build folder, so keep that on a local disk too, and with a
+large data file run fewer of them at once.
 
 Each product's tests carry a label, so `ctest -C Release -L dd` runs only the
 Device Detection tests, and `-L ipi` and `-L common` the others. The common
