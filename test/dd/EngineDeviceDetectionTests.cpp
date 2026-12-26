@@ -46,14 +46,18 @@ EngineDeviceDetectionTests::EngineDeviceDetectionTests(
 	const char * const *fileNames,
 	int fileNamesLength,
 	const char *evidenceFileName)
-	: EngineTests(requiredProperties, directory, fileNames, fileNamesLength) {
+	: EngineTests(requiredProperties, directory, fileNames, fileNamesLength),
+	evidenceFile(evidenceFileName) {
 	char evidenceFullName[FIFTYONE_DEGREES_FILE_MAX_PATH];
 	char userAgent[500] = "";
-	fiftyoneDegreesFileGetPath(
+	// The tests that need evidence fail where the file is not found.
+	if (fiftyoneDegreesFileGetPath(
 		directory,
 		evidenceFileName,
 		evidenceFullName,
-		sizeof(evidenceFullName));
+		sizeof(evidenceFullName)) != FIFTYONE_DEGREES_STATUS_SUCCESS) {
+		return;
+	}
 	// The User-Agent of each record of the evidence file.
 	fiftyoneDegreesExampleUserAgentsIterate(
 		evidenceFullName,
@@ -376,6 +380,8 @@ void EngineDeviceDetectionTests::userAgentPresent(const char *userAgent) {
 }
 
 void EngineDeviceDetectionTests::randomWithUserAgent(int count) {
+	ASSERT_FALSE(userAgents.empty()) <<
+		"No User-Agents were read from " << evidenceFile << ".";
 	EngineDeviceDetection *engine = (EngineDeviceDetection*)getEngine();
 	for (int i = 0; i < count; i++) {
 		string userAgent = userAgents[rand() % userAgents.size()];
@@ -391,16 +397,19 @@ string EngineDeviceDetectionTests::getRandomKeyWithMatchingPrefix(
 	string prefix) {
 	string key;
 	do {
-		key = keys->at(rand() % (keys->size() - 1));
+		key = keys->at(rand() % keys->size());
 	} while (fiftyoneDegreesEvidenceMapPrefix(key.c_str())->prefixEnum !=
 		fiftyoneDegreesEvidenceMapPrefix(prefix.c_str())->prefixEnum);
 	return key;
 }
 
 void EngineDeviceDetectionTests::randomWithEvidence(int count) {
+	ASSERT_FALSE(userAgents.empty()) <<
+		"No User-Agents were read from " << evidenceFile << ".";
 	string userAgentKey = "header.user-agent";
 	EngineDeviceDetection *engine = (EngineDeviceDetection*)getEngine();
 	const vector<string> *keys = engine->getKeys();
+	ASSERT_FALSE(keys->empty()) << "The engine has no evidence keys.";
 	for (int i = 0; i < count; i++) {
 		EvidenceDeviceDetection evidence;
 		evidence[userAgentKey] = userAgents[rand() % userAgents.size()];
