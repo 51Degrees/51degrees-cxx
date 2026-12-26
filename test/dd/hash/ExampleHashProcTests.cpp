@@ -41,7 +41,7 @@ public:
 
 		// The example reads one User-Agent from each line of stdin, so
 		// write the User-Agents of the evidence file to a file of lines.
-		const string userAgentsPath = testProcessName("51degrees-prochash");
+		const string userAgentsPath = makeStdinPath("51degrees-prochash");
 		{
 			char userAgent[1000] = "";
 			std::ofstream userAgents(userAgentsPath);
@@ -55,7 +55,7 @@ public:
 			ASSERT_TRUE(userAgents) << userAgentsPath << " could not be written.";
 		}
 
-		ASSERT_NO_FATAL_FAILURE(readStdinFrom(userAgentsPath));
+		ASSERT_NO_FATAL_FAILURE(readStdinFile());
 
 		// Capture stdout for the test.
 		testing::internal::CaptureStdout();
@@ -65,8 +65,6 @@ public:
 			dataFilePath.c_str(),
 			"IsMobile",
 			&config);
-
-		deleteStdinFile(userAgentsPath);
 
 		// Get the output from the processing.
 		stringstream output = stringstream(

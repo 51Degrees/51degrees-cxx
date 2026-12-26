@@ -31,17 +31,21 @@ protected:
 	virtual void TearDown();
 
 	/**
-	 * Makes stdin read the file, for an example that reads its input there.
-	 * @param path of the file to read
+	 * Names the file an example reads its input from. TearDown deletes it,
+	 * however the test ends.
+	 * @param name of the file, to which this process's id is added
+	 * @return the path to write the input to
 	 */
-	void readStdinFrom(const string &path);
+	const string &makeStdinPath(const char *name);
 
-	/**
-	 * Points stdin away from the file and deletes it, as Windows doesn't
-	 * delete a file that is open.
-	 * @param path of the file stdin reads
-	 */
-	void deleteStdinFile(const string &path);
+	/** Makes stdin read the file that makeStdinPath named. */
+	void readStdinFile();
+
+private:
+	void readStdinFrom(const char *path);
+
+	/** The file stdin reads, or empty where the test has none. */
+	string stdinPath;
 };
 
 #endif

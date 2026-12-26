@@ -41,7 +41,7 @@ public:
 
         // The example reads one IP address from each line of stdin, so
         // write the IP addresses of the evidence file to a file of lines.
-        const string ipAddressesPath = testProcessName("51degrees-procipi");
+        const string ipAddressesPath = makeStdinPath("51degrees-procipi");
         {
             char ipAddress[500] = "";
             std::ofstream ipAddresses(ipAddressesPath);
@@ -55,7 +55,7 @@ public:
             ASSERT_TRUE(ipAddresses) << ipAddressesPath << " could not be written.";
         }
 
-        ASSERT_NO_FATAL_FAILURE(readStdinFrom(ipAddressesPath));
+        ASSERT_NO_FATAL_FAILURE(readStdinFile());
 
         // Capture stdout for the test.
         testing::internal::CaptureStdout();
@@ -63,8 +63,6 @@ public:
         // Start to process Ip Addresses.
         int count =
             fiftyoneDegreesProcIpiRun(dataFilePath.c_str(), "RegisteredCountry", &config);
-
-        deleteStdinFile(ipAddressesPath);
 
         // Get the output from the processing.
         stringstream output = stringstream(testing::internal::GetCapturedStdout());

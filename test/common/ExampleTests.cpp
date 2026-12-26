@@ -23,22 +23,35 @@
 #include "ExampleTests.hpp"
 
 void ExampleTests::SetUp() { Base::SetUp(); }
-void ExampleTests::TearDown() { Base::TearDown(); }
 
-void ExampleTests::readStdinFrom(const string &path) {
-#ifdef _MSC_VER
-	FILE *input = nullptr;
-	ASSERT_EQ(0, freopen_s(&input, path.c_str(), "r", stdin)) << path;
+void ExampleTests::TearDown() {
+	if (stdinPath.empty() == false) {
+		// Windows doesn't delete a file that is open, so stdin reads another.
+#ifdef _WIN32
+		readStdinFrom("NUL");
 #else
-	ASSERT_NE(nullptr, freopen(path.c_str(), "r", stdin)) << path;
+		readStdinFrom("/dev/null");
 #endif
+		EXPECT_EQ(0, remove(stdinPath.c_str())) << stdinPath;
+		// Released here as the memory check in the base class would otherwise
+		// count it as a leak.
+		string().swap(stdinPath);
+	}
+	Base::TearDown();
 }
 
-void ExampleTests::deleteStdinFile(const string &path) {
-#ifdef _WIN32
-	readStdinFrom("NUL");
+const string &ExampleTests::makeStdinPath(const char *name) {
+	stdinPath = testProcessName(name);
+	return stdinPath;
+}
+
+void ExampleTests::readStdinFile() { readStdinFrom(stdinPath.c_str()); }
+
+void ExampleTests::readStdinFrom(const char *path) {
+#ifdef _MSC_VER
+	FILE *input = nullptr;
+	ASSERT_EQ(0, freopen_s(&input, path, "r", stdin)) << path;
 #else
-	readStdinFrom("/dev/null");
+	ASSERT_NE(nullptr, freopen(path, "r", stdin)) << path;
 #endif
-	EXPECT_EQ(0, remove(path.c_str())) << path;
 }
