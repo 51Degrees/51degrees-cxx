@@ -23,6 +23,8 @@
 #include "pch.h"
 #include "Base.hpp"
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <stdio.h>
 #include <string>
 #include <sys/stat.h>
@@ -1422,3 +1424,31 @@ TEST_F(File, OpenNetworkPathWithEachSeparator) {
 	expectOpens(back.c_str());
 }
 #endif
+
+/**
+ * A copy of a read-only file can be changed, and a second copy replaces the
+ * first even where that has been made read-only.
+ */
+TEST(CopyDataFile, ReadOnlyFile) {
+	const std::string from = testProcessName("copy-data-file-from");
+	const std::string to = testProcessName("copy-data-file-to");
+	const auto write = std::filesystem::perms::owner_write |
+		std::filesystem::perms::group_write |
+		std::filesystem::perms::others_write;
+	std::ofstream(from) << "data";
+	ASSERT_TRUE(std::filesystem::exists(from)) << from;
+	std::filesystem::permissions(
+		from, write, std::filesystem::perm_options::remove);
+	for (int i = 0; i < 2; i++) {
+		ASSERT_NO_THROW(copyDataFile(from, to)) << "Copy " << i;
+		EXPECT_EQ(4u, std::filesystem::file_size(to)) << "Copy " << i;
+		EXPECT_NO_THROW(std::filesystem::resize_file(to, 1)) << "Copy " << i;
+		std::filesystem::permissions(
+			to, write, std::filesystem::perm_options::remove);
+	}
+	for (const std::string &path : { from, to }) {
+		std::filesystem::permissions(
+			path, write, std::filesystem::perm_options::add);
+		EXPECT_TRUE(std::filesystem::remove(path)) << path;
+	}
+}

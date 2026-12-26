@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="$(SolutionDir)Application.Build.props" />
+  <Import Project="$(SolutionDir)Application++.Build.props" />
   <PropertyGroup Label="Globals">
     <ProjectGuid>{4804bab6-cc3d-455a-b359-0eca128fb245}</ProjectGuid>
     <RootNamespace>FiftyOneCommonTests</RootNamespace>

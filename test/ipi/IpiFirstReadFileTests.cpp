@@ -60,10 +60,7 @@ public:
 		copyPath = std::string("ipi-first-read-") +
 			::testing::UnitTest::GetInstance()->current_test_info()->name() +
 			".ipi";
-		std::filesystem::copy_file(
-			path,
-			copyPath,
-			std::filesystem::copy_options::overwrite_existing);
+		copyDataFile(path, copyPath);
 	}
 
 	void TearDown() override {

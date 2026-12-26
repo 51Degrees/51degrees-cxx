@@ -591,10 +591,7 @@ protected:
 		copyPath = std::string("ipi-first-read-rule-") +
 			::testing::UnitTest::GetInstance()->current_test_info()->name() +
 			".ipi";
-		std::filesystem::copy_file(
-			smallFilePath,
-			copyPath,
-			std::filesystem::copy_options::overwrite_existing);
+		copyDataFile(smallFilePath, copyPath);
 		fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiLowMemoryConfig;
 		config.properties.loaded = true;
 		config.values.loaded = true;
