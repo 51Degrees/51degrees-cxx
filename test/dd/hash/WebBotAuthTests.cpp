@@ -600,17 +600,19 @@ TEST(WebBotAuth, ValueIsCutToTheBuffer) {
 	EXCEPTION_THROW;
 	const string expected = "key \"1\"";
 	for (size_t length = 0; length < expected.size() + 3; length++) {
-		std::unique_ptr<char[]> buffer(new char[length]);
+		// The byte after the buffer is not to be written.
+		vector<char> buffer(length + 1, '#');
 		bool hasValue = false;
 		EXPECT_EQ(expected.size(), fiftyoneDegreesWebBotAuthGetValueString(
 			&result,
 			FIFTYONE_DEGREES_WEB_BOT_AUTH_PROPERTY_KEY_ID,
-			buffer.get(),
+			buffer.data(),
 			length,
 			&hasValue));
 		EXPECT_TRUE(hasValue);
+		EXPECT_EQ('#', buffer[length]) << length;
 		if (length > 0) {
-			EXPECT_EQ(expected.substr(0, length - 1), buffer.get());
+			EXPECT_EQ(expected.substr(0, length - 1), buffer.data());
 		}
 	}
 }
