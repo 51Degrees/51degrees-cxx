@@ -795,6 +795,71 @@ TEST(WebBotAuth, SignatureBaseLimit) {
 }
 
 /*
+ * The authority without the default port of its scheme, and an empty path as a
+ * single slash, are what count towards the limit. The query fills the rest of
+ * the base.
+ */
+TEST(WebBotAuth, AuthorityAndPathAtTheLimit) {
+	struct AuthorityCase {
+		const char *protocol;
+		const char *host;
+		const char *path;
+		const char *authority; // As RFC 9421 section 2.2 has it
+		const char *strictPath;
+	};
+	const vector<AuthorityCase> cases = {
+		{ "https", "example.com", "/a", "example.com", "/a" },
+		{ "https", "example.com", "", "example.com", "/" },
+		{ "https", "example.com:443", "/", "example.com", "/" },
+		{ "https", "example.com:80", "/", "example.com:80", "/" },
+		{ "http", "example.com:80", "/", "example.com", "/" },
+		{ "http", "example.com:443", "/", "example.com:443", "/" },
+		{ "https", "[2001:db8::1]", "/", "[2001:db8::1]", "/" },
+		{ "https", "[2001:db8::1]:443", "/", "[2001:db8::1]", "/" },
+		{ "https", "[2001:db8::1]:8443", "/", "[2001:db8::1]:8443", "/" },
+		{ "http", "[2001:db8::80]:80", "", "[2001:db8::80]", "/" } };
+	const string agent = "\"signature-agent\";key=\"sig1\"";
+	const string parameters = ";created=1735689600;expires=1735693200;"
+		"keyid=\"k\";tag=\"web-bot-auth\"";
+	for (const AuthorityCase &authority : cases) {
+		SCOPED_TRACE(string(authority.protocol) + " " + authority.host +
+			" " + authority.path);
+		const string address = string(authority.protocol) + "://" +
+			authority.authority + authority.strictPath + "?";
+		// The components, and their lines without the query.
+		const vector<std::pair<string, string>> bases = {
+			{ "\"@authority\" \"@path\" \"@query\"",
+				string("\"@authority\": ") + authority.authority +
+				"\n\"@path\": " + authority.strictPath +
+				"\n\"@query\": ?\n" },
+			{ "\"@target-uri\"", "\"@target-uri\": " + address + "\n" } };
+		for (const std::pair<string, string> &base : bases) {
+			const string input = "(" + agent + " " + base.first + ")" +
+				parameters;
+			const size_t used = (agent + ": \"https://agent.example\"\n" +
+				base.second + "\"@signature-params\": " + input).size();
+			WebBotAuthCase item = passing();
+			item.signatureInput = "sig1=" + input;
+			const string parts[] = { item.part[0], authority.host,
+				authority.protocol, "GET", authority.path, "" };
+			for (size_t i = 0; i < 6; i++) {
+				item.hasPart[i] = true;
+				item.part[i] = parts[i];
+			}
+			item.part[5] = string(
+				FIFTYONE_DEGREES_WEB_BOT_AUTH_MAX_SIGNATURE_BASE_BYTES - used,
+				'q');
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_DIRECTORY_UNAVAILABLE,
+				evaluate(item).reason) << base.first;
+			item.part[5] += 'q';
+			EXPECT_EQ(FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_BASE_TOO_LARGE,
+				evaluate(item).reason) << base.first;
+		}
+	}
+}
+
+/*
  * A repeated component identifier is found among any number of them, and so
  * is the last of a repeated parameter.
  */
@@ -1295,6 +1360,8 @@ protected:
 		EXCEPTION_CREATE;
 		if (initialized) {
 			ResourceManagerFree(&manager);
+			// Not freed again where the next one cannot be made.
+			initialized = false;
 		}
 		PropertiesRequired properties = PropertiesDefault;
 		properties.string = required;
@@ -1473,7 +1540,10 @@ TEST_F(WebBotAuthHashTests, SignedDesktopChromeIsCrawlerInCpp) {
 		dataFilePath, &config, &properties);
 	DeviceDetection::EvidenceDeviceDetection evidence;
 	evidence["header.user-agent"] = desktopChrome;
-	for (const WebBotAuthCase &item : casesStartingWith("outcome-")) {
+	const vector<WebBotAuthCase> outcomes = casesStartingWith("outcome-");
+	EXPECT_GE(outcomes.size(), (size_t)4) <<
+		"The corpus should hold a case for each outcome.";
+	for (const WebBotAuthCase &item : outcomes) {
 		std::unique_ptr<DeviceDetection::Hash::ResultsHash> results(
 			engine.process(&evidence));
 		Common::Value<bool> before =
@@ -1589,7 +1659,37 @@ TEST_F(WebBotAuthHashTests, OverridesOffIsReported) {
 	EXPECT_TRUE(EXCEPTION_CHECK(
 		FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY));
 	EXPECT_EQ(unsignedIsCrawler(), value(results, isCrawler));
-	ResultsHashFree(results);
+
+	// The headers carry a signature all the same.
+	EXCEPTION_CLEAR;
+	const WebBotAuthCase item = verified();
+	EXPECT_TRUE(WebBotAuthSetIsCrawlerFromHeaders(
+		&results->b,
+		item.signature.data(),
+		item.signature.size(),
+		item.signatureInput.data(),
+		item.signatureInput.size(),
+		exception));
+	EXPECT_TRUE(EXCEPTION_CHECK(
+		FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY));
+
+	// The C++ results free the C ones. The manager belongs to the fixture, so
+	// nothing is freed for it here.
+	{
+		using namespace FiftyoneDegrees::DeviceDetection;
+		using FiftyoneDegrees::Common::StatusCodeException;
+		Hash::ResultsHash cppResults(results, shared_ptr<ResourceManager>(
+			&manager, [](ResourceManager*) {}));
+#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+		EXPECT_THROW(WebBotAuth::setIsCrawler(&cppResults), StatusCodeException);
+		EXPECT_THROW(
+			WebBotAuth::setIsCrawlerFromHeaders(
+				&cppResults, item.signature, item.signatureInput),
+			StatusCodeException);
+#else
+		EXPECT_FALSE(WebBotAuth::setIsCrawler(&cppResults));
+#endif
+	}
 	EvidenceFree(evidence);
 }
 
@@ -1733,9 +1833,8 @@ TEST_F(WebBotAuthHashTests, DataFileWithoutIsCrawler) {
 	EXPECT_STREQ("True", buffer);
 	EXPECT_TRUE(EXCEPTION_OKAY);
 	string signedJson = json(results);
-	EXPECT_NE(string::npos, signedJson.find("\"IsCrawler\":\"True\""));
-	EXPECT_EQ(unsignedJson.substr(0, unsignedJson.size() - 1),
-		signedJson.substr(0, unsignedJson.size() - 1)) <<
+	EXPECT_EQ(unsignedJson.substr(0, unsignedJson.size() - 1) +
+		",\"IsCrawler\":\"True\"}", signedJson) <<
 		"Every other value should be unchanged.";
 
 	// The same results used again without a reset keep the value, and
