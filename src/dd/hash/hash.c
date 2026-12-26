@@ -140,6 +140,7 @@ typedef struct scan_filter_t {
 #include <intrin.h>
 #define TARGET_AVX2
 #else
+#include <cpuid.h>
 #define TARGET_AVX2 __attribute__((target("avx2")))
 #endif
 #endif
@@ -1120,26 +1121,39 @@ static volatile int avx2Supported = -1;
 #define AVX2_WRITE(v) __atomic_store_n(&avx2Supported, (v), __ATOMIC_RELAXED)
 #endif
 
+/**
+ * Asks the processor directly. __builtin_cpu_supports needs symbols from the
+ * compiler's own runtime library, which Rust doesn't link on macOS.
+ */
+#if defined(_MSC_VER) && !defined(__clang__)
+#define CPUID(r, leaf) __cpuidex(r, leaf, 0)
+#define XCR0() ((unsigned int)_xgetbv(0))
+#else
+#define CPUID(r, leaf) __cpuid_count(leaf, 0, r[0], r[1], r[2], r[3])
+#define XCR0() readXcr0()
+static unsigned int readXcr0(void) {
+	unsigned int low, high;
+	__asm__ __volatile__("xgetbv" : "=a"(low), "=d"(high) : "c"(0));
+	(void)high;
+	return low;
+}
+#endif
+
 static bool hasAvx2(void) {
 	int supported = AVX2_READ();
 	if (supported < 0) {
-#if defined(_MSC_VER) && !defined(__clang__)
 		int registers[4];
 		const int osXSaveAndAvx = (1 << 27) | (1 << 28);
 		supported = 0;
-		__cpuid(registers, 0);
+		CPUID(registers, 0);
 		if (registers[0] >= 7) {
-			__cpuid(registers, 1);
+			CPUID(registers, 1);
 			if ((registers[2] & osXSaveAndAvx) == osXSaveAndAvx &&
-				(_xgetbv(0) & 6) == 6) {
-				__cpuidex(registers, 7, 0);
+				(XCR0() & 6) == 6) {
+				CPUID(registers, 7);
 				supported = (registers[1] & (1 << 5)) != 0 ? 1 : 0;
 			}
 		}
-#else
-		__builtin_cpu_init();
-		supported = __builtin_cpu_supports("avx2") ? 1 : 0;
-#endif
 		AVX2_WRITE(supported);
 	}
 	return supported == 1;

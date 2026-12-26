@@ -105,3 +105,17 @@ jobs:
           clang -c -fcommon -Wall -Wextra -Werror \
             ${{ matrix.product == 'ipi' && '-DFIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT=1 -D_FILE_OFFSET_BITS=64 -DFIFTYONE_DEGREES_REDUCED_FILE -DFIFTYONE_DEGREES_IPI_SYMBOLS' || '' }} \
             -I. -o single-file-clang.o single-file.c
+
+      # Rust links these sources without the compiler's own runtime library on
+      # macOS. __builtin_cpu_supports and __builtin_cpu_init need symbols from
+      # it. Every other build here links that library, so only this step fails.
+      - name: Check nothing asks the compiler's runtime library for the processor
+        run: |
+          for object in single-file*.o; do
+            nm -u "$object" > undefined.txt
+            if grep -E '__cpu_(model|indicator_init|features2)' undefined.txt; then
+              echo "::error::$object needs the symbols above from the compiler's runtime library. Use cpuid instead, as hasAvx2 in hash.c does."
+              exit 1
+            fi
+            echo "$object is fine"
+          done
