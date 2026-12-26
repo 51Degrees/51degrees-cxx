@@ -1027,10 +1027,11 @@ typedef struct evaluation_t {
 	dictionary protocol;
 } evaluation;
 
-// The value without the space around it.
+// The value without the spaces and tabs around it, which are the only
+// characters that RFC 9110 section 5.6.3 has as optional white space.
 static fiftyoneDegreesWebBotAuthField trim(
 	fiftyoneDegreesWebBotAuthField field) {
-	#define IS_SPACE(c) ((c) == ' ' || ((c) >= '\t' && (c) <= '\r'))
+	#define IS_SPACE(c) ((c) == ' ' || (c) == '\t')
 	if (field.text != NULL) {
 		while (field.length > 0 && IS_SPACE(field.text[field.length - 1])) {
 			field.length--;
