@@ -1557,15 +1557,15 @@ static bool componentBytes(
 		findParameter(&e->inputs, parameters, "req") != NULL) {
 		return false;
 	}
-	if (name->length > 0 && *name->text == '@') {
-		return derivedBytes(e, name, length);
-	}
-	// These ask for the header to be written another way, or to be read from
-	// the trailers.
+	// These ask for a value to be written another way, or to be read from the
+	// trailers, whatever the component is.
 	if (findParameter(&e->inputs, parameters, "sf") != NULL ||
 		findParameter(&e->inputs, parameters, "bs") != NULL ||
 		findParameter(&e->inputs, parameters, "tr") != NULL) {
 		return false;
+	}
+	if (name->length > 0 && *name->text == '@') {
+		return derivedBytes(e, name, length);
 	}
 	key = findParameter(&e->inputs, parameters, "key");
 	if (equalsIgnoreCase(name->text, name->length, "signature")) {
