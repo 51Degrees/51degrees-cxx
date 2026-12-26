@@ -1509,6 +1509,18 @@ static const dictionary* getHeaderDictionary(
 	return found->state == DICTIONARY_READ ? found : NULL;
 }
 
+// Whether every byte of a value is in ASCII, as the signature base is (RFC 9421
+// section 2.5). An absent value has none that is not.
+static bool isAscii(const fiftyoneDegreesWebBotAuthField *field) {
+	size_t i;
+	for (i = 0; i < field->length; i++) {
+		if ((unsigned char)field->text[i] > 0x7f) {
+			return false;
+		}
+	}
+	return true;
+}
+
 // The number of bytes in the @authority component (RFC 9421 section 2.2.3),
 // being the host without the port where that is the scheme's default.
 static bool authorityBytes(const evaluation *e, uint64_t *length) {
@@ -1518,7 +1530,7 @@ static bool authorityBytes(const evaluation *e, uint64_t *length) {
 			e->request.protocol.text, e->request.protocol.length, "http") ?
 		":80" : ":443";
 	size_t port = 0, i;
-	if (host->text == NULL || host->length == 0) {
+	if (host->text == NULL || host->length == 0 || isAscii(host) == false) {
 		return false;
 	}
 	// An IPv6 address is in brackets, and has a colon of its own.
@@ -1538,7 +1550,7 @@ static bool authorityBytes(const evaluation *e, uint64_t *length) {
 
 // The number of bytes in a component whose name starts with @ (RFC 9421
 // section 2.2). Answers false where the request does not hold what it is made
-// from.
+// from, or holds it with a byte that is not in ASCII.
 static bool derivedBytes(
 	const evaluation *e,
 	const value *name,
@@ -1552,24 +1564,28 @@ static bool derivedBytes(
 	}
 	if (isText(name, "@scheme")) {
 		*length = request->protocol.length;
-		return request->protocol.text != NULL;
+		return request->protocol.text != NULL && isAscii(&request->protocol);
 	}
 	if (isText(name, "@method")) {
 		*length = request->method.length;
-		return request->method.text != NULL && request->method.length > 0;
+		return request->method.text != NULL && request->method.length > 0 &&
+			isAscii(&request->method);
 	}
 	if (isText(name, "@path")) {
 		*length = pathBytes;
-		return request->path.text != NULL;
+		return request->path.text != NULL && isAscii(&request->path);
 	}
 	if (isText(name, "@query")) {
 		*length = 1 + (uint64_t)request->query.length;
-		return request->query.text != NULL;
+		return request->query.text != NULL && isAscii(&request->query);
 	}
 	if (isText(name, "@target-uri")) {
 		if (request->protocol.text == NULL ||
 			request->path.text == NULL ||
 			request->query.text == NULL ||
+			isAscii(&request->protocol) == false ||
+			isAscii(&request->path) == false ||
+			isAscii(&request->query) == false ||
 			authorityBytes(e, length) == false) {
 			return false;
 		}
@@ -1637,7 +1653,7 @@ static bool componentBytes(
 	}
 	if (key == NULL) {
 		*length = header->length;
-		return true;
+		return isAscii(header);
 	}
 	// The key is a String that names a member (RFC 9421 section 2.1.2).
 	if (key->value.type != VALUE_STRING || found == NULL) {
