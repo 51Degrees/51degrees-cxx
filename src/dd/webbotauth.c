@@ -50,9 +50,6 @@ static const size_t base64MaxPadding = 2;
 #define ITEMS_ON_STACK 8
 #define PARAMETERS_ON_STACK 16
 
-// The largest element that sortElements can move.
-#define SORT_ELEMENT_BYTES 128
-
 // The types of RFC 8941 section 3.3.
 typedef enum value_type_t {
 	VALUE_INTEGER,
@@ -140,6 +137,13 @@ typedef struct storage_t {
 	parameter parameters[PARAMETERS_ON_STACK];
 } storage;
 
+// Any element that sortElements moves.
+typedef union sort_element_t {
+	member member;
+	item item;
+	parameter parameter;
+} sortElement;
+
 // The parser's place in a field value, and where what it reads is written.
 typedef struct parser_t {
 	const char *next;
@@ -213,7 +217,7 @@ typedef int (*compareMethod)(
 	const dictionary *found);
 
 static void swapElements(char *a, char *b, size_t size) {
-	char copy[SORT_ELEMENT_BYTES];
+	char copy[sizeof(sortElement)];
 	memcpy(copy, a, size);
 	memcpy(a, b, size);
 	memcpy(b, copy, size);
