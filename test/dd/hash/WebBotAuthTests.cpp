@@ -832,6 +832,97 @@ TEST(WebBotAuth, ManyComponentsAndParameters) {
 		evaluate(item).reason);
 }
 
+// A value as sent, and as RFC 8941 section 4.1 serializes it.
+struct SentValue {
+	const char *sent;
+	const char *strict;
+};
+
+// Values of every type, with those that are equal but written in another way.
+static const vector<SentValue> sentValues = {
+	{ "0", "0" }, { "-0", "0" }, { "00", "0" }, { "1", "1" }, { "01", "1" },
+	{ "-1", "-1" }, { "-01", "-1" }, { "10", "10" },
+	{ "0.0", "0.0" }, { "-0.00", "0.0" }, { "1.0", "1.0" },
+	{ "01.000", "1.0" }, { "1.5", "1.5" }, { "1.50", "1.5" },
+	{ "-1.5", "-1.5" },
+	{ "\"\"", "\"\"" }, { "\"1\"", "\"1\"" }, { "\"a\"", "\"a\"" },
+	{ "\"A\"", "\"A\"" }, { "\"a\\\"\"", "\"a\\\"\"" },
+	{ "\"a\\\\\"", "\"a\\\\\"" },
+	{ "a", "a" }, { "A", "A" }, { "ab", "ab" }, { "*a", "*a" },
+	{ "::", "::" }, { ":AA==:", ":AA==:" }, { ":AB:", ":AA==:" },
+	{ ":AC:", ":AA==:" }, { ":AQ:", ":AQ==:" }, { ":AAA=:", ":AAA=:" },
+	{ ":AAB:", ":AAA=:" }, { ":ABw:", ":ABw=:" }, { ":ABx:", ":ABw=:" },
+	{ ":AAAA:", ":AAAA:" }, { ":AAAB:", ":AAAB:" },
+	{ ":AAAAAA:", ":AAAAAA==:" }, { ":AAAAAB==:", ":AAAAAA==:" },
+	{ "?0", "?0" }, { "?1", "?1" } };
+
+// Gives the values as the covered components, in every order of every choice
+// of that many, and checks that the header is malformed where, and only where,
+// two of them are one identifier. A value is given as the component when the
+// prefix is empty, and as a parameter's value otherwise.
+static void checkEveryOrder(
+	const vector<SentValue> &values,
+	const string &prefix,
+	size_t length) {
+	WebBotAuthCase item = passing();
+	const string end = ");created=1735689600;expires=1735693200;keyid=\"k\""
+		";tag=\"web-bot-auth\"";
+	vector<size_t> chosen(length, 0);
+	size_t position = 0;
+	int wrong = 0;
+	while (position < length) {
+		string components;
+		bool repeated = false;
+		for (size_t i = 0; i < length; i++) {
+			components += (i > 0 ? " " : "") + prefix + values[chosen[i]].sent;
+			for (size_t j = 0; j < i; j++) {
+				repeated = repeated || strcmp(
+					values[chosen[i]].strict,
+					values[chosen[j]].strict) == 0;
+			}
+		}
+		item.signatureInput = "sig1=(" + components + end;
+		if ((evaluate(item).reason ==
+			FIFTYONE_DEGREES_WEB_BOT_AUTH_REASON_MALFORMED) != repeated) {
+			wrong++;
+			// The first few say enough.
+			if (wrong <= 5) {
+				ADD_FAILURE() << components << " should " <<
+					(repeated ? "" : "not ") << "repeat an identifier.";
+			}
+		}
+		for (position = 0; position < length &&
+			++chosen[position] == values.size(); position++) {
+			chosen[position] = 0;
+		}
+	}
+	EXPECT_EQ(0, wrong);
+}
+
+/*
+ * Section 2.1 of RFC 9421 has two component identifiers be one where their
+ * serializations are, so a repeated one is found wherever the two are in the
+ * list, whatever is around them, and however each is written.
+ */
+TEST(WebBotAuth, RepeatIsFoundInEveryOrder) {
+	checkEveryOrder(sentValues, "", 3);
+	checkEveryOrder(sentValues, "\"@authority\";x=", 3);
+	vector<SentValue> bytes;
+	for (const SentValue &value : sentValues) {
+		if (value.sent[0] == ':') {
+			bytes.push_back(value);
+		}
+	}
+	checkEveryOrder(bytes, "\"@authority\";x=", 4);
+	const vector<SentValue> parameters = {
+		{ "", "" }, { ";a", ";a" }, { ";a=?1", ";a" }, { ";  a", ";a" },
+		{ ";a=1;a", ";a" }, { ";a=?0", ";a=?0" }, { ";b", ";b" },
+		{ ";ab", ";ab" }, { ";a;b", ";a;b" }, { ";b;a", ";b;a" },
+		{ ";a=:AC:;b", ";a=:AA==:;b" }, { ";a=:AA:;b=?1", ";a=:AA==:;b" },
+		{ ";a=:ABx:;b", ";a=:ABw=:;b" } };
+	checkEveryOrder(parameters, "\"@authority\"", 4);
+}
+
 // Stands in for the allocator, and gives no memory.
 static void* FIFTYONE_DEGREES_CALL_CONV noMemory(size_t) {
 	return nullptr;

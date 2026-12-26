@@ -1066,7 +1066,8 @@ static int lastBase64Value(const value *bytes) {
 	return over == 2 ? last & ~15 : (over == 3 ? last & ~3 : last);
 }
 
-// Orders values so that two are equal where their serialization is.
+// Orders values so that two are equal where their serialization is. It is one
+// order over the values of every type, which a sort needs.
 static int compareValues(const value *a, const value *b) {
 	int difference;
 	if (a->type != b->type) {
@@ -1075,12 +1076,19 @@ static int compareValues(const value *a, const value *b) {
 	if (a->negative != b->negative) {
 		return a->negative ? -1 : 1;
 	}
-	if (a->type == VALUE_BYTES && a->length == b->length && a->length > 0) {
-		difference = memcmp(a->text, b->text, a->length - 1);
-		return difference != 0 ?
-			difference : lastBase64Value(a) - lastBase64Value(b);
+	if (a->type != VALUE_BYTES) {
+		return compareText(a->text, a->length, b->text, b->length);
 	}
-	return compareText(a->text, a->length, b->text, b->length);
+	// The length comes first, because the last character is compared without
+	// its unused bits, and one place in the text is last only for values of
+	// one length.
+	difference = compareSizes(a->length, b->length);
+	if (difference != 0 || a->length == 0) {
+		return difference;
+	}
+	difference = memcmp(a->text, b->text, a->length - 1);
+	return difference != 0 ?
+		difference : lastBase64Value(a) - lastBase64Value(b);
 }
 
 // Orders items so that two are equal where their serialization is, with
