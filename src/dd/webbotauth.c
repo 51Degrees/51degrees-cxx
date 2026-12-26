@@ -1542,7 +1542,9 @@ static bool isAscii(const fiftyoneDegreesWebBotAuthField *field) {
 }
 
 // The number of bytes in the @authority component (RFC 9421 section 2.2.3),
-// being the host without the port where that is the scheme's default.
+// being the host without the port where that is the scheme's default. An http or
+// https URI has a host that is not empty (RFC 9110 section 4.2), so a value that
+// starts with the colon of the port gives no authority.
 static bool authorityBytes(const evaluation *e, uint64_t *length) {
 	const fiftyoneDegreesWebBotAuthField *host = &e->request.host;
 	const char *defaultPort = e->request.protocol.text != NULL &&
@@ -1550,7 +1552,8 @@ static bool authorityBytes(const evaluation *e, uint64_t *length) {
 			e->request.protocol.text, e->request.protocol.length, "http") ?
 		":80" : ":443";
 	size_t port = 0, i;
-	if (host->text == NULL || host->length == 0 || isAscii(host) == false) {
+	if (host->text == NULL || host->length == 0 || host->text[0] == ':' ||
+		isAscii(host) == false) {
 		return false;
 	}
 	// An IPv6 address is in brackets, and has a colon of its own.
