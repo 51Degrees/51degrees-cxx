@@ -41,10 +41,7 @@ public:
 
 		// The example reads one User-Agent from each line of stdin, so
 		// write the User-Agents of the evidence file to a file of lines.
-		const string userAgentsPath = testing::TempDir() +
-			"51degrees-prochash-" +
-			testing::UnitTest::GetInstance()->current_test_info()->name() +
-			".txt";
+		const string userAgentsPath = makeStdinPath("51degrees-prochash");
 		{
 			char userAgent[1000] = "";
 			std::ofstream userAgents(userAgentsPath);
@@ -54,17 +51,11 @@ public:
 				sizeof(userAgent),
 				&userAgents,
 				writeUserAgent);
+			userAgents.close();
+			ASSERT_TRUE(userAgents) << userAgentsPath << " could not be written.";
 		}
 
-		// Associate the file of User-Agents with stdin.
-#ifdef _MSC_VER
-		FILE *input = nullptr;
-		ASSERT_EQ(0, freopen_s(&input, userAgentsPath.c_str(), "r", stdin))
-			<< userAgentsPath;
-#else
-		ASSERT_NE(nullptr, freopen(userAgentsPath.c_str(), "r", stdin))
-			<< userAgentsPath;
-#endif
+		ASSERT_NO_FATAL_FAILURE(readStdinFile());
 
 		// Capture stdout for the test.
 		testing::internal::CaptureStdout();
