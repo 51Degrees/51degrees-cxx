@@ -237,24 +237,107 @@ static void freeCacheCollection(Collection *collection) {
 
 #endif
 
+/**
+ * True if the bytes available from the pointer hold the whole item, whose
+ * size is in its first bytes when it isn't the same for every item of its
+ * type. A stored value of a type that isn't supported has no size to check.
+ * @param size set to the size of the item
+ */
+static bool isWholeItem(
+	const CollectionKeyType * const keyType,
+	const void * const ptr,
+	const uint64_t available,
+	uint32_t * const size,
+	Exception *exception) {
+	*size = keyType->initialBytesCount;
+	if (*size > available) {
+		return false;
+	}
+	if (keyType->getFinalSizeMethod != NULL &&
+		keyType->getFinalSizeMethod !=
+			fiftyoneDegreesThrowUnsupportedStoredValueType) {
+		*size = keyType->getFinalSizeMethod(ptr, exception);
+	}
+	return *size >= keyType->initialBytesCount && *size <= available;
+}
+
+/**
+ * True if the item isn't a string, or is one that ends with the null that its
+ * size counts. Anything that reads the string relies on both.
+ */
+static bool isStringEnded(
+	const CollectionKeyType * const keyType,
+	const byte * const ptr,
+	const uint32_t size) {
+	return keyType->valueType != FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING ||
+		keyType->getFinalSizeMethod == NULL ||
+		(size > keyType->initialBytesCount && ptr[size - 1] == '\0');
+}
+
+/**
+ * True if an item of the type can be read at the offset of a collection whose
+ * items all have the same size. A collection of single bytes can be read in
+ * runs, which must end inside it. Otherwise the type can't be larger than the
+ * items are.
+ */
+static bool isFixedItem(
+	const Collection * const collection,
+	const CollectionKeyType * const keyType,
+	const uint64_t offset) {
+	return keyType == NULL ||
+		keyType->initialBytesCount <= collection->elementSize ||
+		(collection->elementSize == 1 &&
+		offset + keyType->initialBytesCount <= collection->size);
+}
+
+/**
+ * Sets the exception and leaves the item holding nothing, including when
+ * exceptions are disabled.
+ * @return NULL for the caller to return
+ */
+static void* getMemoryFailed(
+	Item *item,
+	const StatusCode status,
+	Exception *exception) {
+	(void)status; // Not used when exceptions are disabled.
+	(void)exception;
+	GET_EXCEPTION_SET(status);
+	DataReset(&item->data);
+	item->handle = NULL;
+	item->collection = NULL;
+	return NULL;
+}
+
 static void* getMemoryVariable(
 	const Collection *collection,
 	const CollectionKey * const key,
 	Item *item,
 	Exception *exception) {
 	CollectionMemory *memory = (CollectionMemory*)collection->state;
-	(void)exception; // Not used when exceptions are disabled.
-	if (key->indexOrOffset.offset < collection->size) {
-		item->data.ptr = memory->firstByte + (size_t)COLLECTION_UNITS_TO_BYTES(
-			COLLECTION_OFFSET_SHIFT(collection),
-			key->indexOrOffset.offset);
-		assert(item->data.ptr < memory->lastByte);
-		item->collection = collection;
+	uint32_t size;
+	if (key->indexOrOffset.offset >= collection->size) {
+		return getMemoryFailed(
+			item,
+			COLLECTION_OFFSET_OUT_OF_RANGE,
+			exception);
 	}
-	else {
-		GET_EXCEPTION_SET(COLLECTION_OFFSET_OUT_OF_RANGE);
+	byte * const ptr = memory->firstByte + (size_t)COLLECTION_UNITS_TO_BYTES(
+		COLLECTION_OFFSET_SHIFT(collection),
+		key->indexOrOffset.offset);
+	assert(ptr < memory->lastByte);
+	if (key->keyType != NULL && (
+		isWholeItem(
+			key->keyType,
+			ptr,
+			(uint64_t)(memory->lastByte - ptr),
+			&size,
+			exception) == false ||
+		isStringEnded(key->keyType, ptr, size) == false)) {
+		return getMemoryFailed(item, CORRUPT_DATA, exception);
 	}
-	return item->data.ptr;
+	item->data.ptr = ptr;
+	item->collection = collection;
+	return ptr;
 }
 
 static void* getMemoryFixed(
@@ -263,15 +346,20 @@ static void* getMemoryFixed(
 	Item *item,
 	Exception *exception) {
 	CollectionMemory *memory = (CollectionMemory*)collection->state;
-	(void)exception; // Not used when exceptions are disabled.
-	if (key->indexOrOffset.index < collection->count) {
-		item->data.ptr = memory->firstByte + ((uint64_t)key->indexOrOffset.index * collection->elementSize);
-		assert(item->data.ptr < memory->lastByte);
-		item->collection = collection;
+	if (key->indexOrOffset.index >= collection->count) {
+		return getMemoryFailed(
+			item,
+			COLLECTION_INDEX_OUT_OF_RANGE,
+			exception);
 	}
-	else {
-		GET_EXCEPTION_SET(COLLECTION_INDEX_OUT_OF_RANGE);
+	const uint64_t offset =
+		(uint64_t)key->indexOrOffset.index * collection->elementSize;
+	if (isFixedItem(collection, key->keyType, offset) == false) {
+		return getMemoryFailed(item, CORRUPT_DATA, exception);
 	}
+	item->data.ptr = memory->firstByte + offset;
+	assert(item->data.ptr < memory->lastByte);
+	item->collection = collection;
 	return item->data.ptr;
 }
 
@@ -1051,11 +1139,17 @@ void* fiftyoneDegreesCollectionReadFileFixed(
 
 		// Get a handle to read the item with, checking the offset as
 		// CollectionReadFilePosition does.
-		if (offset < file->collection->size) {
-			handle = FileHandleGet(file->reader, exception);
+		if (offset >= file->collection->size) {
+			EXCEPTION_SET(COLLECTION_OFFSET_OUT_OF_RANGE);
+		}
+		else if (isFixedItem(
+			file->collection,
+			key->keyType,
+			offset) == false) {
+			EXCEPTION_SET(CORRUPT_DATA);
 		}
 		else {
-			EXCEPTION_SET(COLLECTION_OFFSET_OUT_OF_RANGE);
+			handle = FileHandleGet(file->reader, exception);
 		}
 		if (handle != NULL && EXCEPTION_OKAY) {
 
@@ -1112,11 +1206,20 @@ static void* readFileVariable(
 	fiftyoneDegreesData *data,
 	uint32_t offset,
 	void *initial,
-	size_t initialSize,
-	fiftyoneDegreesCollectionGetVariableSizeMethod getFinalSize,
+	const CollectionKeyType * const keyType,
 	Exception *exception) {
 	uint32_t bytesNeeded, leftToRead;
 	void *ptr = NULL;
+	const size_t initialSize = keyType->initialBytesCount;
+
+	// The bytes from the start of the item to the end of the collection.
+	const uint64_t available = (uint64_t)COLLECTION_UNITS_TO_BYTES(
+		COLLECTION_OFFSET_SHIFT(fileCollection->collection),
+		fileCollection->collection->size - offset);
+	if (initialSize > available) {
+		EXCEPTION_SET(CORRUPT_DATA);
+		return NULL;
+	}
 
 	// Set the file position to the start of the item being read. The offset
 	// is converted from the collection's offset units to bytes.
@@ -1132,8 +1235,14 @@ static void* readFileVariable(
 		if ((!initialSize) || (fread(initial, initialSize, 1, handle->file) == 1)) {
 
 			// Calculate the number of bytes needed to store the item.
-			bytesNeeded = getFinalSize ? getFinalSize(initial, exception) : (uint32_t)initialSize;
+			bytesNeeded = keyType->getFinalSizeMethod ?
+				keyType->getFinalSizeMethod(initial, exception) :
+				(uint32_t)initialSize;
 			if (EXCEPTION_FAILED) {
+				return NULL;
+			}
+			if (bytesNeeded < initialSize || bytesNeeded > available) {
+				EXCEPTION_SET(CORRUPT_DATA);
 				return NULL;
 			}
 
@@ -1150,14 +1259,7 @@ static void* readFileVariable(
 					if (fread(data->ptr + initialSize,
 						leftToRead,
 						1,
-						handle->file) == 1) {
-
-						// The whole item is in the data structure. Set the
-						// bytes used and the pointer to be returned.
-						data->used = bytesNeeded;
-						ptr = data->ptr;
-					}
-					else {
+						handle->file) != 1) {
 
 						// The read failed so free the memory allocated and set
 						// the status code. The data is reset so that nothing
@@ -1166,6 +1268,29 @@ static void* readFileVariable(
 						DataReset(data);
 						EXCEPTION_SET(COLLECTION_FILE_READ_FAIL);
 					}
+					else if (isStringEnded(
+						keyType,
+						data->ptr,
+						bytesNeeded) == false) {
+						Free(data->ptr);
+						DataReset(data);
+						EXCEPTION_SET(CORRUPT_DATA);
+					}
+					else {
+
+						// The whole item is in the data structure. Set the
+						// bytes used and the pointer to be returned.
+						data->used = bytesNeeded;
+						ptr = data->ptr;
+					}
+				}
+				else if (isStringEnded(
+					keyType,
+					data->ptr,
+					bytesNeeded) == false) {
+					Free(data->ptr);
+					DataReset(data);
+					EXCEPTION_SET(CORRUPT_DATA);
 				}
 				else {
 
@@ -1223,8 +1348,7 @@ void* fiftyoneDegreesCollectionReadFileVariable(
 				data, 
 				key->indexOrOffset.offset,
 				initial,
-				key->keyType->initialBytesCount,
-				key->keyType->getFinalSizeMethod,
+				key->keyType,
 				exception);
 			FileHandleRelease(handle);
 		}
@@ -1365,8 +1489,9 @@ typedef struct collection_held_t {
 
 /**
  * Gets an item from the range that holds it, or from the source when no range
- * does. The key's block gives the first range that could hold it. Each range
- * holds whole records, so an item that starts in a range ends in it.
+ * does. The key's block gives the first range that could hold it. An item that
+ * starts in a range and doesn't end in it is got from the source, which has
+ * the bytes after the range or sets the exception.
  */
 static void* collectionHeldGet(
 	const Collection *collection,
@@ -1385,8 +1510,25 @@ static void* collectionHeldGet(
 			range < last && range->first <= position;
 			range++) {
 			if (position < range->end) {
+				uint32_t size;
 				byte * const ptr = range->memory + (size_t)(
 					(uint64_t)(position - range->first) * state->unitBytes);
+				if (key->keyType != NULL && (
+					(collection->elementSize > 0 &&
+					isFixedItem(
+						collection,
+						key->keyType,
+						(uint64_t)position * collection->elementSize) ==
+							false) ||
+					isWholeItem(
+						key->keyType,
+						ptr,
+						(uint64_t)(range->end - position) * state->unitBytes,
+						&size,
+						exception) == false ||
+					isStringEnded(key->keyType, ptr, size) == false)) {
+					break;
+				}
 				item->data.ptr = ptr;
 				item->handle = NULL;
 				item->collection = collection;

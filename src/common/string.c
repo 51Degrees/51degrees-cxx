@@ -30,14 +30,12 @@
 
 #include "collectionKeyTypes.h"
 
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 uint32_t fiftyoneDegreesStringGetFinalSize(
 	const void *initial,
     Exception * const exception) {
 	(void)exception;
 	return (uint32_t)(sizeof(uint16_t) + UnalignedReadUint16(initial));
 }
-#endif
 
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 

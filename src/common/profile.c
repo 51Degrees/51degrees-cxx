@@ -49,16 +49,15 @@ static uint32_t valueIndexAt(const ProfileValueIndex * const valueIndex) {
 	return UnalignedReadUint32(valueIndex);
 }
 
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 uint32_t fiftyoneDegreesProfileGetFinalSize(
 	const void *initial,
     fiftyoneDegreesException * const exception) {
 	(void)exception;
 	Profile *profile = (Profile*)initial;
-	return sizeof(Profile) +
-		(profile->valueCount * sizeof(uint32_t));
+	const uint64_t size = sizeof(Profile) +
+		((uint64_t)profile->valueCount * sizeof(uint32_t));
+	return size > UINT32_MAX ? UINT32_MAX : (uint32_t)size;
 }
-#endif
 
 static Profile* getProfileByOffset(
 	Collection *profilesCollection,
@@ -336,7 +335,7 @@ Profile * fiftyoneDegreesProfileGetByProfileIdIndirect(
 			&profileOffsetItem,
 			(CollectionIndexOrOffset){0},
 			(CollectionIndexOrOffset){CollectionGetCount(profileOffsets) - 1},
-			CollectionKeyType_ProfileOffset,
+			CollectionKeyType_Integer,
 			(void*)&search,
 			compareProfileIdIndirect,
 			exception);
@@ -622,10 +621,16 @@ uint32_t fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffs
 			DataReset(&offsetItem.data);
 			DataReset(&profileItem.data);
 			uint32_t profileOffsetsCount = CollectionGetCount(profileOffsets);
+			// A pure offset is all that has to be in the record when that is
+			// what the extractor reads.
+			const CollectionKeyType * const rawOffsetKeyType =
+				offsetValueExtractor == ProfileOffsetAsPureOffset ?
+					CollectionKeyType_Integer :
+					CollectionKeyType_ProfileOffset;
 			for (i = 0; i < profileOffsetsCount; i++) {
 				const CollectionKey rawOffsetKey = {
 					{ i },
-					CollectionKeyType_ProfileOffset,
+					rawOffsetKeyType,
 				};
 				const void * const rawProfileOffset = profileOffsets->get(
 					profileOffsets,

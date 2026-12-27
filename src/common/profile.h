@@ -175,15 +175,12 @@ typedef bool(*fiftyoneDegreesProfileIterateValueIndexesMethod)(
 /**
  * Gets size of Profile with trailing values.
  * @param initial pointer to profile "head"
- * @return full (with tail) struct size
+ * @return full (with tail) struct size, or the largest uint32_t when the size
+ * is more
  */
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 EXTERNAL uint32_t fiftyoneDegreesProfileGetFinalSize(
 	const void *initial,
 	fiftyoneDegreesException * const exception);
-#else
-#define fiftyoneDegreesProfileGetFinalSize NULL
-#endif
 
 /**
  * Gets the profile associated with the profileId or NULL if there is no

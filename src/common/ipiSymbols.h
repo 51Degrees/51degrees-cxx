@@ -308,10 +308,11 @@
 #define fiftyoneDegreesYamlFileIterate ipi_fiftyoneDegreesYamlFileIterate
 #define fiftyoneDegreesYamlFileIterateWithLimit ipi_fiftyoneDegreesYamlFileIterateWithLimit
 
-/* Memory only builds define these three names as NULL. */
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 #define fiftyoneDegreesProfileGetFinalSize ipi_fiftyoneDegreesProfileGetFinalSize
 #define fiftyoneDegreesStringGetFinalSize ipi_fiftyoneDegreesStringGetFinalSize
+
+/* Memory only builds define this name as NULL. */
+#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 #define fiftyoneDegreesThrowUnsupportedStoredValueType ipi_fiftyoneDegreesThrowUnsupportedStoredValueType
 #endif
 
