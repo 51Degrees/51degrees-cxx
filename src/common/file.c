@@ -1156,7 +1156,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesFileReadToByteArray(
 					// The file could not be loaded into memory. Release the
 					// memory allocated earlier and set the status to file
 					// failure.
-					free(reader->current);
+					Free(reader->current);
 					reader->startByte = NULL;
 					reader->current = NULL;
 					reader->length = 0;

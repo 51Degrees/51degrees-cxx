@@ -73,6 +73,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\test\common\Base.hpp" />
+    <ClInclude Include="..\..\..\test\common\Allocator.hpp" />
     <ClInclude Include="..\..\..\test\common\DoubleText.hpp" />
     <ClInclude Include="..\..\..\test\common\EngineTests.hpp" />
     <ClInclude Include="..\..\..\test\common\EnumFromInteger.h" />

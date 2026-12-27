@@ -21,6 +21,7 @@
  * ********************************************************************* */
  
 #include "pch.h"
+#include "Allocator.hpp"
 #include "Base.hpp"
 #include <algorithm>
 #include <filesystem>
@@ -1397,6 +1398,37 @@ TEST_F(File, GetBaseName) {
 	for (const char *path : withoutName) {
 		EXPECT_EQ(nullptr, fiftyoneDegreesFileGetBaseName(path)) << path;
 	}
+}
+
+/** Bytes a block starts after the memory it was allocated from. */
+static const size_t blockOffset = 64;
+
+static void* FIFTYONE_DEGREES_CALL_CONV offsetMalloc(size_t size) {
+	char *memory = (char*)malloc(blockOffset + size);
+	return memory == NULL ? NULL : memory + blockOffset;
+}
+
+static void FIFTYONE_DEGREES_CALL_CONV offsetFree(void *block) {
+	free((char*)block - blockOffset);
+}
+
+/**
+ * Check that a file with nothing to read gives its memory back to the
+ * allocator the library was given.
+ */
+TEST_F(File, ReadToByteArray_EmptyFileUsesTheAllocator) {
+	const std::string empty = testProcessName("empty");
+	std::ofstream(empty).close();
+	fiftyoneDegreesMemoryReader reader;
+	{
+		Allocator allocator(offsetMalloc, offsetFree);
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_FILE_FAILURE,
+			fiftyoneDegreesFileReadToByteArray(empty.c_str(), &reader));
+	}
+	EXPECT_EQ(nullptr, reader.startByte);
+	EXPECT_EQ(0, reader.length);
+	removeFile(empty.c_str());
 }
 
 /**
