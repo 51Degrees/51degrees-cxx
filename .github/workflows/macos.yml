@@ -1,0 +1,78 @@
+name: macOS
+
+# Builds everything with Apple Clang and runs the tests that the free data
+# files are enough for, IP Intelligence included. The entries the Pull Requests
+# workflow chooses for a pull request into rc have no macOS one, so without this
+# job a break there first shows in the nightly.
+on:
+  pull_request:
+    branches: [rc, main]
+    paths:
+      - 'src/**'
+      - 'test/**'
+      - 'examples/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - '.github/workflows/macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Few macOS jobs run at once across the organization, so a new push stops the
+# job of the one before it.
+concurrency:
+  group: macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS, macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Clone with the submodules
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      # The tests read the free data files and the evidence, which common-ci's
+      # fetch-assets step restores from the one shared copy.
+      - name: Restore the free data files
+        uses: 51Degrees/common-ci/actions/fetch-assets@main
+        with:
+          assets: |
+            51Degrees-LiteV4.1.hash
+            20000 Evidence Records.yml
+            51Degrees-LiteIpiV41.ipi
+            51Degrees-IPIV4AsnIpiV41.ipi
+
+      # The shared copy names the Lite IP Intelligence file
+      # 51Degrees-LiteIpiV41.ipi, and the tests look for 51Degrees-LiteV41.ipi.
+      - name: Put the data files where the tests look for them
+        run: |
+          mv 'assets/51Degrees-LiteV4.1.hash' \
+            'assets/20000 Evidence Records.yml' data/device-detection/
+          mv assets/51Degrees-LiteIpiV41.ipi \
+            data/ip-intelligence/51Degrees-LiteV41.ipi
+          mv assets/51Degrees-IPIV4AsnIpiV41.ipi data/ip-intelligence/
+
+      - name: Build
+        # A warning fails the build, as it does every build 51Degrees runs.
+        env:
+          _51DEGREES_WARNINGS_AS_ERRORS: 'true'
+        shell: bash
+        run: |
+          clang --version | head -1
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug 2>&1 | tee build.log
+          cmake --build build --parallel 3 2>&1 | tee -a build.log
+          if grep -nE 'warning:|CMake Warning|CMake Deprecation Warning' \
+            build.log; then
+            echo "::error::The build gave the warnings above"
+            exit 1
+          fi
+
+      - name: Run the tests
+        run: |
+          ctest --test-dir build --output-on-failure --no-tests=error \
+            --parallel 3 --timeout 600
