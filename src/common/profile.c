@@ -600,7 +600,7 @@ uint32_t fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffs
 		exception);
 	fiftyoneDegreesPropertyValueType storedValueType
 		= FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING; // overwritten later
-	if (propertyTypes) {
+	if (propertyTypes && property != NULL && EXCEPTION_OKAY) {
 		const PropertyValueType foundStoredType = PropertyGetStoredType(
 			propertyTypes,
 			property,

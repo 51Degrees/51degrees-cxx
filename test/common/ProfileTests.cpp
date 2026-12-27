@@ -589,6 +589,68 @@ TEST_F(ProfileTests, profileIterateForPropertyAndValue) {
 }
 
 /**
+ * A property that isn't in the data has no profiles, whether or not the data
+ * has the types its values are stored as.
+ */
+TEST_F(ProfileTests, profileIterateForUnknownProperty) {
+    std::vector<fiftyoneDegreesPropertyTypeRecord> records;
+    for (uint32_t i = 0; i < N_PROPERTIES; i++) {
+        records.push_back({
+            stringsCollectionHelper->getState()->offsets[i * N_PER_PROPERTY],
+            FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING });
+    }
+    FixedSizeCollection<fiftyoneDegreesPropertyTypeRecord> types(records);
+    fiftyoneDegreesCollection * const typeCollections[] = {
+        NULL, types.getState()->collection };
+    for (fiftyoneDegreesCollection * const propertyTypes : typeCollections) {
+        for (const char * const name : { "Material", "Missing", "" }) {
+            EXCEPTION_CREATE
+            std::vector<fiftyoneDegreesProfile *> profiles;
+            EXPECT_EQ(
+                strcmp(name, "Material") == 0 ? 1u : 0u,
+                fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffsetExtractor(
+                    stringsCollection,
+                    propertiesCollection,
+                    propertyTypes,
+                    valuesCollection,
+                    profilesCollection,
+                    profileOffsetsCollection,
+                    fiftyoneDegreesProfileOffsetToPureOffset,
+                    name,
+                    "Metal",
+                    &profiles,
+                    iterateProfiles,
+                    exception)) << "Property '" << name << "'";
+            EXPECT_TRUE(EXCEPTION_OKAY) << "Property '" << name << "'";
+        }
+    }
+}
+
+/**
+ * A stored type past the end of the types is a string, as a property with no
+ * type is, and the exception is set when there is one.
+ */
+TEST_F(ProfileTests, storedTypePastTheEndIsAString) {
+    std::vector<fiftyoneDegreesPropertyTypeRecord> records;
+    records.push_back({ 0, FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB });
+    FixedSizeCollection<fiftyoneDegreesPropertyTypeRecord> types(records);
+    fiftyoneDegreesCollection * const collection =
+        types.getState()->collection;
+    EXCEPTION_CREATE
+    EXPECT_EQ(
+        FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB,
+        fiftyoneDegreesPropertyGetStoredTypeByIndex(collection, 0, exception));
+    EXPECT_TRUE(EXCEPTION_OKAY);
+    EXPECT_EQ(
+        FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING,
+        fiftyoneDegreesPropertyGetStoredTypeByIndex(collection, 1, NULL));
+    EXPECT_EQ(
+        FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING,
+        fiftyoneDegreesPropertyGetStoredTypeByIndex(collection, 1, exception));
+    EXPECT_TRUE(EXCEPTION_FAILED);
+}
+
+/**
  * The profile iteration IP Intelligence uses, with plain 32 bit profile
  * offsets read through ProfileOffsetAsPureOffset, finds the same profiles
  * when the offsets start at every byte offset.
