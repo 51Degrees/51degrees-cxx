@@ -510,8 +510,9 @@ EXTERNAL void fiftyoneDegreesFilePoolReset(fiftyoneDegreesFilePool *filePool);
 
 /**
  * Gets the last, file name, segment of the full file path.
- * @param filePath full path to the file.
- * @return the file name from the file path.
+ * @param filePath path to the file.
+ * @return the file name from the file path, which is the whole path if it has
+ * no separator.
  */
 EXTERNAL const char* fiftyoneDegreesFileGetFileName(const char *filePath);
 

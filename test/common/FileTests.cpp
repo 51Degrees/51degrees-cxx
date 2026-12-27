@@ -1400,6 +1400,30 @@ TEST_F(File, GetBaseName) {
 	}
 }
 
+/**
+ * Check that the file name is all that follows the last separator, and the
+ * whole path where there is none.
+ */
+TEST_F(File, GetFileName) {
+	struct { const char *path; const char *name; } testData[] = {
+		{ "dir/name.dat", "name.dat" },
+		{ "a/b\\name.dat", "name.dat" },
+		{ "/name.dat", "name.dat" },
+		{ "name.dat", "name.dat" },
+		{ "n", "n" },
+		{ "dir/", "" },
+		{ "", "" }
+	};
+	for (const auto &data : testData) {
+		const std::string path = data.path;
+		EXPECT_STREQ(
+			data.name,
+			fiftyoneDegreesFileGetFileName(path.c_str())) << path;
+	}
+	const char *empty = "";
+	EXPECT_EQ(empty, fiftyoneDegreesFileGetFileName(empty));
+}
+
 /** Bytes a block starts after the memory it was allocated from. */
 static const size_t blockOffset = 64;
 
