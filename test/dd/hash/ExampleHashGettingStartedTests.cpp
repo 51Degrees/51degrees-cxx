@@ -36,7 +36,7 @@ public:
 		// Only the free Lite data file lacks the properties the example
 		// marks as needing the Enterprise data file.
 		std::string output = testing::internal::GetCapturedStdout();
-		bool lite = dataFilePath.find("Lite") != std::string::npos;
+		bool lite = isLiteDataFile();
 		EXPECT_EQ(lite, output.find(
 			FIFTYONE_DEGREES_EXAMPLE_NEEDS_ENTERPRISE) != std::string::npos) <<
 			output;
