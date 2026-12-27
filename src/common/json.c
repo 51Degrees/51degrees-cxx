@@ -76,10 +76,14 @@ static void addValueContents(
 	Exception * const exception = s->exception;
 	StringBuilderAddChar(&s->builder, '\"');
 	if (storedValueType == FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING) {
-		addStringEscape(
-			s,
-			&binaryValue->stringValue.value,
-			binaryValue->stringValue.size - 1);
+		// The size counts the terminating null, so a size of 0 is a string
+		// with nothing to add.
+		if (binaryValue->stringValue.size > 0) {
+			addStringEscape(
+				s,
+				&binaryValue->stringValue.value,
+				(size_t)binaryValue->stringValue.size - 1);
+		}
 	} else {
 		StringBuilderAddStringValue(
 			&s->builder,

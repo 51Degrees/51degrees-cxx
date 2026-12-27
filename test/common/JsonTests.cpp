@@ -178,6 +178,51 @@ TEST_F(JsonTests, basicJsonForming) {
     fiftyoneDegreesFree(builder.ptr);
 }
 
+// The size of a string counts its terminating null, so a string of size 1 is
+// empty, and one of size 0 holds nothing at all. Both are written as an empty
+// value, and what follows the string in memory is not.
+TEST_F(JsonTests, emptyStringsWriteNothing) {
+    for (const uint16_t size : { 0, 1 }) {
+        FIFTYONE_DEGREES_EXCEPTION_CREATE;
+        std::vector<char> buffer(BUFFER_SIZE);
+        // In a block of its own, so that nothing after it can be read.
+        const size_t blockBytes = sizeof(uint16_t) + size;
+        byte * const block = (byte*)fiftyoneDegreesMalloc(blockBytes);
+        memset(block, 0, blockBytes);
+        memcpy(block, &size, sizeof(size));
+        fiftyoneDegreesJson json {
+            { buffer.data(), buffer.size(), nullptr, 0, 0, false },
+            stringsCollection,
+            fiftyoneDegreesPropertyGet(propertiesCollection, 0, &item, exception),
+            NULL,
+            exception,
+            FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING,
+        };
+        fiftyoneDegreesList values;
+        fiftyoneDegreesListInit(&values, 1);
+        fiftyoneDegreesCollectionItem value;
+        fiftyoneDegreesDataReset(&value.data);
+        value.data.ptr = block;
+        value.handle = NULL;
+        value.collection = stringsCollection;
+        fiftyoneDegreesListAdd(&values, &value);
+        json.values = &values;
+
+        fiftyoneDegreesJsonDocumentStart(&json);
+        fiftyoneDegreesJsonPropertyStart(&json);
+        fiftyoneDegreesJsonPropertyValues(&json);
+        fiftyoneDegreesJsonPropertyEnd(&json);
+        fiftyoneDegreesJsonDocumentEnd(&json);
+
+        EXPECT_TRUE(EXCEPTION_OKAY);
+        EXPECT_STREQ("{\"Brightness\":\"\"}", buffer.data()) <<
+            "Size " << size;
+        EXPECT_FALSE(json.builder.full);
+        fiftyoneDegreesListFree(&values);
+        fiftyoneDegreesFree(block);
+    }
+}
+
 TEST_F(JsonTests, unhappyPaths) {
     FIFTYONE_DEGREES_EXCEPTION_CREATE;
     fiftyoneDegreesStringBuilder builder {(char *)fiftyoneDegreesMalloc(BUFFER_SIZE), BUFFER_SIZE, nullptr, 0, 0, false};
