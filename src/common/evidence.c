@@ -324,6 +324,9 @@ fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddPair(
 			if (evidence->next == NULL) {
 				evidence->next = EvidenceCreate(
 					evidence->capacity == 0 ? 1 : evidence->capacity);
+				if (evidence->next == NULL) {
+					return NULL;
+				}
 				evidence->next->prev = evidence;
 			}
 			// Move to the next evidence array.

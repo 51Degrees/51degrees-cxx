@@ -231,7 +231,8 @@ EXTERNAL void fiftyoneDegreesEvidenceFree(
  * @param prefix enum indicating the category the entry belongs to
  * @param key string with null terminator
  * @param value string with null terminator
- * @returns the new evidence key value pair instance
+ * @returns the new evidence key value pair instance, or NULL if there was not
+ * enough memory for another array
  */
 EXTERNAL fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddString(
 	fiftyoneDegreesEvidenceKeyValuePairArray *evidence,
@@ -249,7 +250,8 @@ EXTERNAL fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddString(
  * @param evidence pointer to the evidence array to add the entry to
  * @param prefix enum indicating the category the entry belongs to
  * @param pair used as the key and value for the new entry
- * @returns the new evidence key value pair instance
+ * @returns the new evidence key value pair instance, or NULL if there was not
+ * enough memory for another array
  */
 EXTERNAL fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddPair(
 	fiftyoneDegreesEvidenceKeyValuePairArray* evidence,

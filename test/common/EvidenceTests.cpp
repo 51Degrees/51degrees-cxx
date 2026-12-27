@@ -23,6 +23,7 @@
 #include "pch.h"
 #include "EvidenceTests.hpp"
 #include "memory.h"
+#include "Allocator.hpp"
 #include "../../src/common/EvidenceBase.hpp"
 #include "../../src/common/fiftyone.h"
 
@@ -95,6 +96,31 @@ TEST_F(Evidence, Add_MultipleStrings)
 		"some-header-value");
 	assertStringHeaderAdded(&evidence->items[0], "some-header-name", "some-header-value");
 	assertStringHeaderAdded(&evidence->items[1], "some-other-header-name", "some-header-value");
+}
+
+/*
+ * Check that a string is not added when there is no memory for the array it
+ * needs, and can be added once there is.
+ */
+TEST_F(Evidence, Add_NoMemoryForAnotherArray) {
+	CreateEvidence(1);
+	const auto add = [this](const char *name) {
+		return fiftyoneDegreesEvidenceAddString(
+			evidence,
+			FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+			name,
+			"some-header-value");
+	};
+	ASSERT_NE(nullptr, add("first"));
+	{
+		LimitedAllocator allocator(0);
+		EXPECT_EQ(nullptr, add("second"));
+	}
+	EXPECT_EQ(nullptr, evidence->next);
+	fiftyoneDegreesEvidenceKeyValuePair *third = add("third");
+	ASSERT_NE(nullptr, third);
+	assertStringHeaderAdded(third, "third", "some-header-value");
+	assertStringHeaderAdded(&evidence->items[0], "first", "some-header-value");
 }
 
 bool onMatchIterateString(void * /*state*/, fiftyoneDegreesEvidenceKeyValuePair *pair)
