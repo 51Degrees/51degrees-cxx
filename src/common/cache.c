@@ -297,18 +297,20 @@ static CacheNode* cacheLoad(
 	if (node != NULL) {
 		node->activeCount = 1;
 
-		// Load the data into then node setting the valid flag to indicate if
-		// the item was loaded correctly.
+		// Load the data into the node, which holds none until it is loaded.
+		node->data.used = 0;
 		shard->cache->load(
 			shard->cache->loaderState,
 			&node->data,
 			key,
 			exception);
 
-		// If not exception then add the node to the head of the tree. The key
-		// hash was already computed by the caller, so reuse it rather than
-		// invoking the (potentially expensive) hash function a second time.
-		if (EXCEPTION_OKAY) {
+		// If the load gave some data then add the node to the head of the
+		// tree. With exceptions disabled, or no exception to set, having no
+		// data is the only sign that the load failed. The key hash was
+		// already computed by the caller, so reuse it rather than invoking the
+		// (potentially expensive) hash function a second time.
+		if (EXCEPTION_OKAY && node->data.used > 0) {
 			node->tree.key = keyHash;
 			TreeInsert(&node->tree);
 		}

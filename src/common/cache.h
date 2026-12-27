@@ -159,7 +159,8 @@ typedef struct fiftyone_degrees_cache_shard_t {
 } fiftyoneDegreesCacheShard;
 
 /**
- * Method used to load data into the cache.
+ * Method used to load data into the cache. An item that is given no used bytes
+ * is one that couldn't be loaded, and the cache doesn't keep it.
  * @param state information used for the load operation.
  * @param data structure to be used to store the data loaded.
  * @param key for the item in the collection to be loaded.

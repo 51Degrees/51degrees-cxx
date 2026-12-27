@@ -458,6 +458,32 @@ TEST_F(CacheTestOneTwo, FailedLoads) {
 }
 
 /**
+ * Check that a load that gives no data, with no exception to say why, uses up
+ * none of the cache and is tried again.
+ */
+TEST_F(CacheTest, LoadsWithNoData_AreNotKept) {
+	const uint32_t capacity = 2;
+	cache = fiftyoneDegreesCacheCreate(
+		capacity,
+		1,
+		loadOrFail,
+		fiftyoneDegreesCacheHash32,
+		TEST_STRINGS);
+	ASSERT_NE(nullptr, cache);
+	for (int i = 0; i < TEST_STRINGS_COUNT; i++) {
+		const int unknown = TEST_STRINGS_COUNT + i % 2;
+		EXPECT_EQ(nullptr, fiftyoneDegreesCacheGet(cache, &unknown, NULL)) <<
+			"Get " << i;
+		fiftyoneDegreesCacheNode *node =
+			fiftyoneDegreesCacheGet(cache, &i, NULL);
+		ASSERT_NE(nullptr, node) << "Get " << i;
+		checkValue(i, node);
+		fiftyoneDegreesCacheRelease(node);
+	}
+	EXPECT_EQ(0UL, cache->hits);
+}
+
+/**
 * Multi threaded tests with higher concurrency.
 */
 TEST_CACHE_METHODS_BASIC(FourtyEight, TEST_STRINGS_COUNT, 48, TEST_STRINGS_COUNT, TEST_STRINGS_COUNT)
