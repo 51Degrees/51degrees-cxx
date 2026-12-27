@@ -146,13 +146,12 @@ hashScansOutcome hashScansNode(
 	int first,
 	int last) {
 	Collection nodes;
-	DataSetHash dataSet;
+	DataSetHash dataSet = { 0 };
 	ResultHash result;
 	detectionState state;
 	hashScansOutcome outcome;
 	EXCEPTION_CREATE;
 	memset(&nodes, 0, sizeof(nodes));
-	memset(&dataSet, 0, sizeof(dataSet));
 	memset(&result, 0, sizeof(result));
 	memset(&state, 0, sizeof(state));
 	nodes.release = releaseNothing;
