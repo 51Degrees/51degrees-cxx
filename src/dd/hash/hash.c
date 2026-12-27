@@ -129,10 +129,9 @@ d->componentsList.items[i].data.ptr : NULL))
  * never rejects a hash that the table holds. With a single set of 64 bits most
  * positions passed the filter of a table with more than a few records, and
  * each went on to a table lookup whose branches the processor can't predict.
- * Creating the filter reads every record, so it is only done for tables up to
- * FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS, with at least
- * FIFTYONE_DEGREES_SCAN_FILTER_MIN_POSITIONS to compare, and with no more than
- * FIFTYONE_DEGREES_SCAN_FILTER_RECORDS_PER_POSITION records for each position.
+ * Creating the filter reads every record, so the limits below keep it to
+ * smaller tables with enough positions left to compare. A build can change each
+ * of them with -D.
  */
 #ifndef FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS
 #define FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS 1024
