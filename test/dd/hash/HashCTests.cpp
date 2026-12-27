@@ -2068,6 +2068,25 @@ TEST_F(HashSpecialEvidencePrecedenceTests, PartQuerySuaLeavesTheCookie) {
 	EXPECT_EQ(windows11Version, platformVersion({ part, query }));
 }
 
+// A query value with no room for any of its headers leaves a cookie value that
+// gives one, even though that can only be read in part.
+TEST_F(HashSpecialEvidencePrecedenceTests, QueryWithNoRoomLeavesAPartCookie) {
+	const string sua = "{\"model\":\"" + string(2000, 'A') + "\"}";
+	const Item query = {
+		FIFTYONE_DEGREES_EVIDENCE_QUERY,
+		"51D_StructuredUserAgent",
+		sua.c_str() };
+	const Item part = {
+		FIFTYONE_DEGREES_EVIDENCE_COOKIE,
+		"51D_StructuredUserAgent",
+		"{\"platform\":{\"brand\":\"Windows\",\"version\":[\"14\",\"0\","
+		"\"0\"]},\"mobile\":x" };
+	ASSERT_NE(windows11Version, platformVersion({ query }));
+	ASSERT_EQ(windows11Version, platformVersion({ part }));
+	EXPECT_EQ(windows11Version, platformVersion({ query, part }));
+	EXPECT_EQ(windows11Version, platformVersion({ part, query }));
+}
+
 TEST_F(HashSpecialEvidencePrecedenceTests, InvalidQuerySuaLeavesTheCookie) {
 	const Item query = {
 		FIFTYONE_DEGREES_EVIDENCE_QUERY,

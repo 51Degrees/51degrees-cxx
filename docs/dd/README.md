@@ -122,6 +122,9 @@ before the cookies. If there's no such value, the first that gives any header is
 used, up to the header there's no room for or that can't be read. The rest are
 left out, and detection uses the ones the request sent instead.
 
+A build with exceptions disabled can't tell if a value was read to its end, so
+there a value counts as whole when there's room for all the headers read from it.
+
 The limit is `maxMatchedUserAgentLength` in the device detection configuration,
 which defaults to 500. It counts bytes, including one separator between each
 value of a pseudo header.
