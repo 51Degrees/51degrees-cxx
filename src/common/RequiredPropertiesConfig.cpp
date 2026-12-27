@@ -23,6 +23,7 @@
 #include "RequiredPropertiesConfig.hpp"
 
 #include <utility>
+#include "Exceptions.hpp"
 #include "fiftyone.h"
 
 using namespace FiftyoneDegrees::Common;
@@ -54,6 +55,21 @@ static const char* nextProperty(const char *current, size_t *length) {
 	return current;
 }
 
+/**
+ * Copies text to memory the library allocates.
+ * @param text to copy
+ * @param size of the text including the null terminator
+ * @return the copy, which must be freed
+ */
+static const char* copyText(const char *text, size_t size) {
+	char *copy = (char*)Malloc(size);
+	if (copy == nullptr) {
+		throw StatusCodeException(INSUFFICIENT_MEMORY);
+	}
+	memcpy(copy, text, size);
+	return copy;
+}
+
 RequiredPropertiesConfig::RequiredPropertiesConfig() {
 	conf.count = 0;
 	conf.array = nullptr;
@@ -69,13 +85,17 @@ RequiredPropertiesConfig::RequiredPropertiesConfig(
 }
 
 void RequiredPropertiesConfig::copyArray(const vector<string> &properties) {
-	conf.count = (int)properties.size();
 	conf.array = (const char**)Malloc(
-		conf.count * sizeof(const char*));
-	for (int i = 0; i < conf.count; i++) {
-		size_t size = properties[i].size() + 1;
-		conf.array[i] = (char*)Malloc(size);
-		memcpy((char*)conf.array[i], properties[i].c_str(), size);
+		properties.size() * sizeof(const char*));
+	if (conf.array == nullptr && properties.empty() == false) {
+		throw StatusCodeException(INSUFFICIENT_MEMORY);
+	}
+	// The count is of the names copied so far, which are the ones to free.
+	for (const string &property : properties) {
+		conf.array[conf.count] = copyText(
+			property.c_str(),
+			property.size() + 1);
+		conf.count++;
 	}
 }
 
@@ -87,9 +107,7 @@ RequiredPropertiesConfig::RequiredPropertiesConfig(
 RequiredPropertiesConfig::RequiredPropertiesConfig(
 	const char *properties) : RequiredPropertiesConfig() {
 	if (properties != nullptr) {
-		size_t size = strlen(properties) + 1;
-		conf.string = (const char*)Malloc(size);
-		memcpy((char*)conf.string, properties, size);
+		conf.string = copyText(properties, strlen(properties) + 1);
 	}
 }
 

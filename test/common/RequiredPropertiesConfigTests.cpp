@@ -24,6 +24,8 @@
 
 #include <string>
 #include <vector>
+#include "Allocator.hpp"
+#include "../../src/common/Exceptions.hpp"
 #include "../../src/common/RequiredPropertiesConfig.hpp"
 
 using namespace FiftyoneDegrees::Common;
@@ -175,4 +177,38 @@ TEST(RequiredPropertiesConfig, CopyHasItsOwnProperties) {
 	RequiredPropertiesConfig copyOfAll(all);
 	EXPECT_EQ(nullptr, copyOfAll.getConfig()->array);
 	EXPECT_EQ(nullptr, copyOfAll.getConfig()->string);
+}
+
+/**
+ * Creates required properties with less and less memory until there is none.
+ * @param properties to construct them with
+ * @param needed the allocations it takes to construct them
+ */
+template <typename T>
+static void createWithLimitedMemory(const T *properties, int needed) {
+	for (int allocations = 0; allocations < needed; allocations++) {
+		LimitedAllocator allocator(allocations);
+		try {
+			RequiredPropertiesConfig conf(properties);
+			ADD_FAILURE() << "Created with " << allocations;
+		}
+		catch (const StatusCodeException &e) {
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+				e.getCode()) << allocations;
+		}
+	}
+	LimitedAllocator allocator(needed);
+	RequiredPropertiesConfig conf(properties);
+	EXPECT_TRUE(conf.containsProperty("Red"));
+}
+
+/**
+ * Check that there is an exception when there is no memory for a copy of the
+ * properties.
+ */
+TEST(RequiredPropertiesConfig, NoMemoryForProperties) {
+	createWithLimitedMemory(&testString, 1);
+	// One for the array and one for each name.
+	createWithLimitedMemory(&testVector, 1 + (int)testVector.size());
 }
