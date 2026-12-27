@@ -130,18 +130,18 @@ d->componentsList.items[i].data.ptr : NULL))
  * positions passed the filter of a table with more than a few records, and
  * each went on to a table lookup whose branches the processor can't predict.
  * Creating the filter reads every record, so it is only done for tables up to
- * SCAN_FILTER_MAX_RECORDS, with at least SCAN_FILTER_MIN_POSITIONS to compare,
- * and with no more than SCAN_FILTER_RECORDS_PER_POSITION records for each
- * position.
+ * FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS, with at least
+ * FIFTYONE_DEGREES_SCAN_FILTER_MIN_POSITIONS to compare, and with no more than
+ * FIFTYONE_DEGREES_SCAN_FILTER_RECORDS_PER_POSITION records for each position.
  */
-#ifndef SCAN_FILTER_MAX_RECORDS
-#define SCAN_FILTER_MAX_RECORDS 1024
+#ifndef FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS
+#define FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS 1024
 #endif
-#ifndef SCAN_FILTER_MIN_POSITIONS
-#define SCAN_FILTER_MIN_POSITIONS 8
+#ifndef FIFTYONE_DEGREES_SCAN_FILTER_MIN_POSITIONS
+#define FIFTYONE_DEGREES_SCAN_FILTER_MIN_POSITIONS 8
 #endif
-#ifndef SCAN_FILTER_RECORDS_PER_POSITION
-#define SCAN_FILTER_RECORDS_PER_POSITION 16
+#ifndef FIFTYONE_DEGREES_SCAN_FILTER_RECORDS_PER_POSITION
+#define FIFTYONE_DEGREES_SCAN_FILTER_RECORDS_PER_POSITION 16
 #endif
 typedef struct scan_filter_t {
 	uint32_t bits[4][8]; /* A set of 256 bits for each byte of a hash code */
@@ -1324,9 +1324,10 @@ static int prefixScanTable(
 	scanFilter filter;
 	*found = NULL;
 	const int positions = scan->last - scan->first + 1;
-	if (node->hashesCount <= SCAN_FILTER_MAX_RECORDS &&
-		positions >= SCAN_FILTER_MIN_POSITIONS &&
-		node->hashesCount <= positions * SCAN_FILTER_RECORDS_PER_POSITION) {
+	if (node->hashesCount <= FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS &&
+		positions >= FIFTYONE_DEGREES_SCAN_FILTER_MIN_POSITIONS &&
+		node->hashesCount <=
+		positions * FIFTYONE_DEGREES_SCAN_FILTER_RECORDS_PER_POSITION) {
 #ifdef PREFIX_AVX2
 		if (hasAvx2()) {
 			return prefixScanTableAvx2(node, scan, reciprocal, found);
