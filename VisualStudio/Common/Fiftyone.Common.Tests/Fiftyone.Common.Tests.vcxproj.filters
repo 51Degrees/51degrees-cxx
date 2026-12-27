@@ -33,6 +33,9 @@
     <ClCompile Include="..\..\..\test\common\CollectionHandleReuseTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\test\common\CollectionItemTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\test\common\CollectionTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

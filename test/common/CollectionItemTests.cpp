@@ -1,0 +1,123 @@
+/* *********************************************************************
+ * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
+ * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
+ *
+ * This Original Work is licensed under the European Union Public Licence
+ * (EUPL) v.1.2 and is subject to its terms as set out below.
+ *
+ * If a copy of the EUPL was not distributed with this file, You can obtain
+ * one at https://opensource.org/licenses/EUPL-1.2.
+ *
+ * The 'Compatible Licences' set out in the Appendix to the EUPL (as may be
+ * amended by the European Commission) shall be deemed incompatible for
+ * the purposes of the Work and the provisions of the compatibility
+ * clause in Article 5 of the EUPL shall not apply.
+ *
+ * If using the Work as, or as part of, a network application, by
+ * including the attribution notice(s) required under Article 5 of the EUPL
+ * in the end user terms of the application under an appropriate heading,
+ * such notice(s) shall fulfill the requirements of that article.
+ * ********************************************************************* */
+
+/**
+ * @file CollectionItemTests.cpp
+ * @brief Tests what a collection gives for an item, and that an item is held
+ * only by the caller that is given it.
+ */
+
+#include "pch.h"
+#include <climits>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "Base.hpp"
+#include "FileHandle.hpp"
+#include "../../src/common/fiftyone.h"
+#include "../../src/common/collectionKeyTypes.h"
+
+/** Values in ascending order, as a search needs. */
+static const uint32_t searchValues[] = { 10, 20, 30, 40, 50 };
+static const uint32_t searchValuesCount =
+	sizeof(searchValues) / sizeof(searchValues[0]);
+
+/**
+ * A collection over the search values that counts the items given and
+ * released.
+ */
+class CollectionItemCounter {
+public:
+	fiftyoneDegreesCollection collection;
+	int held = 0;
+
+	CollectionItemCounter() {
+		memset(&collection, 0, sizeof(collection));
+		collection.state = this;
+		collection.get = get;
+		collection.release = release;
+		collection.count = searchValuesCount;
+		collection.elementSize = sizeof(uint32_t);
+		collection.size = sizeof(searchValues);
+	}
+
+private:
+	static void* get(
+		const fiftyoneDegreesCollection *collection,
+		const fiftyoneDegreesCollectionKey *key,
+		fiftyoneDegreesCollectionItem *item,
+		fiftyoneDegreesException *exception) {
+		(void)exception;
+		CollectionItemCounter *counter =
+			(CollectionItemCounter*)collection->state;
+		counter->held++;
+		item->collection = collection;
+		item->handle = counter;
+		item->data.ptr = (byte*)(searchValues + key->indexOrOffset.index);
+		return item->data.ptr;
+	}
+
+	static void release(fiftyoneDegreesCollectionItem *item) {
+		((CollectionItemCounter*)item->handle)->held--;
+		item->handle = NULL;
+	}
+};
+
+/** Compares, and sets the exception at the value the state points to. */
+static int compareOrFail(
+	void *state,
+	fiftyoneDegreesCollectionItem *item,
+	fiftyoneDegreesCollectionKey key,
+	fiftyoneDegreesException *exception) {
+	(void)key;
+	const uint32_t value = *(const uint32_t*)item->data.ptr;
+	const uint32_t failAt = *(const uint32_t*)state;
+	if (value == failAt) {
+		FIFTYONE_DEGREES_EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+	}
+	return value < failAt ? -1 : 1;
+}
+
+/**
+ * Test that a search whose comparer fails holds no item when it returns.
+ */
+TEST(CollectionItemTests, Search_ComparerFails_ItemIsReleased) {
+	if (fiftyoneDegreesCollectionGetIsMemoryOnly()) {
+		return;
+	}
+	for (uint32_t failAt : searchValues) {
+		CollectionItemCounter counter;
+		fiftyoneDegreesCollectionItem item;
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		fiftyoneDegreesCollectionBinarySearch(
+			&counter.collection,
+			&item,
+			{ 0 },
+			{ searchValuesCount - 1 },
+			CollectionKeyType_Integer,
+			&failAt,
+			compareOrFail,
+			exception);
+		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status);
+		EXPECT_EQ(0, counter.held) << "Failed at " << failAt;
+	}
+}

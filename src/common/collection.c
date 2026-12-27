@@ -1276,6 +1276,7 @@ long fiftyoneDegreesCollectionBinarySearch(
 		// just returned.
 		comparisonResult = comparer(state, item, middleKey, exception);
 		if (EXCEPTION_FAILED) {
+			COLLECTION_RELEASE(collection, item);
 			return 0;
 		}
 

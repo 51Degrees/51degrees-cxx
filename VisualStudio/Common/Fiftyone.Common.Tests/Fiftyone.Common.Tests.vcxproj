@@ -24,6 +24,7 @@
     <ClCompile Include="..\..\..\test\common\CollectionExtentTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionFailedReadTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionHandleReuseTests.cpp" />
+    <ClCompile Include="..\..\..\test\common\CollectionItemTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionOffsetTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionOffsetShiftTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionTests.cpp" />

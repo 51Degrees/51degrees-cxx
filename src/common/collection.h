@@ -693,7 +693,8 @@ fiftyoneDegreesCollectionHeaderFromMemory(
  * and the comparer are used to compare the current index with the value
  * being sought. If an item is found in the collection the item parameter
  * will contain that item when the method completes. The caller will therefore
- * need to release the item when it's finished with it.
+ * need to release the item when it's finished with it. If the comparer sets the
+ * exception, the item has already been released.
  * @param collection to be searched
  * @param item memory to be used to store the current value being compared. 
  * Will have a lock on the item at the index returned if an item is found.
