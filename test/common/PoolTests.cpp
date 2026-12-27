@@ -328,6 +328,9 @@ TEST_F(Pool, PoolHeadChangesAfterManyGetsAndReleases) {
 		freeResource,
 		exception);
 	ASSERT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Without threading no get can be paused by another.";
+	}
 	fiftyoneDegreesPoolItem* x = fiftyoneDegreesPoolItemGet(&pool, exception);
 
 	// The head as a get that pauses would read it.
@@ -445,10 +448,6 @@ TEST_F(Pool, PoolGetWaitsForRelease) {
  * report a failure.
  */
 TEST_F(Pool, PoolGetMoreThreadsThanItems) {
-	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
-		return;
-	}
-
 	// Arrange
 	testResourceCounter counter;
 	counter.count = 0;
@@ -462,6 +461,9 @@ TEST_F(Pool, PoolGetMoreThreadsThanItems) {
 		freeResource,
 		exception);
 	ASSERT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	std::atomic<int> holding(0);
 	std::atomic<int> mostHolding(0);
 	std::atomic<int> failures(0);
