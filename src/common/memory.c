@@ -429,6 +429,8 @@ size_t fiftyoneDegreesUnsetMemoryTracking() {
 	return memAlloced;
 }
 
+void (*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void) = NULL;
+
 void fiftyoneDegreesMemoryTrackingStartMeasuring() {
 	ensureSetUp();
 	// The counts are reset in the same section that starts the measurement,
@@ -442,6 +444,9 @@ void fiftyoneDegreesMemoryTrackingStartMeasuring() {
 #endif
 	STATE_UNLOCK();
 	WRITE_TRACKING_FUNCTIONS();
+	if (fiftyoneDegreesMemoryTrackingMeasuringStarted != NULL) {
+		fiftyoneDegreesMemoryTrackingMeasuringStarted();
+	}
 }
 
 void fiftyoneDegreesMemoryTrackingStopMeasuring() {

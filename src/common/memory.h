@@ -187,6 +187,14 @@ EXTERNAL size_t fiftyoneDegreesUnsetMemoryTracking();
 EXTERNAL void fiftyoneDegreesMemoryTrackingStartMeasuring();
 
 /**
+ * Called by the measuring thread as soon as each measurement has started, or
+ * NULL, the default, to call nothing. For the tests, which have another thread
+ * allocate while a size function measures. Set it only while no thread
+ * measures.
+ */
+EXTERNAL_VAR void (*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void);
+
+/**
  * Stops the measurement #fiftyoneDegreesMemoryTrackingStartMeasuring started.
  * Points the allocation and free functions at the standard ones and resets
  * the counts, so read them first.
