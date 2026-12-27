@@ -406,11 +406,25 @@ static void loaderCache(
 
 #endif
 
+/**
+ * True if the count and the length of the header agree. A count is only given
+ * for items that all have the same size, so the length must be that many
+ * whole items of at least one byte.
+ */
+static bool isCountInLength(const CollectionHeader *header) {
+	return header->count == 0 ||
+		(header->length >= header->count &&
+		header->length % header->count == 0);
+}
+
 static Collection* createCollection(
 	size_t sizeOfState,
 	CollectionHeader *header,
 	const char * const typeName
 	COLLECTION_SHIFT_PARAM) {
+	if (isCountInLength(header) == false) {
+		return NULL;
+	}
 	Collection *collection = (Collection*)Malloc(sizeof(Collection));
 	if (collection != NULL) {
 		collection->state = Malloc(sizeOfState);
@@ -656,6 +670,17 @@ static Collection* createFromFileMaybeCached(
 
 #endif
 
+/**
+ * Gets the length in bytes of the items. More than the header can store
+ * becomes the most it can store, so that the length is never too short.
+ */
+static uint32_t getLengthOfItems(
+	const uint32_t count,
+	const uint32_t elementSize) {
+	const uint64_t length = (uint64_t)count * elementSize;
+	return length > UINT32_MAX ? UINT32_MAX : (uint32_t)length;
+}
+
 fiftyoneDegreesCollectionHeader fiftyoneDegreesCollectionHeaderFromMemory(
 	fiftyoneDegreesMemoryReader *reader,
 	uint32_t elementSize,
@@ -670,7 +695,7 @@ fiftyoneDegreesCollectionHeader fiftyoneDegreesCollectionHeaderFromMemory(
 	if (isCount) {
 		// The next integer is the count of items in the data structure.
 		header.count = UnalignedReadUint32(reader->current);
-		header.length = header.count * elementSize;
+		header.length = getLengthOfItems(header.count, elementSize);
 	}
 	else {
 		// The next integer is the size of the data structure.
@@ -697,6 +722,14 @@ static fiftyoneDegreesCollection* collectionCreateFromMemory(
 	// Validate the header and the reader are in sync at the correct position.
 	if ((FileOffsetUnsigned)(reader->current - reader->startByte) !=
 		header.startPosition) {
+		return NULL;
+	}
+
+	// The memory must hold every byte of the collection. Checked before the
+	// reader moves, as a position past the end can't always be a pointer.
+	if (reader->current > reader->lastByte ||
+		(uint64_t)COLLECTION_UNITS_TO_BYTES(offsetShift, header.length) >
+			(uint64_t)(reader->lastByte - reader->current)) {
 		return NULL;
 	}
 
@@ -788,7 +821,7 @@ fiftyoneDegreesCollectionHeader fiftyoneDegreesCollectionHeaderFromFile(
 		if (isCount) {
 			// The integer is the count of items in the data structure.
 			header.count = sizeOrCount;
-			header.length = header.count * elementSize;
+			header.length = getLengthOfItems(header.count, elementSize);
 		}
 		else {
 			// The integer is the size of the data structure.
