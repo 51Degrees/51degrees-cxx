@@ -104,6 +104,14 @@ no match, as they do for evidence with no usable header. A direct call with a
 `User-Agent` over the limit gives the same results as evidence holding that
 value.
 
+The evidence `51D_GetHighEntropyValues` and `51D_StructuredUserAgent` is turned
+into headers in working memory of its own, which is twice the limit. The decoded
+`51D_GetHighEntropyValues` is held there too. Only one value is used. It's the
+first that can be read whole and has room for all of its headers, with the query
+before the cookies. If there's no such value, the first that gives any header is
+used, up to the header there's no room for or that can't be read. The rest are
+left out, and detection uses the ones the request sent instead.
+
 The limit is `maxMatchedUserAgentLength` in the device detection configuration,
 which defaults to 500. It counts bytes, including one separator between each
 value of a pseudo header.

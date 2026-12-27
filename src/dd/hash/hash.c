@@ -374,12 +374,24 @@ typedef struct detection_component_state_t {
 } detectionComponentState;
 
 /**
+ * The most headers kept while a special value is checked. There are fewer
+ * header names than this, but a value can repeat one.
+ */
+#define SPECIAL_HEADERS_CAPACITY 16
+
+/**
  * State for iterating the evidence that holds special values such as GHEV
- * or SUA, which records whether any value gave headers.
+ * or SUA, which records the value to turn into headers.
  */
 typedef struct special_headers_state_t {
 	detectionComponentState* state; /* Component state to add headers to */
-	bool set; /* True if a value gave at least one header */
+	EvidenceKeyValuePair* pair; /* The value to use, or NULL if none gives a
+								header */
+	bool whole; /* True if all of the value can be used */
+	bool gives; /* True if the value being checked gives a header */
+	int count; /* Number of headers from the value being checked, which can be
+			   more than are kept */
+	KeyValuePair headers[SPECIAL_HEADERS_CAPACITY]; /* The headers kept */
 } specialHeadersState;
 
 /**
@@ -4438,10 +4450,15 @@ static bool setSpecialHeadersFindCallback(
 // Adds the header to the evidence with the prefix in the state. If the header
 // already exists with that prefix then the current value is replaced. A pair
 // for the same header with any other prefix is left alone, because it belongs
-// to evidence that is not the evidence detection will use.
+// to evidence that is not the evidence detection will use. A header with a
+// length but no value is one that the buffer has no room for. It's left out, so
+// the evidence keeps any value it already has for that header.
 static bool setSpecialHeadersCallback(void *state, KeyValuePair header) {
 	int uniqueHeaderIndex;
 	detectionComponentState* componentState = (detectionComponentState*)state;
+	if (header.value == NULL && header.valueLength > 0) {
+		return true;
+	}
 
 	// Get the existing pair for the header with the same prefix.
 	setSpecialHeadersFindState findState = { NULL, NULL };
@@ -4525,65 +4542,78 @@ static void setSpecialHeaderPrefix(detectionComponentState* state) {
 		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING;
 }
 
-// True if the header is GHEV, the transform results in at least one additional 
-// header, and there is no exception. Otherwise false.
-static bool setGetHighEntropyValuesHeader(
-	detectionComponentState* state,
-	EvidenceKeyValuePair* pair) {
+// Turns the value of the pair into headers if it is GHEV or SUA, and passes
+// each to the callback. True if there was at least one header, all of them
+// could be read, and there was room for them all. Otherwise false.
+static bool transformSpecialHeaders(
+	ResultsHash* results,
+	EvidenceKeyValuePair* pair,
+	TransformCallback callback,
+	void* state) {
+	TransformIterateResult result;
 	EXCEPTION_CREATE
-    if (IS_HASH_HEADER_MATCH(
-        FIFTYONE_DEGREES_EVIDENCE_HIGH_ENTROPY_VALUES,
-        pair)) {
-        setSpecialHeaderPrefix(state);
-        TransformIterateResult result = TransformIterateGhevFromBase64(
-            pair->parsedValue,
-            state->results->b.bufferTransform,
-            state->results->b.bufferTransformLength,
-            setSpecialHeadersCallback,
-            state,
-            exception);
-        return result.iterations > 0 && (EXCEPTION_OKAY || EXCEPTION_CHECK(SUCCESS));
-    }
-    return false;
+	if (IS_HASH_HEADER_MATCH(
+		FIFTYONE_DEGREES_EVIDENCE_HIGH_ENTROPY_VALUES,
+		pair)) {
+		result = TransformIterateGhevFromBase64(
+			pair->parsedValue,
+			results->b.bufferTransform,
+			results->b.bufferTransformLength,
+			callback,
+			state,
+			exception);
+	}
+	else if (IS_HASH_HEADER_MATCH(
+		FIFTYONE_DEGREES_EVIDENCE_STRUCTURED_USER_AGENT,
+		pair)) {
+		result = TransformIterateSua(
+			pair->parsedValue,
+			results->b.bufferTransform,
+			results->b.bufferTransformLength,
+			callback,
+			state,
+			exception);
+	}
+	else {
+		return false;
+	}
+	return result.iterations > 0 &&
+		result.bufferTooSmall == false &&
+		(EXCEPTION_OKAY || EXCEPTION_CHECK(SUCCESS));
 }
 
-// True if the header is SUA, the transform results in at least one additional 
-// header, and there is no exception. Otherwise false.
-static bool setStructuredUserAgentHeader(
-	detectionComponentState* state,
-	EvidenceKeyValuePair* pair) {
-	EXCEPTION_CREATE
-    if (IS_HASH_HEADER_MATCH(
-                        FIFTYONE_DEGREES_EVIDENCE_STRUCTURED_USER_AGENT,
-                        pair)) 
-    {
-        setSpecialHeaderPrefix(state);
-        TransformIterateResult result = TransformIterateSua
-        (pair->parsedValue,
-         state->results->b.bufferTransform,
-         state->results->b.bufferTransformLength,
-         setSpecialHeadersCallback,
-         state,
-         exception);
-
-        return result.iterations > 0 &&
-        (EXCEPTION_OKAY || EXCEPTION_CHECK(SUCCESS));
-    }
-    return false;
+// Keeps the header from the value being checked, and records if there is room
+// for its value.
+static bool checkSpecialHeadersCallback(void* state, KeyValuePair header) {
+	specialHeadersState* s = (specialHeadersState*)state;
+	if (header.value != NULL || header.valueLength == 0) {
+		s->gives = true;
+	}
+	if (s->count < SPECIAL_HEADERS_CAPACITY) {
+		s->headers[s->count] = header;
+	}
+	s->count++;
+	return true;
 }
 
-// Checks for special evidence headers and tries to add additional headers to
-// the headers array. Stops iterating once a value has given headers.
-static bool setSpecialHeaders(
+// Finds the special evidence to use. That's the first value that can be used
+// whole, or if there is none, the first that gives any header. Sets no header,
+// because headers point to the buffer and the next value checked overwrites it.
+static bool findSpecialHeaders(
 	void* state,
 	EvidenceKeyValuePair* pair) {
 	specialHeadersState* s = (specialHeadersState*)state;
-	if(setGetHighEntropyValuesHeader(s->state, pair) || 
-		setStructuredUserAgentHeader(s->state, pair)) {
-		s->set = true;
-		return false; // stop iterating
+	s->gives = false;
+	s->count = 0;
+	s->whole = transformSpecialHeaders(
+		s->state->results,
+		pair,
+		checkSpecialHeadersCallback,
+		s);
+	if (s->whole || (s->gives && s->pair == NULL)) {
+		s->pair = pair;
 	}
-	return true; // continue iterating
+	return s->whole == false;
 }
 
 // If the device id is a valid string uses it to try and find profiles to add
@@ -4917,29 +4947,45 @@ static void resultsHashFromEvidence_handleComponentEvidence(
 	}
 }
 
-// If there are GHEV or SUA headers then these need to be transformed into 
+// If there are GHEV or SUA headers then these need to be transformed into
 // additional headers in the evidence array. Query evidence is used in
 // preference to cookie evidence whatever order the pairs were added in, so
-// the cookie is only considered when no query value gave a header.
+// the cookie is only considered when no query value can be used whole.
 static void resultsHashFromEvidence_setSpecialHeaders(
 	detectionComponentState* state) {
-	Exception* exception = state->exception;
-	specialHeadersState special = { state, false };
-	(void)exception; // Not used when exceptions are disabled.
-	do {
-		EvidenceIterate(
-			state->evidence,
-			FIFTYONE_DEGREES_EVIDENCE_QUERY,
-			&special,
-			setSpecialHeaders);
-		if (EXCEPTION_FAILED || special.set) { break; }
+	specialHeadersState special;
+	special.state = state;
+	special.pair = NULL;
+	special.whole = false;
+	EvidenceIterate(
+		state->evidence,
+		FIFTYONE_DEGREES_EVIDENCE_QUERY,
+		&special,
+		findSpecialHeaders);
+	if (special.whole == false) {
 		EvidenceIterate(
 			state->evidence,
 			FIFTYONE_DEGREES_EVIDENCE_COOKIE,
 			&special,
-			setSpecialHeaders);
-		if (EXCEPTION_FAILED) { break; }
-	} while (false); // once
+			findSpecialHeaders);
+	}
+	if (special.pair == NULL) {
+		return;
+	}
+	setSpecialHeaderPrefix(state);
+	if (special.whole && special.count <= SPECIAL_HEADERS_CAPACITY) {
+		// It was the last value checked, so the buffer still holds it.
+		for (int i = 0; i < special.count; i++) {
+			setSpecialHeadersCallback(state, special.headers[i]);
+		}
+	}
+	else {
+		transformSpecialHeaders(
+			state->results,
+			special.pair,
+			setSpecialHeadersCallback,
+			state);
+	}
 }
 
 // The data set's User-Agent header, or NULL if it has no header of that name.
