@@ -402,6 +402,42 @@ TEST(CollectionItemTests, ByteArray_MustEndInTheCollection) {
 }
 
 /**
+ * Test that each type read from the same offset has all of its own bytes,
+ * whichever of them was read first.
+ */
+TEST(CollectionItemTests, SameOffset_EachTypeHasItsOwnBytes) {
+	const std::vector<byte> bytes = {
+		14, 0, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l',
+		'm', 0 };
+	const struct {
+		const fiftyoneDegreesCollectionKeyType *keyType;
+		uint32_t itemBytes;
+	} types[] = {
+		{ CollectionKeyType_Byte, 1 },
+		{ CollectionKeyType_Azimuth, 2 },
+		{ CollectionKeyType_Integer, 4 },
+		{ CollectionKeyType_String, 16 },
+		{ CollectionKeyType_WKB, 16 },
+	};
+	for (const ItemSource source : itemSources) {
+		for (const auto &first : types) {
+			for (const auto &second : types) {
+				ItemCollection items(bytes, 0, source);
+				const std::string message = "Source " +
+					std::to_string(source) + " types " +
+					std::to_string(first.keyType->valueType) + " and " +
+					std::to_string(second.keyType->valueType);
+				for (const auto &type : { first, second, first }) {
+					items.expect(0, type.keyType,
+						FIFTYONE_DEGREES_STATUS_NOT_SET,
+						type.itemBytes, message);
+				}
+			}
+		}
+	}
+}
+
+/**
  * Test that a profile is given only when all of its values are in the
  * collection, including when its count is too large for its size in bytes to
  * be stored.

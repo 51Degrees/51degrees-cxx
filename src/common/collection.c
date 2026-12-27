@@ -440,6 +440,32 @@ static void* getFromCache(
 	return ptr;
 }
 
+/** The bits of the hash of a key that hold its offset or index. */
+#define CACHE_KEY_OFFSET_BITS 32
+
+/** The bits that hold the number of bytes at the start of the type. */
+#define CACHE_KEY_INITIAL_BYTES_BITS 15
+
+/**
+ * Used by the cache to tell its items apart. An item is loaded with the size
+ * of its type, so the same offset read as another type is another item.
+ * @param key pointer to a collection key
+ * @return the offset or index of the key with the type above it
+ */
+static int64_t hashCollectionKey(const void *key) {
+	const CollectionKey * const collectionKey = (const CollectionKey*)key;
+	const CollectionKeyType * const keyType = collectionKey->keyType;
+	uint64_t type = 0;
+	if (keyType != NULL) {
+		type = (((uint64_t)keyType->valueType << 1) |
+			(keyType->getFinalSizeMethod != NULL ? 1 : 0)) <<
+			CACHE_KEY_INITIAL_BYTES_BITS;
+		type ^= keyType->initialBytesCount;
+	}
+	return (int64_t)(type << CACHE_KEY_OFFSET_BITS |
+		collectionKey->indexOrOffset.offset);
+}
+
 /**
  * Loads the data for the key into the data structure passed to the method.
  * @param state information used for the load operation.
@@ -689,7 +715,7 @@ static Collection* createFromFileCached(
 		capacity,
 		concurrency,
 		loaderCache,
-		fiftyoneDegreesCacheHash32,
+		hashCollectionKey,
 		cache->source);
 
 	if (cache->cache == NULL) {
