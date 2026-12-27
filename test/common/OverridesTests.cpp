@@ -21,6 +21,7 @@
  * ********************************************************************* */
 
 #include "pch.h"
+#include <string>
 #include <vector>
 #include "../../src/common/overrides.h"
 #include "../../src/common/memory.h"
@@ -167,6 +168,40 @@ TEST(OverridesAddTests, NewPropertyWhenFullIsRefused) {
 		FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY,
 		overrides->status) << "The caller should be able to read the "
 		"shortfall.";
+
+	fiftyoneDegreesOverrideValuesFree(overrides);
+}
+
+// The size of a string is 16 bits and counts the terminating null, so the
+// longest value has 65,534 characters. A longer one is not stored, the value
+// already held is untouched, and the status says why.
+TEST(OverridesAddTests, ValueTooLongForAStringIsRefused) {
+	const std::string longest(65534, 'A');
+	fiftyoneDegreesOverrideValueArray *overrides =
+		fiftyoneDegreesOverrideValuesCreate(2);
+
+	EXPECT_TRUE(fiftyoneDegreesOverridesAdd(overrides, 0, longest.c_str()));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, overrides->status);
+
+	for (const size_t length : { 65535, 65536, 70000, 131071 }) {
+		const std::string value(length, 'B');
+		for (const int property : { 0, 1 }) {
+			overrides->status = FIFTYONE_DEGREES_STATUS_SUCCESS;
+			EXPECT_FALSE(fiftyoneDegreesOverridesAdd(
+				overrides,
+				property,
+				value.c_str())) << length << " characters";
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY,
+				overrides->status) << length << " characters";
+		}
+	}
+
+	EXPECT_EQ(1u, overrides->count);
+	const fiftyoneDegreesString *held =
+		(const fiftyoneDegreesString*)overrides->items[0].string.ptr;
+	EXPECT_EQ(65535, held->size);
+	EXPECT_EQ(longest, FIFTYONE_DEGREES_STRING(held));
 
 	fiftyoneDegreesOverrideValuesFree(overrides);
 }

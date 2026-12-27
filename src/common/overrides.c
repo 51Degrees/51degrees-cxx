@@ -46,6 +46,9 @@ static void collectionRelease(Item *item) {
 /* Prefix to use when comparing property names. */
 #define OVERRIDE_PREFIX "51D_"
 
+/* Most characters an override value can have, without the null. */
+#define OVERRIDE_MAX_LENGTH (UINT16_MAX - 1)
+
 /**
  * Checks if the pair (p) have a field name that matches the target (t).
  * The last byte of t is null where as fieldLength is the length of printable
@@ -146,6 +149,14 @@ bool fiftyoneDegreesOverridesAdd(
 		return false;
 	}
 
+	// The size of a string is 16 bits and counts the terminating null, so a
+	// longer value has no size that describes it.
+	length = strlen(value);
+	if (length > OVERRIDE_MAX_LENGTH) {
+		values->status = FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY;
+		return false;
+	}
+
 	// Find the item the array already holds for the property, if any.
 	while (currentOverrideIndex < values->count &&
 		(int)values->items[currentOverrideIndex].requiredPropertyIndex !=
@@ -174,7 +185,6 @@ bool fiftyoneDegreesOverridesAdd(
 	override = &values->items[currentOverrideIndex];
 
 	// Ensure there is sufficient memory for the string being copied.
-	length = strlen(value);
 	copy = (String*)fiftyoneDegreesDataMalloc(
 		&override->string,
 		sizeof(String) + length);

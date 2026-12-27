@@ -117,7 +117,8 @@ FIFTYONE_DEGREES_ARRAY_TYPE(
 	fiftyoneDegreesOverrideValue,
 	fiftyoneDegreesStatusCode status; /**< Success until a value cannot be
 									  stored, then insufficient capacity
-									  where the array was full, or
+									  where the array was full or the
+									  value was too long for a string, or
 									  insufficient memory where the value
 									  could not be copied */
 );
@@ -233,7 +234,9 @@ uint32_t fiftyoneDegreesOverrideValuesAdd(
  * free item and therefore works whether or not the array is full. Where the
  * property is new to the array and the array is full nothing is stored, the
  * values already held are left as they are, and the status of the array is
- * set to insufficient capacity for the caller to read.
+ * set to insufficient capacity for the caller to read. The same happens with
+ * a value of 65,535 characters or more, which is longer than a string can be,
+ * whether or not the array already holds a value for the property.
  * @param values the override values array to add the value to
  * @param requiredPropertyIndex the index in the dataset's required properties
  * of the property to override the value of
