@@ -21,6 +21,8 @@
  * ********************************************************************* */
  
 #include "pch.h"
+#include <algorithm>
+#include "Allocator.hpp"
 #include "Base.hpp"
 #include "TestStrings.hpp"
 #include "../../src/common/Exceptions.hpp"
@@ -481,6 +483,48 @@ TEST_F(CacheTest, LoadsWithNoData_AreNotKept) {
 		fiftyoneDegreesCacheRelease(node);
 	}
 	EXPECT_EQ(0UL, cache->hits);
+}
+
+/** Bytes the library last asked for. */
+static size_t bytesAsked = 0;
+
+static void* FIFTYONE_DEGREES_CALL_CONV recordMalloc(size_t size) {
+	bytesAsked = size;
+	return NULL;
+}
+
+/**
+ * Check that a cache is only created if it can hold the capacity, and that no
+ * memory is asked for otherwise.
+ */
+TEST_F(CacheTest, CapacityMoreThanACacheCanHold) {
+	const uint32_t mostItems = INT32_MAX;
+	const uint32_t tooMany[] = { mostItems + 1, UINT32_MAX - 1, UINT32_MAX };
+	Allocator allocator(recordMalloc, fiftyoneDegreesFree);
+	for (uint32_t capacity : tooMany) {
+		for (uint16_t concurrency : { 1, 3, UINT16_MAX }) {
+			bytesAsked = 0;
+			EXPECT_EQ(nullptr, fiftyoneDegreesCacheCreate(
+				capacity,
+				concurrency,
+				loadOrFail,
+				fiftyoneDegreesCacheHash32,
+				TEST_STRINGS));
+			EXPECT_EQ((size_t)0, bytesAsked) << capacity << " " << concurrency;
+		}
+	}
+
+	// The most that fits is asked for in full.
+	const uint32_t fits = (uint32_t)std::min(
+		(size_t)mostItems,
+		SIZE_MAX / sizeof(fiftyoneDegreesCacheNode) - 1000);
+	EXPECT_EQ(nullptr, fiftyoneDegreesCacheCreate(
+		fits,
+		1,
+		loadOrFail,
+		fiftyoneDegreesCacheHash32,
+		TEST_STRINGS));
+	EXPECT_LT(fits * sizeof(fiftyoneDegreesCacheNode), bytesAsked);
 }
 
 /**

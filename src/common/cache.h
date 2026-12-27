@@ -206,7 +206,8 @@ typedef struct fiftyone_degrees_cache_t {
  * every shard holds at least one node for each operation that can use the
  * cache at the same time. The cache has as many shards as the concurrency,
  * or fewer where that is needed, and a capacity below the concurrency is
- * raised to it.
+ * raised to it. The most a cache can hold is INT32_MAX items, or fewer where
+ * their size does not fit in a size_t.
  * @param capacity number of items that the cache should store
  * @param concurrency the expected number of parallel operations, where 0 is
  * taken as 1
@@ -214,7 +215,7 @@ typedef struct fiftyone_degrees_cache_t {
  * @param hash pointer to a method used to hash the key into a int64_t
  * @param state pointer to state information to pass to the load method
  * @return a pointer to the cache created, or NULL if the memory could not be
- * allocated.
+ * allocated or the capacity is more than a cache can hold.
  */
 EXTERNAL fiftyoneDegreesCache *fiftyoneDegreesCacheCreate(
 	uint32_t capacity,
