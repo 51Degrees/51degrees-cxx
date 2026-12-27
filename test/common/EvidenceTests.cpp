@@ -242,6 +242,32 @@ TEST_F(Evidence, EvidenceBase_PrefixIgnoresCase) {
         pairs->items[0].prefix);
     EXPECT_STREQ("User-Agent", pairs->items[0].item.key);
 }
+
+// A copy has the evidence, and its own C structure, after the original has
+// gone. Assigning replaces the evidence an instance had.
+TEST_F(Evidence, EvidenceBase_CopyHasItsOwnEvidence) {
+    EvidenceBase *original = new EvidenceBase();
+    (*original)["header.User-Agent"] = "Mozilla/5.0";
+    ASSERT_NE(nullptr, original->get());
+    EvidenceBase copied(*original);
+    EvidenceBase assigned;
+    assigned["header.Other"] = "other";
+    ASSERT_NE(nullptr, assigned.get());
+    assigned = *original;
+    delete original;
+    for (EvidenceBase *given : { &copied, &assigned }) {
+        fiftyoneDegreesEvidenceKeyValuePairArray *pairs = given->get();
+        ASSERT_NE(nullptr, pairs);
+        ASSERT_EQ(1u, pairs->count);
+        assertStringHeaderAdded(
+            &pairs->items[0],
+            "User-Agent",
+            "Mozilla/5.0");
+    }
+    const EvidenceBase &same = copied;
+    copied = same;
+    EXPECT_EQ(1u, copied.size());
+}
                                                           
 TEST_F(Evidence, IterateForHeaders_Order) {
     const char *headers[] = {

@@ -145,3 +145,34 @@ TEST(RequiredPropertiesConfig, StringEmptyItemsSkipped) {
 	}
 	EXPECT_FALSE(conf.containsProperty(""));
 }
+
+/**
+ * Check that a copy has the properties after the original has gone, and that
+ * assigning replaces what an instance had.
+ */
+TEST(RequiredPropertiesConfig, CopyHasItsOwnProperties) {
+	vector<string> other = { "Other" };
+	for (bool fromVector : { true, false }) {
+		RequiredPropertiesConfig *original = fromVector ?
+			new RequiredPropertiesConfig(&testVector) :
+			new RequiredPropertiesConfig(&testString);
+		RequiredPropertiesConfig copied(*original);
+		RequiredPropertiesConfig assigned(&other);
+		assigned = *original;
+		const int count = original->getCount();
+		delete original;
+		for (RequiredPropertiesConfig *conf : { &copied, &assigned }) {
+			vector<string> properties = conf->getProperties();
+			assertPropertiesAreEqual(&properties, &testVector);
+			EXPECT_EQ(count, conf->getCount());
+		}
+		const RequiredPropertiesConfig &same = copied;
+		copied = same;
+		vector<string> properties = copied.getProperties();
+		assertPropertiesAreEqual(&properties, &testVector);
+	}
+	RequiredPropertiesConfig all;
+	RequiredPropertiesConfig copyOfAll(all);
+	EXPECT_EQ(nullptr, copyOfAll.getConfig()->array);
+	EXPECT_EQ(nullptr, copyOfAll.getConfig()->string);
+}

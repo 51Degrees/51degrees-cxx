@@ -22,6 +22,7 @@
 
 #include "RequiredPropertiesConfig.hpp"
 
+#include <utility>
 #include "fiftyone.h"
 
 using namespace FiftyoneDegrees::Common;
@@ -63,14 +64,18 @@ RequiredPropertiesConfig::RequiredPropertiesConfig() {
 RequiredPropertiesConfig::RequiredPropertiesConfig(
 	vector<string> *properties) : RequiredPropertiesConfig() {
 	if (properties != nullptr) {
-		conf.count = (int)properties->size();
-		conf.array = (const char**)Malloc(
-			conf.count * sizeof(const char*));
-		for (int i = 0; i < conf.count; i++) {
-			size_t size = (*properties)[i].size() + 1;
-			conf.array[i] = (char*)Malloc(size);
-			memcpy((char*)conf.array[i], (*properties)[i].c_str(), size);
-		}
+		copyArray(*properties);
+	}
+}
+
+void RequiredPropertiesConfig::copyArray(const vector<string> &properties) {
+	conf.count = (int)properties.size();
+	conf.array = (const char**)Malloc(
+		conf.count * sizeof(const char*));
+	for (int i = 0; i < conf.count; i++) {
+		size_t size = properties[i].size() + 1;
+		conf.array[i] = (char*)Malloc(size);
+		memcpy((char*)conf.array[i], properties[i].c_str(), size);
 	}
 }
 
@@ -95,6 +100,26 @@ RequiredPropertiesConfig::RequiredPropertiesConfig(
 RequiredPropertiesConfig::RequiredPropertiesConfig(
 	const string *properties) : RequiredPropertiesConfig(
 	properties == nullptr ? nullptr : properties->c_str()) {}
+
+RequiredPropertiesConfig::RequiredPropertiesConfig(
+	const RequiredPropertiesConfig &other)
+	: RequiredPropertiesConfig(other.conf.string) {
+	conf.existing = other.conf.existing;
+	if (other.conf.array != nullptr) {
+		copyArray(
+			vector<string>(
+				other.conf.array,
+				other.conf.array + other.conf.count));
+	}
+}
+
+RequiredPropertiesConfig& RequiredPropertiesConfig::operator=(
+	const RequiredPropertiesConfig &other) {
+	// The copy frees the names this instance had.
+	RequiredPropertiesConfig copy(other);
+	std::swap(conf, copy.conf);
+	return *this;
+}
 
 RequiredPropertiesConfig::~RequiredPropertiesConfig() {
 	int i;

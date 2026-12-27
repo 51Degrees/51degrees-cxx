@@ -111,6 +111,22 @@ namespace FiftyoneDegrees {
 			RequiredPropertiesConfig(const string *properties);
 
 			/**
+			 * Construct a new instance with a copy of the property names in
+			 * another. An existing set of property names is shared.
+			 * @param other instance to copy
+			 */
+			RequiredPropertiesConfig(const RequiredPropertiesConfig &other);
+
+			/**
+			 * Replace the property names with a copy of those in another
+			 * instance. An existing set of property names is shared.
+			 * @param other instance to copy
+			 * @return this instance
+			 */
+			RequiredPropertiesConfig& operator=(
+				const RequiredPropertiesConfig &other);
+
+			/**
 			 * Destroy the configuration, freeing all the memory allocated
 			 * within it.
 			 */
@@ -163,6 +179,9 @@ namespace FiftyoneDegrees {
 			 */
 			bool containsProperty(const string property) const;
 		private:
+			/** Sets the array of names to a copy of the names provided. */
+			void copyArray(const vector<string> &properties);
+
 			/** The underlying C configuration structure. */
 			fiftyoneDegreesPropertiesRequired conf;
 		};

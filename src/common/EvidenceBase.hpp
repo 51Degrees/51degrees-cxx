@@ -83,6 +83,21 @@ namespace FiftyoneDegrees {
 			virtual ~EvidenceBase();
 
 			/**
+			 * Construct a new instance with a copy of the evidence in
+			 * another. The C evidence structure is not shared.
+			 * @param other instance to copy
+			 */
+			EvidenceBase(const EvidenceBase &other);
+
+			/**
+			 * Replace the evidence with a copy of that in another instance.
+			 * The C evidence structure is not shared.
+			 * @param other instance to copy
+			 * @return this instance
+			 */
+			EvidenceBase& operator=(const EvidenceBase &other);
+
+			/**
 			 * @}
 			 * @name Getters
 			 * @{
