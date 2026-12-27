@@ -129,6 +129,9 @@
     <ClCompile Include="..\..\..\test\common\MemoryLeakTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\test\common\MemoryTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\test\common\YamlFileTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

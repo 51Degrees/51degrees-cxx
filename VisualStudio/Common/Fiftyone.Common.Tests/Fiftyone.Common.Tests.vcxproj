@@ -50,6 +50,7 @@
     <ClCompile Include="..\..\..\test\common\JsonTests.cpp" />
     <ClCompile Include="..\..\..\test\common\main.cpp" />
     <ClCompile Include="..\..\..\test\common\MemoryLeakTests.cpp" />
+    <ClCompile Include="..\..\..\test\common\MemoryTests.cpp" />
     <ClCompile Include="..\..\..\test\common\OverridesTests.cpp" />
     <ClCompile Include="..\..\..\test\common\pch.cpp" />
     <ClCompile Include="..\..\..\test\common\MetaDataTextTests.cpp" />
