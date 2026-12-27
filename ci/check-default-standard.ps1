@@ -91,15 +91,13 @@ foreach ($toolchain in $toolchains) {
                 'as IP Intelligence with the graph trace'
         }
         # The CMake options for memory only builds, and for builds without
-        # threading or exceptions, leave out code the other builds use. As
-        # in CMake, the threading option is given to C files only.
+        # threading or exceptions, leave out code the other builds use.
         $options = $name -match '^src/ipi/' ? $ipi : @()
         Test-File $compiler $build $file.FullName $name `
             ($options + '-DFIFTYONE_DEGREES_MEMORY_ONLY') 'as a memory only build'
-        $without = @('-DFIFTYONE_DEGREES_EXCEPTIONS_DISABLED')
-        if ($file.Extension -eq '.c') {
-            $without += '-DFIFTYONE_DEGREES_NO_THREADING'
-        }
+        $without = @(
+            '-DFIFTYONE_DEGREES_EXCEPTIONS_DISABLED'
+            '-DFIFTYONE_DEGREES_NO_THREADING')
         Test-File $compiler $build $file.FullName $name `
             ($options + $without) 'without threading or exceptions'
     }
