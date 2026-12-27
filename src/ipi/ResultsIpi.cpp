@@ -490,7 +490,6 @@ IpIntelligence::ResultsIpi::valuesAsWeightedUTF8StringListAt(
 
     vector<WeightedValue<std::vector<uint8_t>>> values;
     Common::Value<vector<WeightedValue<std::vector<uint8_t>>>> result;
-    std::vector<uint8_t> byteVector;
     iterateWeightedValues(
         requiredPropertyIndex,
         [&result](const fiftyoneDegreesResultsNoValueReason reason, const char * const reasonStr) {
@@ -499,12 +498,13 @@ IpIntelligence::ResultsIpi::valuesAsWeightedUTF8StringListAt(
         [&values](const uint32_t count) {
             values.reserve(count);
         },
-        [&values, &byteVector](
+        [&values](
             const StoredBinaryValue * const binaryValue,
             const PropertyValueType storedValueType,
             const uint32_t rawWeighting,
             Exception * const exception) {
             WeightedValue<std::vector<uint8_t>> weightedByteVector;
+            std::vector<uint8_t> byteVector;
             if (storedValueType == FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING) {
                 const String * const rawString = reinterpret_cast<const String *>(binaryValue);
                 byteVector.reserve(rawString->size);
@@ -528,7 +528,7 @@ IpIntelligence::ResultsIpi::valuesAsWeightedUTF8StringListAt(
                 const uint8_t * const firstByte = reinterpret_cast<const uint8_t *>(valueAsString.c_str());
                 byteVector.assign(firstByte, firstByte + valueAsString.size());
             }
-            weightedByteVector.setValue(byteVector);
+            weightedByteVector.setValue(std::move(byteVector));
             weightedByteVector.setRawWeight(rawWeighting);
             values.push_back(std::move(weightedByteVector));
         },
