@@ -37,6 +37,7 @@
 #include <vector>
 #include "../Constants.hpp"
 #include "../../common/Base.hpp"
+#include "../../common/PoolWaits.hpp"
 #include "../../../src/common/threading.h"
 #include "../../../src/dd/hash/hash.h"
 
@@ -149,8 +150,11 @@ protected:
 	}
 
 	// Runs the threads and returns the number of times the file pool made a
-	// thread wait for its handle.
-	long readConcurrently(fiftyoneDegreesConfigHash config) {
+	// thread wait for its handle. With holdHandle true the test has the one
+	// handle until a thread has waited for it, so at least one always does.
+	long readConcurrently(
+		fiftyoneDegreesConfigHash config,
+		bool holdHandle) {
 		oneHandle(&config);
 		fiftyoneDegreesPropertiesRequired properties =
 			fiftyoneDegreesPropertiesDefault;
@@ -168,25 +172,41 @@ protected:
 		}
 		managerReady = true;
 
+		fiftyoneDegreesDataSetHash* dataSet =
+			fiftyoneDegreesDataSetHashGet(&manager);
+		fiftyoneDegreesPool* const pool = &dataSet->b.b.filePool.pool;
+		EXPECT_EQ(1, pool->count) <<
+			"The file pool should have one handle for every thread.";
+		fiftyoneDegreesPoolItem* held = nullptr;
+		if (holdHandle) {
+			held = fiftyoneDegreesPoolItemGet(pool, exception);
+			EXPECT_NE(nullptr, held);
+		}
+		const long before = poolWaits(pool);
+
 		std::atomic<int> failures(0);
 		std::atomic<int> withValues(0);
+		std::atomic<int> ended(0);
 		std::vector<std::thread> threads;
 		for (int t = 0; t < concurrentReadThreads; t++) {
-			threads.emplace_back(
-				&HashConcurrentReadTests::detectAndRead,
-				this,
-				&failures,
-				&withValues);
+			threads.emplace_back([this, &failures, &withValues, &ended]() {
+				detectAndRead(&failures, &withValues);
+				ended++;
+			});
+		}
+		if (held != nullptr) {
+			// If no thread ever waits they all end, and the caller's check on
+			// the waits fails.
+			while (poolWaits(pool) == before && ended < concurrentReadThreads) {
+				std::this_thread::yield();
+			}
+			fiftyoneDegreesPoolItemRelease(held);
 		}
 		for (std::thread& thread : threads) {
 			thread.join();
 		}
 
-		fiftyoneDegreesDataSetHash* dataSet =
-			fiftyoneDegreesDataSetHashGet(&manager);
-		EXPECT_EQ(1, dataSet->b.b.filePool.pool.count) <<
-			"The file pool should have one handle for every thread.";
-		const long waits = dataSet->b.b.filePool.pool.waits;
+		const long waits = poolWaits(pool);
 		fiftyoneDegreesDataSetHashRelease(dataSet);
 		printf("The file pool made threads wait %ld times\n", waits);
 
@@ -203,7 +223,7 @@ TEST_F(HashConcurrentReadTests, LowMemory_MoreThreadsThanHandles_EveryReadComple
 	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
 		GTEST_SKIP() << "A single threaded build has no threads to share.";
 	}
-	EXPECT_GT(readConcurrently(fiftyoneDegreesHashLowMemoryConfig), 0) <<
+	EXPECT_GT(readConcurrently(fiftyoneDegreesHashLowMemoryConfig, true), 0) <<
 		"LowMemory reads everything from the file, so threads should have "
 		"waited for the one handle.";
 }
@@ -212,5 +232,5 @@ TEST_F(HashConcurrentReadTests, Balanced_MoreThreadsThanHandles_EveryReadComplet
 	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
 		GTEST_SKIP() << "A single threaded build has no threads to share.";
 	}
-	readConcurrently(fiftyoneDegreesHashBalancedConfig);
+	readConcurrently(fiftyoneDegreesHashBalancedConfig, false);
 }

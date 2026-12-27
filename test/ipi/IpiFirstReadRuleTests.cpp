@@ -751,7 +751,11 @@ protected:
 				}
 			});
 		}
-		for (int r = 0; r < reloadsWhileReading; r++) {
+		// Reloads until a lookup has ended too, however long the threads take
+		// to start.
+		for (int r = 0;
+			r < reloadsWhileReading || (detections == 0 && failures == 0);
+			r++) {
 			reload(m, r % 2 == 0 ? renamed : good);
 			std::this_thread::sleep_for(
 				std::chrono::milliseconds(reloadPauseMilliseconds));

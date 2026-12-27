@@ -22,10 +22,10 @@
 
 #include "pch.h"
 #include "Base.hpp"
+#include "PoolWaits.hpp"
 #include <stdio.h>
 #include <sys/stat.h>
 #include <atomic>
-#include <chrono>
 #include <thread>
 #include <vector>
 
@@ -34,9 +34,6 @@
 #include "../../src/common/threading.h"
 
 // Note: fiftyone.h short names can't be used as conflicts with Pool class.
-
-// Time the only item stays in use while another thread waits for it.
-static const int waitMilliseconds = 100;
 
 // Items shared by more threads than there are items, and the gets each
 // thread makes.
@@ -412,7 +409,8 @@ TEST_F(Pool, PoolGetWaitsForRelease) {
 	// Act
 	std::atomic<void*> taken(nullptr);
 	std::atomic<bool> failed(false);
-	std::thread waiter([this, &taken, &failed]() {
+	std::atomic<bool> ended(false);
+	std::thread waiter([this, &taken, &failed, &ended]() {
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
 		fiftyoneDegreesPoolItem* waited = fiftyoneDegreesPoolItemGet(
 			&pool,
@@ -422,8 +420,13 @@ TEST_F(Pool, PoolGetWaitsForRelease) {
 			taken = waited->resource;
 			fiftyoneDegreesPoolItemRelease(waited);
 		}
+		ended = true;
 	});
-	std::this_thread::sleep_for(std::chrono::milliseconds(waitMilliseconds));
+	// The item is held until the thread waits for it, or ends without waiting,
+	// which the checks below then fail.
+	while (poolWaits(&pool) == 0 && ended == false) {
+		std::this_thread::yield();
+	}
 	const bool takenWhileInUse = taken.load() != nullptr;
 	void* const released = item->resource;
 	fiftyoneDegreesPoolItemRelease(item);
