@@ -21,6 +21,8 @@
  * ********************************************************************* */
  
 #include "pch.h"
+#include "Allocator.hpp"
+#include "../../src/common/Exceptions.hpp"
 #include "../../src/common/string.h"
 #include "../../src/common/status.h"
 #include "../../src/common/snprintf.h"
@@ -311,4 +313,50 @@ TEST(Status, Get_InvalidInput) {
     assertContains(message, "invalid");
     assertContains(message, "input value");
     free((void*)message);
+}
+
+/**
+ * Check that there is no message when there is no memory for one, whether or
+ * not the status is known.
+ */
+TEST(Status, Get_NoMemoryForMessage) {
+	LimitedAllocator allocator(0);
+	EXPECT_EQ(nullptr, fiftyoneDegreesStatusGetMessage(
+		FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+		NULL));
+	EXPECT_EQ(
+		nullptr,
+		testStatusGetMessageFromInteger(statusCodeNotKnown, NULL));
+}
+
+#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+/**
+ * Check that an exception has no message when there is no memory for it. The
+ * first allocation is the message of its status.
+ */
+TEST(Status, ExceptionMessage_NoMemory) {
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	FIFTYONE_DEGREES_EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+	for (int allocations : { 0, 1 }) {
+		LimitedAllocator allocator(allocations);
+		EXPECT_EQ(nullptr, fiftyoneDegreesExceptionGetMessage(exception));
+	}
+}
+#endif
+
+/**
+ * Check that a C++ exception has its status code when there is no memory for
+ * the message.
+ */
+TEST(Status, StatusCodeException_NoMemoryForMessage) {
+	using FiftyoneDegrees::Common::StatusCodeException;
+	LimitedAllocator allocator(0);
+	StatusCodeException withoutFile(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, withoutFile.getCode());
+	EXPECT_STREQ("", withoutFile.what());
+	StatusCodeException withFile(
+		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
+		fileName);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND, withFile.getCode());
+	EXPECT_STREQ("", withFile.what());
 }

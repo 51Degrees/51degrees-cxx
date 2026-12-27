@@ -50,4 +50,23 @@ protected:
 	const fiftyoneDegreesFreeFunction originalFree;
 };
 
+/**
+ * Has the library run out of memory after a number of allocations, until it
+ * goes out of scope.
+ */
+class LimitedAllocator : public Allocator {
+public:
+	LimitedAllocator(int allocations) :
+		Allocator(allocate, fiftyoneDegreesFree) {
+		remaining = allocations;
+		next = originalMalloc;
+	}
+private:
+	static void* FIFTYONE_DEGREES_CALL_CONV allocate(size_t size) {
+		return remaining-- > 0 ? next(size) : NULL;
+	}
+	static inline int remaining = 0;
+	static inline fiftyoneDegreesMallocFunction next = nullptr;
+};
+
 #endif
