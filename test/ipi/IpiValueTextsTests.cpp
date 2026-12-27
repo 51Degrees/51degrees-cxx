@@ -318,6 +318,8 @@ public:
 		Base::SetUp();
 		for (int i = 0; i < _IpiFileNamesLength && dataFilePath.empty(); i++) {
 			dataFilePath = GetFilePath(_dataFolderName, _IpiFileNames[i]);
+			isEnterprise =
+				string(_IpiFileNames[i]).find("Enterprise") != string::npos;
 		}
 		if (dataFilePath.empty()) {
 			GTEST_SKIP() << "No data file was found.";
@@ -354,6 +356,8 @@ public:
 
 protected:
 	string dataFilePath;
+	/** True if the name of the data file, not its folder, is Enterprise. */
+	bool isEnterprise = false;
 	fiftyoneDegreesResourceManager manager;
 	bool loaded = false;
 	Ipi::ConfigIpi config;
@@ -523,7 +527,7 @@ TEST_F(IpiValueTextsTests, EveryValueHasTheStreamForm) {
 	EXPECT_GT(counts.cppValues, 0u) << "The C++ should give some values.";
 	EXPECT_EQ(counts.cppValues, counts.readerValues) <<
 		"Every value should be read by the readers that give text.";
-	if (dataFilePath.find("Enterprise") != string::npos) {
+	if (isEnterprise) {
 		EXPECT_GT(counts.longTexts, 0u) <<
 			"Some text should be too long for the buffer on the stack.";
 	}
@@ -738,7 +742,7 @@ TEST_F(IpiValueTextsTests, AnAngleNumberIsRoundedAsItsText) {
 		fiftyoneDegreesResultsIpiFree(results);
 	}
 	// Only the Enterprise data file has properties stored as angles.
-	if (dataFilePath.find("Enterprise") != string::npos) {
+	if (isEnterprise) {
 		EXPECT_GT(cppNumbers, 0u) << "The C++ should give some angle numbers.";
 		EXPECT_GT(cNumbers, 0u) << "The C should give some angle numbers.";
 	}
@@ -785,59 +789,67 @@ TEST_F(IpiValueTextsTests, AnEmptyStringIsNotTheOneBefore) {
 			&cProperties,
 			memory.get(),
 			reader.length,
-			exception));
+			exception)) <<
+		"The data file should load with " << valueTextsPairProperty << ".";
+	const std::shared_ptr<fiftyoneDegreesResourceManager> shared(
+		&inMemory,
+		fiftyoneDegreesResourceManagerFree);
 
-	// The result of each address, in one set of results.
-	fiftyoneDegreesResultsIpi* const results =
-		fiftyoneDegreesResultsIpiCreate(&inMemory);
-	fiftyoneDegreesResultIpi* const items = results->items;
+	// The result of each address, in one set of results. The results are
+	// freed before the pair they point to, and before the manager.
 	vector<fiftyoneDegreesResultIpi> pair;
+	std::unique_ptr<
+		fiftyoneDegreesResultsIpi,
+		void (*)(fiftyoneDegreesResultsIpi*)> results(
+			fiftyoneDegreesResultsIpiCreate(shared.get()),
+			fiftyoneDegreesResultsIpiFree);
+	ASSERT_NE(nullptr, results);
+	const fiftyoneDegreesDataSetIpi* const dataSet =
+		(const fiftyoneDegreesDataSetIpi*)results->b.dataSet;
+	ASSERT_EQ(
+		0,
+		fiftyoneDegreesPropertiesGetRequiredPropertyIndexFromName(
+			dataSet->b.b.available,
+			valueTextsPairProperty)) <<
+		valueTextsPairProperty << " is not in the data file.";
 	for (const char* address : valueTextsPairAddresses) {
 		fiftyoneDegreesResultsIpiFromIpAddressString(
-			results,
+			results.get(),
 			address,
 			strlen(address),
 			exception);
 		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) << address;
-		EXPECT_EQ(1u, results->count);
+		ASSERT_EQ(1u, results->count) << address;
 		pair.push_back(results->items[0]);
 	}
 	results->items = pair.data();
 	results->count = (uint32_t)pair.size();
 
 	const fiftyoneDegreesWeightedItem* const values =
-		fiftyoneDegreesResultsIpiGetValues(results, 0, exception);
+		fiftyoneDegreesResultsIpiGetValues(results.get(), 0, exception);
 	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
-	EXPECT_EQ(2u, results->values.count);
-	if (values != nullptr && results->values.count == 2) {
-		((fiftyoneDegreesString*)values[1].item.data.ptr)->size = 0;
-		Ipi::ResultsIpi cppResults(
-			results,
-			std::shared_ptr<fiftyoneDegreesResourceManager>(
-				&inMemory,
-				[](fiftyoneDegreesResourceManager*) {}));
-		const auto strings = cppResults.getValuesAsWeightedStringList(
-			valueTextsPairProperty).getValue();
-		const auto utf8s = cppResults.getValuesAsWeightedUTF8StringList(
-			valueTextsPairProperty).getValue();
-		EXPECT_EQ(2u, strings.size());
-		EXPECT_EQ(2u, utf8s.size());
-		if (strings.size() == 2 && utf8s.size() == 2) {
-			EXPECT_FALSE(utf8s[0].getValue().empty());
-			for (size_t i = 0; i < 2; i++) {
-				EXPECT_EQ(bytesOf(strings[i].getValue()), utf8s[i].getValue())
-					<< i;
-			}
-			EXPECT_TRUE(utf8s[1].getValue().empty());
-		}
-		// The C++ results free the C results, which own the first items.
-		results->items = items;
-		results->count = 1;
+	ASSERT_NE(nullptr, values);
+	ASSERT_EQ(2u, results->values.count);
+	((fiftyoneDegreesString*)values[1].item.data.ptr)->size = 0;
+
+	// The C++ results free the C results.
+	Ipi::ResultsIpi cppResults(results.get(), shared);
+	results.release();
+	const auto strings =
+		cppResults.getValuesAsWeightedStringList(valueTextsPairProperty);
+	const auto utf8s =
+		cppResults.getValuesAsWeightedUTF8StringList(valueTextsPairProperty);
+	ASSERT_TRUE(strings.hasValue());
+	ASSERT_TRUE(utf8s.hasValue());
+	const auto stringValues = strings.getValue();
+	const auto utf8Values = utf8s.getValue();
+	ASSERT_EQ(2u, stringValues.size());
+	ASSERT_EQ(2u, utf8Values.size());
+	EXPECT_FALSE(utf8Values[0].getValue().empty());
+	for (size_t i = 0; i < 2; i++) {
+		EXPECT_EQ(
+			bytesOf(stringValues[i].getValue()),
+			utf8Values[i].getValue()) << i;
 	}
-	else {
-		results->items = items;
-		results->count = 1;
-		fiftyoneDegreesResultsIpiFree(results);
-	}
-	fiftyoneDegreesResourceManagerFree(&inMemory);
+	EXPECT_TRUE(utf8Values[1].getValue().empty());
 }
