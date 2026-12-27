@@ -40,9 +40,12 @@ static StatusCode replace(
 
 	// Switch the active data set for the new one. If there is not enough
 	// memory to do so, the data set in use stays, and the replacement is
-	// freed with the engine's free method, which frees all it holds.
-	ResourceReplace(manager, replacement, &replacement->handle);
-	if (replacement->handle == NULL) {
+	// freed with the engine's free method, which frees all it holds. Once it
+	// is in use another reload can free the replacement, so nothing reads it.
+	if (ResourceReplace(
+		manager,
+		replacement,
+		&replacement->handle) == false) {
 		freeDataSet(replacement);
 		return INSUFFICIENT_MEMORY;
 	}

@@ -48,6 +48,9 @@
     <ClCompile Include="..\..\..\test\common\EngineTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\test\common\DataSetReloadTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\test\common\EnumFromInteger.c">
       <Filter>Source Files</Filter>
     </ClCompile>
