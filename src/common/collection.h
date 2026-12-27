@@ -900,7 +900,8 @@ EXTERNAL fiftyoneDegreesStatusCode fiftyoneDegreesCollectionHeldApply(
  * @param buffer of at least the scan buffer size
  * @param position in the data file of the first record
  * @param count number of records
- * @param recordBytes size of each record
+ * @param recordBytes size of each record. Corrupt data is returned when there
+ * are records and the size is zero or larger than the scan buffer.
  * @param method called for each record
  * @param state provided to the method
  * @return the status of reading the records

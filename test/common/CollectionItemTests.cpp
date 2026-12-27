@@ -148,3 +148,52 @@ TEST(CollectionItemTests, Search_NothingBetweenTheKeys_ItemHoldsNothing) {
 	EXPECT_EQ(nullptr, item.handle);
 	EXPECT_EQ(nullptr, item.collection);
 }
+
+#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
+
+/** Counts the records of a scan. */
+static void countRecord(void *state, const byte *record) {
+	(void)record;
+	(*(uint32_t*)state)++;
+}
+
+/**
+ * Test that a scan calls the method for each record of a size the buffer
+ * holds, and refuses any other size.
+ */
+TEST(CollectionItemTests, Scan_RecordMustFitTheBuffer) {
+	const uint32_t bufferBytes =
+		FIFTYONE_DEGREES_COLLECTION_HELD_SCAN_BUFFER_BYTES;
+	std::vector<byte> bytes(bufferBytes * 2 + 2);
+	std::vector<byte> buffer(bufferBytes);
+	FileHandle file("collection-scan-test", bytes.data(), bytes.size(), 1);
+	ASSERT_TRUE(file.isOpen());
+	const struct {
+		uint32_t recordBytes;
+		uint32_t count;
+		fiftyoneDegreesStatusCode status;
+	} cases[] = {
+		{ 1, bufferBytes + 1, FIFTYONE_DEGREES_STATUS_SUCCESS },
+		{ bufferBytes, 2, FIFTYONE_DEGREES_STATUS_SUCCESS },
+		{ 0, 0, FIFTYONE_DEGREES_STATUS_SUCCESS },
+		{ 0, 1, FIFTYONE_DEGREES_STATUS_CORRUPT_DATA },
+		{ bufferBytes + 1, 1, FIFTYONE_DEGREES_STATUS_CORRUPT_DATA },
+		{ UINT32_MAX, 1, FIFTYONE_DEGREES_STATUS_CORRUPT_DATA },
+	};
+	for (const auto &c : cases) {
+		uint32_t records = 0;
+		EXPECT_EQ(c.status, fiftyoneDegreesCollectionHeldScan(
+			file.getFile(),
+			buffer.data(),
+			0,
+			c.count,
+			c.recordBytes,
+			countRecord,
+			&records)) << c.recordBytes << " bytes";
+		EXPECT_EQ(
+			c.status == FIFTYONE_DEGREES_STATUS_SUCCESS ? c.count : 0,
+			records) << c.recordBytes << " bytes";
+	}
+}
+
+#endif

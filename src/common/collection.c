@@ -1592,6 +1592,11 @@ StatusCode fiftyoneDegreesCollectionHeldScan(
 	if (count == 0) {
 		return SUCCESS;
 	}
+	// The buffer must hold at least one record of at least one byte.
+	if (recordBytes == 0 ||
+		recordBytes > FIFTYONE_DEGREES_COLLECTION_HELD_SCAN_BUFFER_BYTES) {
+		return CORRUPT_DATA;
+	}
 	if (FileSeek(file, (FileOffset)position, SEEK_SET) != 0) {
 		return COLLECTION_FILE_SEEK_FAIL;
 	}
