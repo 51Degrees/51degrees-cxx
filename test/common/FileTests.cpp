@@ -567,6 +567,63 @@ TEST_F(File, FileCopy) {
 	removeFile(copiedFileName);
 }
 
+#ifndef _WIN32
+/** Sets the umask of the process until it goes out of scope. */
+class Umask {
+public:
+	Umask(mode_t mask) : original(umask(mask)) {}
+	~Umask() { umask(original); }
+private:
+	mode_t original;
+};
+
+/** Gets the permissions of a file. */
+static int permissionsOf(const char *path) {
+	struct stat details;
+	EXPECT_EQ(0, stat(path, &details)) << path;
+	return details.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO);
+}
+
+/**
+ * Check that a written file has the permissions the umask gives, that only
+ * the owner can write to a copy or a temp file, and that the umask is kept.
+ */
+TEST_F(File, Permissions_FollowUmask) {
+	struct {
+		mode_t mask;
+		int written;
+		int copied;
+	} testData[] = {
+		{ 0, 0666, 0644 },
+		{ 0002, 0664, 0644 },
+		{ 0022, 0644, 0644 },
+		{ 0027, 0640, 0640 },
+		{ 0077, 0600, 0600 }
+	};
+	const std::string written = testProcessName("permissions-written");
+	const std::string copied = testProcessName("permissions-copied");
+	char temp[FIFTYONE_DEGREES_FILE_MAX_PATH];
+	for (const auto &data : testData) {
+		Umask mask(data.mask);
+		createFile(written.c_str());
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_SUCCESS,
+			fiftyoneDegreesFileCopy(fileName, copied.c_str()));
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_SUCCESS,
+			fiftyoneDegreesFileNewTempFile(
+				fileName, NULL, 0, temp, sizeof(temp)));
+		EXPECT_EQ(data.written, permissionsOf(written.c_str())) << data.mask;
+		EXPECT_EQ(data.copied, permissionsOf(copied.c_str())) << data.mask;
+		EXPECT_EQ(data.copied, permissionsOf(temp)) << data.mask;
+		EXPECT_EQ(data.mask, umask(data.mask));
+		removeFile(written.c_str());
+		removeFile(copied.c_str());
+		removeFile(temp);
+	}
+}
+#endif
+
 /**
  * Check that a file which is already open elsewhere with write access can
  * still be opened for reading without an error. This reproduces the scenario

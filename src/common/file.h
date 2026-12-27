@@ -274,6 +274,7 @@ EXTERNAL fiftyoneDegreesStatusCode fiftyoneDegreesFileOpen(
 
 /**
  * Writes binary data to the file path provided, closing the file once finished.
+ * A new file has the permissions the process gives the files it creates.
  * @param fileName full path to the file to write to
  * @param data binary data to write
  * @param length the number of bytes in the data to be written
@@ -289,6 +290,9 @@ EXTERNAL fiftyoneDegreesStatusCode fiftyoneDegreesFileWrite(
  * creating or copying the file, then the appropriate status code will be
  * returned. If the status code is anything other than
  * #FIFTYONE_DEGREES_STATUS_SUCCESS then the new file will not exist.
+ *
+ * Except on Windows, only the owner of the new file can write to it. Others
+ * can read it if the umask of the process lets them.
  * @param source path to the file to copy
  * @param destination path to the file to create
  * @return the result of the copy operation
