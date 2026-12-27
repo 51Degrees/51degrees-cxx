@@ -371,8 +371,9 @@ StringBuilder* fiftyoneDegreesStringBuilderAddStringValue(
 			break;
 		}
 		case FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB: {
-			fiftyoneDegreesWriteWkbAsWktToStringBuilder(
+			WriteWkbOfSizeAsWktToStringBuilder(
 				&value->byteArrayValue.firstByte,
+				value->byteArrayValue.size,
 				FIFTYONE_DEGREES_WKBToT_REDUCTION_NONE,
 				decimalPlaces,
 				builder,
@@ -380,8 +381,9 @@ StringBuilder* fiftyoneDegreesStringBuilderAddStringValue(
 			break;
 		}
 		case FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB_R: {
-			fiftyoneDegreesWriteWkbAsWktToStringBuilder(
+			WriteWkbOfSizeAsWktToStringBuilder(
 				&value->byteArrayValue.firstByte,
+				value->byteArrayValue.size,
 				FIFTYONE_DEGREES_WKBToT_REDUCTION_SHORT,
 				decimalPlaces,
 				builder,

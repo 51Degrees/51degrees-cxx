@@ -157,7 +157,9 @@ typedef double (*DoubleReader)(const RawValueReader *rawReader, const byte **wkb
 typedef struct num_reader_t {
     const char *name;
     IntReader readInt[2]; // by IntPurpose
+    size_t intBytes[2]; // bytes each of readInt reads
     DoubleReader readDouble[4]; // by coord index
+    size_t doubleBytes; // bytes each of readDouble reads
 } NumReader;
 
 static uint32_t readFullInteger(
@@ -176,12 +178,14 @@ static const NumReader NUM_READER_STANDARD = {
         readFullInteger,
         readFullInteger,
     },
+    { 4, 4 },
     {
         readFullDouble,
         readFullDouble,
         readFullDouble,
         readFullDouble,
     },
+    8,
 };
 
 static uint32_t readSingleUByte(
@@ -211,12 +215,14 @@ static const NumReader NUM_READER_REDUCED_SHORT = {
         readSingleUByte,
         readUShort,
     },
+    { 1, 2 },
     {
         readShortAzimuth,
         readShortDeclination,
         readShortAzimuth,
         readShortDeclination,
     },
+    2,
 };
 
 static const NumReader *selectNumReader(const WkbtotReductionMode reductionMode) {
@@ -234,8 +240,20 @@ typedef struct {
     bool isSeparated;
 } OutputState;
 
+/**
+ * The most geometries that can be inside each other, counting the outermost.
+ * Each level uses the stack, and only a collection can hold any number.
+ */
+#define MAX_GEOMETRY_DEPTH 32
+
+/**
+ * The size of a geometry whose caller doesn't know it, which every read fits.
+ */
+#define UNKNOWN_GEOMETRY_SIZE SIZE_MAX
+
 typedef struct {
-    const byte *binaryBuffer;
+    const byte *binaryBuffer; // next byte to read
+    size_t remaining; // bytes left to read, or UNKNOWN_GEOMETRY_SIZE
     OutputState output;
 
     CoordMode coordMode;
@@ -245,18 +263,60 @@ typedef struct {
     const NumReader * const numReader;
 
     DecimalPlacesType const decimalPlaces;
+    int depth; // geometries being read, each inside the one before
+    bool failed; // true once the geometry can't be read any further
     Exception * const exception;
 } ProcessingContext;
+
+/**
+ * Stops the reading of the geometry. The flag stops it whether or not there is
+ * an exception to show the failure.
+ */
+static void fail(
+    ProcessingContext * const context,
+    const StatusCode status) {
+
+    Exception * const exception = context->exception;
+    (void)exception; // Not used when exceptions are disabled.
+    (void)status;
+    context->failed = true;
+    EXCEPTION_SET(status);
+}
+
+/**
+ * True if the geometry holds the bytes about to be read, which are then
+ * counted as read. Fails the geometry otherwise.
+ */
+static bool takeBytes(
+    ProcessingContext * const context,
+    const size_t bytes) {
+
+    if (context->remaining == UNKNOWN_GEOMETRY_SIZE) {
+        return true;
+    }
+    if (bytes > context->remaining) {
+        fail(context, CORRUPT_DATA);
+        return false;
+    }
+    context->remaining -= bytes;
+    return true;
+}
 
 static uint32_t readInt(
     ProcessingContext * const context,
     const IntPurpose purpose) {
 
+    if (takeBytes(context, context->numReader->intBytes[purpose]) == false) {
+        return 0;
+    }
     return context->numReader->readInt[purpose](
         context->rawValueReader,
         &context->binaryBuffer);
 }
 
+/**
+ * Reads a coordinate, whose bytes the caller has taken.
+ */
 static double readDouble(
     ProcessingContext * const context,
     const CoordIndexType coordIndex) {
@@ -305,9 +365,6 @@ static void withParenthesesIterate(
     const LoopVisitor visitor,
     const uint32_t count) {
 
-    Exception * const exception = context->exception;
-    (void)exception; // Not used when exceptions are disabled.
-
     StringBuilderAddChar(context->output.stringBuilder, '(');
     context->output.isSeparated = true;
     for (uint32_t i = 0; i < count; i++) {
@@ -316,7 +373,7 @@ static void withParenthesesIterate(
             context->output.isSeparated = true;
         }
         visitor(context);
-        if (EXCEPTION_FAILED) {
+        if (context->failed) {
             return;
         }
     }
@@ -327,6 +384,12 @@ static void withParenthesesIterate(
 static void handlePointSegment(
     ProcessingContext * const context) {
 
+    if (takeBytes(
+        context,
+        context->coordMode.dimensionsCount *
+            context->numReader->doubleBytes) == false) {
+        return;
+    }
     for (CoordIndexType i = 0; i < context->coordMode.dimensionsCount; i++) {
         if (i) {
             StringBuilderAddChar(context->output.stringBuilder, ' ');
@@ -343,6 +406,9 @@ static void handleLoop(
     const LoopVisitor visitor) {
 
     const uint32_t count = readInt(context, IntPurpose_LoopCount);
+    if (context->failed) {
+        return;
+    }
     if (count) {
         withParenthesesIterate(context, visitor, count);
     } else {
@@ -513,10 +579,15 @@ static const GeometryParser * const GEOMETRIES[] = {
 static void updateWkbByteOrder(
     ProcessingContext * const context) {
 
+    if (takeBytes(context, 1) == false) {
+        return;
+    }
     const ByteOrder newByteOrder = *context->binaryBuffer;
     context->binaryBuffer++;
 
-    if (newByteOrder == context->wkbByteOrder) {
+    // There is no reader until the first byte order is known.
+    if (context->rawValueReader != NULL &&
+        newByteOrder == context->wkbByteOrder) {
         return;
     }
     context->wkbByteOrder = newByteOrder;
@@ -533,9 +604,20 @@ static void handleGeometry(
     ProcessingContext * const context,
     const bool typeIsKnown) {
 
+    if (context->depth >= MAX_GEOMETRY_DEPTH) {
+        fail(context, CORRUPT_DATA);
+        return;
+    }
+
     updateWkbByteOrder(context);
+    if (context->failed) {
+        return;
+    }
 
     const uint32_t geometryTypeFull = readInt(context, IntPurpose_WkbType);
+    if (context->failed) {
+        return;
+    }
     const uint32_t coordType = geometryTypeFull / 1000;
     const uint32_t geometryCode = geometryTypeFull % 1000;
 
@@ -544,9 +626,7 @@ static void handleGeometry(
     static size_t const GeometriesCount =
         sizeof(GEOMETRIES) / sizeof(GEOMETRIES[0]);
     if (coordType >= CoordModesCount || geometryCode >= GeometriesCount) {
-        Exception * const exception = context->exception;
-        (void)exception; // Not used when exceptions are disabled.
-        EXCEPTION_SET(UNKNOWN_GEOMETRY);
+        fail(context, UNKNOWN_GEOMETRY);
         return;
     }
 
@@ -562,17 +642,17 @@ static void handleGeometry(
         ? handleKnownGeometry
         : parser->childParser);
     if (!visitor) {
-        Exception * const exception = context->exception;
-        (void)exception; // Not used when exceptions are disabled.
-        EXCEPTION_SET(RESERVED_GEOMETRY);
+        fail(context, RESERVED_GEOMETRY);
         return;
     }
 
+    context->depth++;
     if (parser->hasChildCount) {
         handleLoop(context, visitor);
     } else {
         withParenthesesIterate(context, visitor, 1);
     }
+    context->depth--;
 }
 
 static void handleUnknownGeometry(
@@ -589,6 +669,7 @@ static void handleKnownGeometry(
 
 static void handleWKBRoot(
     const byte *binaryBuffer,
+    const size_t size,
     const WkbtotReductionMode reductionMode,
     StringBuilder * const stringBuilder,
     DecimalPlacesType const decimalPlaces,
@@ -596,18 +677,21 @@ static void handleWKBRoot(
 
     ProcessingContext context = {
         binaryBuffer,
+        size,
         {
             stringBuilder,
             true,
         },
 
         CoordModes[0],
-        ~*binaryBuffer,
+        ByteOrder_XDR, // set with the reader below by the first byte
         getMachineByteOrder(),
         NULL,
         selectNumReader(reductionMode),
 
         decimalPlaces,
+        0,
+        false,
         exception,
     };
 
@@ -624,6 +708,24 @@ void fiftyoneDegreesWriteWkbAsWktToStringBuilder(
 
     handleWKBRoot(
         wellKnownBinary,
+        UNKNOWN_GEOMETRY_SIZE,
+        reductionMode,
+        builder,
+        decimalPlaces,
+        exception);
+}
+
+void fiftyoneDegreesWriteWkbOfSizeAsWktToStringBuilder(
+    unsigned const char * const wellKnownBinary,
+    const size_t size,
+    const WkbtotReductionMode reductionMode,
+    const DecimalPlacesType decimalPlaces,
+    fiftyoneDegreesStringBuilder * const builder,
+    fiftyoneDegreesException * const exception) {
+
+    handleWKBRoot(
+        wellKnownBinary,
+        size,
         reductionMode,
         builder,
         decimalPlaces,
@@ -642,6 +744,7 @@ fiftyoneDegreesWkbtotResult fiftyoneDegreesConvertWkbToWkt(
 
     handleWKBRoot(
         wellKnownBinary,
+        UNKNOWN_GEOMETRY_SIZE,
         reductionMode,
         &stringBuilder,
         decimalPlaces,
