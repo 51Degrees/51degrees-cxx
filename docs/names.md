@@ -62,7 +62,9 @@ workflow of this repository reads a secret by name.
 
 The C preprocessor macros of the libraries, which start `FIFTYONE_DEGREES_`,
 are identifiers in the code and are described in the
-[common library README](../src/common/README.md#build-options).
+[common library README](../src/common/README.md#build-options), and the
+limits of the scan filter in the
+[Device Detection README](dd/README.md#build-options).
 
 ## Names other tools define
 
