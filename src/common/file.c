@@ -584,7 +584,7 @@ static bool isFileInUse(const char *pathName) {
 							fdPath,
 							ent2->d_name) >= 0) {
 							ssize_t written =
-								readlink(linkFile, linkPath, FILE_MAX_PATH);
+								readlink(linkFile, linkPath, FILE_MAX_PATH - 1);
 							if (written >= 0) {
 								linkPath[written] = '\0';
 								size_t linkPathLen = strlen(linkPath);
