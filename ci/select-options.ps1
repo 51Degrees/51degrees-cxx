@@ -28,7 +28,8 @@ $Standard = @(
 # Left to the branch and release builds. The Debug builds are repeated by
 # another entry, Ubuntu_x64_Debug by the sanitizer build and Ubuntu_x86_Debug
 # by Ubuntu_x86_Release. Only five macOS jobs run at once across the
-# organisation, and the releases need them.
+# organisation, and the releases need them, so a pull request has the one job
+# in .github/workflows/macos.yml instead.
 $FullOnly = @('Ubuntu_x64_Debug', 'Ubuntu_x86_Debug', 'Mac_arm64_Debug')
 
 # A product's source. Its other paths hold tests, examples, tools and data.

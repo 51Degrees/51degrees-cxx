@@ -11,8 +11,11 @@ on:
       - 'src/**'
       - 'test/**'
       - 'examples/**'
+      - 'tools/**'
       - 'CMakeLists.txt'
       - 'cmake/**'
+      - 'data'
+      - '.gitmodules'
       - '.github/workflows/macos.yml'
   workflow_dispatch:
 
