@@ -159,17 +159,27 @@ struct ValueTextsCounts {
 	uint32_t weighted = 0;
 	uint32_t exponents = 0;
 	uint32_t cppValues = 0;
+	uint32_t readerValues = 0;
+	uint32_t longTexts = 0;
+};
+
+/** The text of a value on its own, and its weight as it is stored. */
+struct ValueTextsItem {
+	string text;
+	uint32_t rawWeighting;
 };
 
 /**
  * The text of each value of the property, written as the C++ wrote it with a
- * stream from the text of the stored value. Returns false when the results
- * give no values for the property.
+ * stream from the text of the stored value. Adds the text and the weight of
+ * each to plain. Returns false when the results give no values for the
+ * property.
  */
 static bool valueTextsStreamed(
 	fiftyoneDegreesResultsIpi* results,
 	const int index,
 	vector<string>& texts,
+	vector<ValueTextsItem>& plain,
 	ValueTextsCounts& counts) {
 	FIFTYONE_DEGREES_EXCEPTION_CREATE;
 	const fiftyoneDegreesDataSetIpi* dataSet =
@@ -220,6 +230,7 @@ static bool valueTextsStreamed(
 		std::stringstream stream;
 		stream << buffer.data();
 		const uint32_t raw = items[i].rawWeighting;
+		plain.push_back({ stream.str(), raw });
 		if (count > 1 || raw != FIFTYONE_DEGREES_WEIGHTED_ITEM_MAX_WEIGHT) {
 			const double weight = static_cast<double>(raw) /
 				static_cast<double>(FIFTYONE_DEGREES_WEIGHTED_ITEM_MAX_WEIGHT);
@@ -397,6 +408,50 @@ protected:
 	}
 
 	/**
+	 * Reads the property with each of the four C++ readers that give text,
+	 * and expects the text and the weight of every value.
+	 */
+	static void expectReaders(
+		Ipi::ResultsIpi& results,
+		const string& name,
+		const vector<ValueTextsItem>& expected,
+		const char* address,
+		ValueTextsCounts& counts) {
+		SCOPED_TRACE(string(address) + " " + name);
+		const auto strings =
+			results.getValuesAsWeightedStringList(name).getValue();
+		const auto wkts = results.getValuesAsWeightedWKTStringList(
+			name,
+			fiftyoneDegreesDefaultWktDecimalPlaces).getValue();
+		const auto utf8s =
+			results.getValuesAsWeightedUTF8StringList(name).getValue();
+		ASSERT_EQ(expected.size(), strings.size());
+		ASSERT_EQ(expected.size(), wkts.size());
+		ASSERT_EQ(expected.size(), utf8s.size());
+		for (size_t i = 0; i < expected.size(); i++) {
+			const string& text = expected[i].text;
+			const uint32_t raw = expected[i].rawWeighting;
+			EXPECT_EQ(text, strings[i].getValue()) << i;
+			EXPECT_EQ(raw, strings[i].getRawWeight()) << i;
+			EXPECT_EQ(text, wkts[i].getValue()) << i;
+			EXPECT_EQ(raw, wkts[i].getRawWeight()) << i;
+			EXPECT_EQ(bytesOf(text), utf8s[i].getValue()) << i;
+			EXPECT_EQ(raw, utf8s[i].getRawWeight()) << i;
+			counts.readerValues++;
+			if (text.size() >= valueTextsStackBytes) {
+				counts.longTexts++;
+			}
+		}
+
+		// Only gives a value where the property has one.
+		const auto single = results.getValueAsUTF8String(name);
+		ASSERT_EQ(expected.size() == 1, single.hasValue());
+		if (single.hasValue()) {
+			EXPECT_EQ(bytesOf(expected[0].text), single.getValue());
+		}
+	}
+
+	/**
 	 * Reads every property for the evidence through the C function and the
 	 * C++ results, and expects both to give the text written here.
 	 */
@@ -411,7 +466,9 @@ protected:
 		const int count = requiredCount(results);
 		for (int i = 0; i < count; i++) {
 			vector<string> expected;
-			const bool found = valueTextsStreamed(results, i, expected, counts);
+			vector<ValueTextsItem> plain;
+			const bool found =
+				valueTextsStreamed(results, i, expected, plain, counts);
 			vector<string> actual;
 			bool inBuffer = false;
 			EXPECT_EQ(found, valueTextsFromC(
@@ -430,6 +487,12 @@ protected:
 				EXPECT_EQ(expected, values.getValue()) << item.value << " " <<
 					nameOf(results, i);
 				counts.cppValues += (uint32_t)values.getValue().size();
+				expectReaders(
+					*cppResults,
+					nameOf(results, i),
+					plain,
+					item.value,
+					counts);
 			}
 		}
 		fiftyoneDegreesResultsIpiFree(results);
@@ -458,10 +521,17 @@ TEST_F(IpiValueTextsTests, EveryValueHasTheStreamForm) {
 	}
 	EXPECT_GT(counts.values, 0u) << "Some property should have a value.";
 	EXPECT_GT(counts.cppValues, 0u) << "The C++ should give some values.";
+	EXPECT_EQ(counts.cppValues, counts.readerValues) <<
+		"Every value should be read by the readers that give text.";
+	if (dataFilePath.find("Enterprise") != string::npos) {
+		EXPECT_GT(counts.longTexts, 0u) <<
+			"Some text should be too long for the buffer on the stack.";
+	}
 	std::cout << "Compared " << counts.values << " values from " <<
 		counts.lookups << " lookups, " << counts.weighted <<
 		" with a weight and " << counts.exponents <<
-		" of those with an exponent.\n";
+		" of those with an exponent, and " << counts.longTexts <<
+		" too long for the buffer on the stack.\n";
 }
 
 TEST_F(IpiValueTextsTests, TheTextIsTheSameInEveryBuffer) {
