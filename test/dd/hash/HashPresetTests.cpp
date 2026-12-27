@@ -321,6 +321,8 @@ protected:
 	}
 };
 
+// A memory only build reads nothing from the file, so it holds no collection.
+#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 TEST_F(HashPresetTests, HighPerformanceNamingSomeHoldsOnlyWhatTheyRead) {
 	for (const std::string& path : paths) {
 		if (findNames(path) == false) {
@@ -374,6 +376,7 @@ TEST_F(HashPresetTests, HighPerformanceNamingSomeHoldsOnlyWhatTheyRead) {
 		}
 	}
 }
+#endif
 
 TEST_F(HashPresetTests, HighPerformanceWithoutTheFlagLoadsEverything) {
 	for (const std::string& path : paths) {
@@ -431,6 +434,7 @@ TEST_F(HashPresetTests, HighPerformanceChangesNothingWhenNoneOrEveryIsNamed) {
 	}
 }
 
+#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 TEST_F(HashPresetTests, ACustomConfigurationHoldsOnlyWhenTheFlagIsSet) {
 	const fiftyoneDegreesConfigHash* shapes[] = {
 		&fiftyoneDegreesHashLowMemoryConfig,
@@ -454,6 +458,7 @@ TEST_F(HashPresetTests, ACustomConfigurationHoldsOnlyWhenTheFlagIsSet) {
 		}
 	}
 }
+#endif
 
 TEST_F(HashPresetTests, TheFlagChangesNothingWhenEverythingIsInMemory) {
 	for (const std::string& path : paths) {
