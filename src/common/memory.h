@@ -192,7 +192,8 @@ EXTERNAL void fiftyoneDegreesMemoryTrackingStartMeasuring();
  * allocate while a size function measures. Set it only while no thread
  * measures.
  */
-EXTERNAL_VAR void (*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void);
+EXTERNAL_VAR void (FIFTYONE_DEGREES_CALL_CONV
+	*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void);
 
 /**
  * Stops the measurement #fiftyoneDegreesMemoryTrackingStartMeasuring started.

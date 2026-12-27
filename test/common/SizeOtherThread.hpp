@@ -62,7 +62,7 @@ static int otherThreadMeasurements = 0;
  * thread allocate a block, and waits for it, so the block is always allocated
  * during the measurement, however the host schedules the two threads.
  */
-static void allocateOnOtherThread() {
+static void FIFTYONE_DEGREES_CALL_CONV allocateOnOtherThread() {
 	otherThreadMeasurements++;
 	if (otherThreadBlock != nullptr) {
 		return;

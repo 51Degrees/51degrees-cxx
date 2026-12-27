@@ -409,7 +409,7 @@ TEST_F(Pool, PoolGetWaitsForRelease) {
 	// Act
 	std::atomic<void*> taken(nullptr);
 	std::atomic<bool> failed(false);
-	std::atomic<bool> ended(false);
+	std::atomic<int> ended(0);
 	std::thread waiter([this, &taken, &failed, &ended]() {
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
 		fiftyoneDegreesPoolItem* waited = fiftyoneDegreesPoolItemGet(
@@ -420,13 +420,12 @@ TEST_F(Pool, PoolGetWaitsForRelease) {
 			taken = waited->resource;
 			fiftyoneDegreesPoolItemRelease(waited);
 		}
-		ended = true;
+		ended++;
 	});
 	// The item is held until the thread waits for it, or ends without waiting,
 	// which the checks below then fail.
-	while (poolWaits(&pool) == 0 && ended == false) {
-		std::this_thread::yield();
-	}
+	EXPECT_TRUE(untilPoolWait(&pool, 0, ended, 1)) <<
+		"The pool didn't count a thread that waits.";
 	const bool takenWhileInUse = taken.load() != nullptr;
 	void* const released = item->resource;
 	fiftyoneDegreesPoolItemRelease(item);

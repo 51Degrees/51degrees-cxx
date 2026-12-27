@@ -195,9 +195,9 @@ protected:
 		if (held != nullptr) {
 			// If no thread ever waits they all end, and the caller's check on
 			// the waits fails.
-			while (poolWaits(pool) == before && ended < concurrentReadThreads) {
-				std::this_thread::yield();
-			}
+			EXPECT_TRUE(untilPoolWait(
+				pool, before, ended, concurrentReadThreads)) <<
+				"The pool didn't count a thread that waits.";
 			fiftyoneDegreesPoolItemRelease(held);
 		}
 		for (std::thread& thread : threads) {

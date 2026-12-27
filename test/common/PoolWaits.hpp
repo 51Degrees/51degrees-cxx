@@ -23,6 +23,9 @@
 #ifndef FIFTYONE_DEGREES_TEST_POOL_WAITS_HPP
 #define FIFTYONE_DEGREES_TEST_POOL_WAITS_HPP
 
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include "../../src/common/pool.h"
 #include "../../src/common/threading.h"
 
@@ -40,6 +43,33 @@ static inline long poolWaits(fiftyoneDegreesPool* pool) {
 	(void)pool;
 	return 0;
 #endif
+}
+
+/**
+ * Waits until the pool has made another thread wait for an item, or all the
+ * threads have ended. It gives up after two minutes, which is far longer than
+ * any thread needs, so a wait that is never counted fails the test instead of
+ * hanging it.
+ * @param pool the threads get items from
+ * @param before poolWaits before the threads started
+ * @param ended number of threads that have ended
+ * @param threads number of threads started
+ * @return false if it gave up
+ */
+static inline bool untilPoolWait(
+	fiftyoneDegreesPool* pool,
+	long before,
+	const std::atomic<int>& ended,
+	int threads) {
+	const auto stop = std::chrono::steady_clock::now() +
+		std::chrono::minutes(2);
+	while (poolWaits(pool) == before && ended < threads) {
+		if (std::chrono::steady_clock::now() > stop) {
+			return false;
+		}
+		std::this_thread::yield();
+	}
+	return true;
 }
 
 #endif

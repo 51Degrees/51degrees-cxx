@@ -429,7 +429,8 @@ size_t fiftyoneDegreesUnsetMemoryTracking() {
 	return memAlloced;
 }
 
-void (*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void) = NULL;
+void (FIFTYONE_DEGREES_CALL_CONV
+	*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void) = NULL;
 
 void fiftyoneDegreesMemoryTrackingStartMeasuring() {
 	ensureSetUp();
