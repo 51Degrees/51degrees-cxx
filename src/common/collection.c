@@ -1255,7 +1255,11 @@ long fiftyoneDegreesCollectionBinarySearch(
 		lower = lowerKey.index,
 		middle;
 	int comparisonResult;
+	// The caller can release the item whatever is found, so one that no get
+	// sets must hold nothing.
 	DataReset(&item->data);
+	item->handle = NULL;
+	item->collection = NULL;
 	while (lower <= upper) {
 
 		// Get the middle index for the next item to be compared.

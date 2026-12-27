@@ -121,3 +121,30 @@ TEST(CollectionItemTests, Search_ComparerFails_ItemIsReleased) {
 		EXPECT_EQ(0, counter.held) << "Failed at " << failAt;
 	}
 }
+
+/**
+ * Test that a search with nothing between its keys gives an item that holds
+ * nothing, so that the caller can release it.
+ */
+TEST(CollectionItemTests, Search_NothingBetweenTheKeys_ItemHoldsNothing) {
+	CollectionItemCounter counter;
+	int other = 0;
+	fiftyoneDegreesCollectionItem item;
+	item.handle = &other;
+	item.collection = (const fiftyoneDegreesCollection*)&other;
+	uint32_t failAt = UINT32_MAX;
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	EXPECT_EQ(-1, fiftyoneDegreesCollectionBinarySearch(
+		&counter.collection,
+		&item,
+		{ 2 },
+		{ 1 },
+		CollectionKeyType_Integer,
+		&failAt,
+		compareOrFail,
+		exception));
+	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+	EXPECT_EQ(nullptr, item.data.ptr);
+	EXPECT_EQ(nullptr, item.handle);
+	EXPECT_EQ(nullptr, item.collection);
+}
