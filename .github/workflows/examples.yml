@@ -33,7 +33,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runners are few, so a pull request into rc leaves macOS out.
+        # macOS runners are few, so a pull request into rc leaves macOS out
+        # here, and macos.yml builds the examples there without running them.
         # The nightly, the release pull request into main and a manual run
         # include it.
         os: ${{ fromJSON((github.event_name == 'pull_request' && github.base_ref == 'rc') && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
@@ -67,8 +68,8 @@ jobs:
           New-Item -ItemType Directory build | Out-Null
           Push-Location build
           $platform = $IsWindows ? @('-A', 'x64') : @()
-          # CI builds only Device Detection on macOS (ci/options.json), so
-          # the macOS run builds and runs the Device Detection examples.
+          # The macOS run builds and runs only the Device Detection examples.
+          # macos.yml builds the IP Intelligence ones there.
           if ($IsMacOS) { $platform += '-D_51DEGREES_BUILD_IP_INTELLIGENCE=OFF' }
           $configure = cmake .. @platform -DBUILD_TESTING=OFF 2>&1
           if ($LASTEXITCODE -ne 0) { $configure | Out-Host; throw "Configure failed" }

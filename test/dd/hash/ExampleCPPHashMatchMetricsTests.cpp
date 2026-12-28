@@ -40,7 +40,7 @@ public:
 		// Only on the free Lite data file does the example say what the
 		// Enterprise data file adds.
 		std::string output = testing::internal::GetCapturedStdout();
-		EXPECT_EQ(dataFilePath.find("Lite") != std::string::npos,
+		EXPECT_EQ(isLiteDataFile(),
 			output.find("utm_term=lite-data-file") != std::string::npos) <<
 			output;
 	}

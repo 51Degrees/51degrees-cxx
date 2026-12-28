@@ -16,7 +16,7 @@ Add a name here in the same change that first reads it.
 | --- | --- | --- |
 | `_51DEGREES_DD_PATH` | The Device Detection examples, in `examples/dd/C/Hash/ExampleBase.c`, and set by `ci/fetch-assets.ps1` | The path of the Device Detection data file to use in place of the one in `data/device-detection` |
 | `_51DEGREES_IPI_PATH` | The IP Intelligence examples, in `examples/ipi/Base/ExampleBase.c`, and set by `ci/fetch-assets.ps1` | The path of the IP Intelligence data file to use in place of the one in `data/ip-intelligence` |
-| `_51DEGREES_WARNINGS_AS_ERRORS` | `cmake/warnings-as-errors.cmake`, and set to `true` by `ci/build-project.ps1`, `ci/build-package.ps1` and the examples and thread sanitizer workflows | `true`, in any case, to make the CMake option of the same name default to `ON` |
+| `_51DEGREES_WARNINGS_AS_ERRORS` | `cmake/warnings-as-errors.cmake`, and set to `true` by `ci/build-project.ps1`, `ci/build-package.ps1` and the examples, macOS, and thread sanitizer workflows | `true`, in any case, to make the CMake option of the same name default to `ON` |
 
 A data file path given as a Device Detection example's first argument comes
 before `_51DEGREES_DD_PATH`.
@@ -62,7 +62,9 @@ workflow of this repository reads a secret by name.
 
 The C preprocessor macros of the libraries, which start `FIFTYONE_DEGREES_`,
 are identifiers in the code and are described in the
-[common library README](../src/common/README.md#build-options).
+[common library README](../src/common/README.md#build-options), and the
+limits of the scan filter in the
+[Device Detection README](dd/README.md#build-options).
 
 ## Names other tools define
 

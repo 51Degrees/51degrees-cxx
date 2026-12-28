@@ -421,7 +421,9 @@ protected:
 		const vector<ValueTextsItem>& expected,
 		const char* address,
 		ValueTextsCounts& counts) {
-		SCOPED_TRACE(string(address) + " " + name);
+		// Added to each message rather than with SCOPED_TRACE, whose memory the
+		// base class's memory check counts as a leak on Windows.
+		const string read = string(address) + " " + name + " ";
 		const auto strings =
 			results.getValuesAsWeightedStringList(name).getValue();
 		const auto wkts = results.getValuesAsWeightedWKTStringList(
@@ -429,18 +431,18 @@ protected:
 			fiftyoneDegreesDefaultWktDecimalPlaces).getValue();
 		const auto utf8s =
 			results.getValuesAsWeightedUTF8StringList(name).getValue();
-		ASSERT_EQ(expected.size(), strings.size());
-		ASSERT_EQ(expected.size(), wkts.size());
-		ASSERT_EQ(expected.size(), utf8s.size());
+		ASSERT_EQ(expected.size(), strings.size()) << read;
+		ASSERT_EQ(expected.size(), wkts.size()) << read;
+		ASSERT_EQ(expected.size(), utf8s.size()) << read;
 		for (size_t i = 0; i < expected.size(); i++) {
 			const string& text = expected[i].text;
 			const uint32_t raw = expected[i].rawWeighting;
-			EXPECT_EQ(text, strings[i].getValue()) << i;
-			EXPECT_EQ(raw, strings[i].getRawWeight()) << i;
-			EXPECT_EQ(text, wkts[i].getValue()) << i;
-			EXPECT_EQ(raw, wkts[i].getRawWeight()) << i;
-			EXPECT_EQ(bytesOf(text), utf8s[i].getValue()) << i;
-			EXPECT_EQ(raw, utf8s[i].getRawWeight()) << i;
+			EXPECT_EQ(text, strings[i].getValue()) << read << i;
+			EXPECT_EQ(raw, strings[i].getRawWeight()) << read << i;
+			EXPECT_EQ(text, wkts[i].getValue()) << read << i;
+			EXPECT_EQ(raw, wkts[i].getRawWeight()) << read << i;
+			EXPECT_EQ(bytesOf(text), utf8s[i].getValue()) << read << i;
+			EXPECT_EQ(raw, utf8s[i].getRawWeight()) << read << i;
 			counts.readerValues++;
 			if (text.size() >= valueTextsStackBytes) {
 				counts.longTexts++;
@@ -449,9 +451,9 @@ protected:
 
 		// Only gives a value where the property has one.
 		const auto single = results.getValueAsUTF8String(name);
-		ASSERT_EQ(expected.size() == 1, single.hasValue());
+		ASSERT_EQ(expected.size() == 1, single.hasValue()) << read;
 		if (single.hasValue()) {
-			EXPECT_EQ(bytesOf(expected[0].text), single.getValue());
+			EXPECT_EQ(bytesOf(expected[0].text), single.getValue()) << read;
 		}
 	}
 

@@ -69,6 +69,16 @@ install them.
 
 The Visual Studio solution contains static libraries which have all the dependencies set up correctly, so referencing these in a Visual Studio solution should be fairly self explanatory.
 
+# Build options
+
+The options of the [common library](../../src/common/README.md#build-options) apply here too. Three more set when a lookup makes a filter before it scans a table of hashes. Making the filter reads every record of the table, so all three limits must be met. They change how long a lookup takes, and not its result. Each is a number given as a compile flag, such as `-DFIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS=2048`.
+
+| Flag | Default | Limit |
+| --- | --- | --- |
+| `FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS` | 1024 | The most records the table can have |
+| `FIFTYONE_DEGREES_SCAN_FILTER_MIN_POSITIONS` | 8 | The fewest positions in the evidence left to compare |
+| `FIFTYONE_DEGREES_SCAN_FILTER_RECORDS_PER_POSITION` | 16 | The most records for each of those positions |
+
 # Memory and the required properties
 
 The configuration, `fiftyoneDegreesConfigHash` in C and `ConfigHash` in C++, has a setting `loadRequiredPropertiesOnly` (`setLoadRequiredPropertiesOnly()` in C++) that works as the setting of the same name does for [IP Intelligence](../ipi/README.md#memory-and-the-required-properties). It applies when the required properties name some but not all of the properties in the data file. Only what they read is then held in memory:
