@@ -793,3 +793,69 @@ TEST_F(Evidence, IterateForHeaders_SingleHeader_NullBuffer) {
     EXPECT_EQ(results.size(), 1u);
     EXPECT_EQ(results[0].value, "AppleAndPear");
 }
+
+// Adds a header to the evidence that has a length but no value.
+static void addLengthWithoutValue(
+    fiftyoneDegreesEvidenceKeyValuePairArray* evidence,
+    const char* key,
+    size_t length) {
+    const fiftyoneDegreesKeyValuePair pair = {
+        key, strlen(key), NULL, length };
+    fiftyoneDegreesEvidenceAddPair(
+        evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING, pair);
+}
+
+// Keeps the values the callback is given, with one that is null as "(null)".
+static bool callbackNullOrValue(
+    void* state,
+    fiftyoneDegreesEvidenceKeyValuePair* pair) {
+    const char* const value = (const char*)pair->parsedValue;
+    ((std::vector<std::string>*)state)->push_back(
+        value == NULL ? "(null)" : value);
+    return true;
+}
+
+// A header that has a length but no value is ignored, and the header after it
+// is still processed, with a buffer and without one.
+TEST_F(Evidence, IterateForHeaders_SingleHeader_LengthWithoutValue) {
+    const char *headers[] = {
+        "Color",
+        "Size",
+    };
+    headersContainer.CreateHeaders(headers, 2, false);
+    CreateEvidence(2);
+    addLengthWithoutValue(evidence, "Color", 5);
+    fiftyoneDegreesEvidenceAddString(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING, "Size", "Big");
+
+    char* const buffers[] = { buffer, NULL };
+    for (char* const assembled : buffers) {
+        std::vector<std::string> results;
+        EXPECT_FALSE(fiftyoneDegreesEvidenceIterateForHeaders(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+            headersContainer.headerPointers, assembled, assembled == NULL ? 0 : bufferSize, &results, callbackNullOrValue));
+        ASSERT_EQ(results.size(), 1u);
+        EXPECT_EQ(results[0], "Big");
+    }
+}
+
+// A pseudo header is not assembled when one of its headers has a length but no
+// value, whichever segment that is. Nothing is left in the buffer for the
+// pseudo header after it.
+TEST_F(Evidence, IterateForHeaders_PseudoHeader_LengthWithoutValue) {
+    const char *headers[] = {
+        "Size\x1F""Color",
+        "Color\x1F""Size",
+        "Size\x1F""Color\x1F""Material",
+        "Size\x1F""Material",
+    };
+    headersContainer.CreateHeaders(headers, 4, false);
+    CreateEvidence(3);
+    fiftyoneDegreesEvidenceAddString(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING, "Size", "Big");
+    addLengthWithoutValue(evidence, "Color", 5);
+    fiftyoneDegreesEvidenceAddString(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING, "Material", "Apple");
+
+    std::vector<std::string> results;
+    EXPECT_FALSE(fiftyoneDegreesEvidenceIterateForHeaders(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+        headersContainer.headerPointers, buffer, bufferSize, &results, callbackNullOrValue));
+    ASSERT_EQ(results.size(), 1u);
+    EXPECT_EQ(results[0], "Big\x1F""Apple");
+}

@@ -118,7 +118,7 @@ static bool findHeaderEvidenceCallback(
 
 /**
  * Finds the evidence pair that matches the header. Returns null if a pair does
- * not exist.
+ * not exist, or if it has a length but no value.
  */
 static EvidenceKeyValuePair* findHeaderEvidence(
 	EvidenceKeyValuePairArray* evidence,
@@ -126,6 +126,11 @@ static EvidenceKeyValuePair* findHeaderEvidence(
 	Header* header) {
 	evidenceFindState state = { header, NULL };
 	evidenceIterate(evidence, prefixes, &state, findHeaderEvidenceCallback);
+	if (state.pair != NULL &&
+		state.pair->parsedValue == NULL &&
+		state.pair->parsedLength > 0) {
+		return NULL;
+	}
 	return state.pair;
 }
 
