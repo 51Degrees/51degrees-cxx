@@ -240,13 +240,15 @@ static bool addOverrideToResults(void *state, EvidenceKeyValuePair *pair) {
 		pair->item.key,
 		EvidenceTextLength(pair->item.key, pair->item.keyLength));
 
-	addOverride(
-		add->values,
-		requiredPropertyIndex,
-		(const char*)pair->parsedValue,
-		EvidenceTextLength(
+	if (requiredPropertyIndex >= 0) {
+		addOverride(
+			add->values,
+			requiredPropertyIndex,
 			(const char*)pair->parsedValue,
-			pair->parsedLength));
+			EvidenceTextLength(
+				(const char*)pair->parsedValue,
+				pair->parsedLength));
+	}
 
 	// Keep reading the evidence whatever the add did. A value that could not
 	// be stored is recorded in the status of the values array, and an item

@@ -361,17 +361,25 @@ size_t fiftyoneDegreesEvidenceTextLength(
 }
 
 int fiftyoneDegreesEvidenceTextToInteger(const char* text, size_t length) {
-	char digits[32];
+	int64_t value = 0;
+	bool negative = false;
+	size_t i = 0;
 	length = EvidenceTextLength(text, length);
-	if (length > sizeof(digits) - 1) {
-		length = sizeof(digits) - 1;
+	while (i < length &&
+		(text[i] == ' ' || (text[i] >= '\t' && text[i] <= '\r'))) {
+		i++;
 	}
-	if (length == 0) {
-		return 0;
+	if (i < length && (text[i] == '-' || text[i] == '+')) {
+		negative = text[i] == '-';
+		i++;
 	}
-	memcpy(digits, text, length);
-	digits[length] = '\0';
-	return atoi(digits);
+	for (; i < length && text[i] >= '0' && text[i] <= '9'; i++) {
+		const int digit = text[i] - '0';
+		value = value > (INT64_MAX - digit) / 10 ?
+			INT64_MAX :
+			value * 10 + digit;
+	}
+	return (int)(negative ? -value : value);
 }
 
 uint32_t fiftyoneDegreesEvidenceIterate(

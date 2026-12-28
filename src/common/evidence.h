@@ -249,7 +249,9 @@ EXTERNAL fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddString(
  * array passed.
  * @param evidence pointer to the evidence array to add the entry to
  * @param prefix enum indicating the category the entry belongs to
- * @param pair used as the key and value for the new entry
+ * @param pair used as the key and value for the new entry. Each is read up to
+ * its length, or to its first null if that is sooner, so neither needs a null
+ * terminator.
  * @returns the new evidence key value pair instance, or NULL if there was not
  * enough memory for another array
  */

@@ -500,7 +500,6 @@ TEST(OverridesExtractTests, KeysAndValuesAreReadUpToTheirLength) {
 	fiftyoneDegreesOverrideValueArray *values =
 		fiftyoneDegreesOverrideValuesCreate(3);
 
-	// Each is exactly as large as its text.
 	const char *sent[][2] = {
 		{ "51D_Red", "one" },
 		{ "Green", "two" },
@@ -513,13 +512,15 @@ TEST(OverridesExtractTests, KeysAndValuesAreReadUpToTheirLength) {
 		fiftyoneDegreesEvidenceCreate(count);
 	for (uint32_t i = 0; i < count; i++) {
 		for (int t = 0; t < 2; t++) {
+			// A digit comes after the length, so reading it changes the result.
 			texts.emplace_back(sent[i][t], sent[i][t] + strlen(sent[i][t]));
+			texts.back().push_back('9');
 			texts.back().shrink_to_fit();
 		}
 		const std::vector<char> &key = texts[texts.size() - 2];
 		const std::vector<char> &value = texts.back();
 		const fiftyoneDegreesKeyValuePair pair = {
-			key.data(), key.size(), value.data(), value.size() };
+			key.data(), key.size() - 1, value.data(), value.size() - 1 };
 		fiftyoneDegreesEvidenceAddPair(
 			evidence, FIFTYONE_DEGREES_EVIDENCE_QUERY, pair);
 	}

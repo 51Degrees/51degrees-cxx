@@ -885,8 +885,10 @@ TEST(EvidenceTextTests, ToInteger) {
 			atoi(same),
 			fiftyoneDegreesEvidenceTextToInteger(same, strlen(same))) << same;
 	}
-	const std::string many(100, '1');
-	EXPECT_EQ(
-		fiftyoneDegreesEvidenceTextToInteger(many.data(), many.size()),
-		atoi(many.substr(0, 31).c_str()));
+	// Zeros and spaces before the integer don't count towards a limit.
+	for (const char before : { '0', ' ' }) {
+		const std::string many = std::string(100, before) + "12";
+		EXPECT_EQ(12, fiftyoneDegreesEvidenceTextToInteger(
+			many.data(), many.size()));
+	}
 }

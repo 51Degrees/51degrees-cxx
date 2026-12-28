@@ -304,13 +304,15 @@ TEST_F(HashChangedDataTests, EvidenceLength) {
 		{ "51D_GetHighEntropyValues", evidenceLengthGhev },
 		{ "51D_StructuredUserAgent", evidenceLengthSua } };
 
-	// The ids of what is found, with a null or exactly as large as the length.
+	// The ids of what is found, with the text given after the length of both.
 	const auto detected = [&](
-		const std::string &key, const std::string &value, const size_t nulls) {
+		const std::string &key,
+		const std::string &value,
+		const std::string &after) {
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
-		std::vector<char> keyText(key.c_str(), key.c_str() + key.size() + nulls);
-		std::vector<char> text(
-			value.c_str(), value.c_str() + value.size() + nulls);
+		const std::string keyAfter = key + after, valueAfter = value + after;
+		std::vector<char> keyText(keyAfter.begin(), keyAfter.end());
+		std::vector<char> text(valueAfter.begin(), valueAfter.end());
 		keyText.shrink_to_fit();
 		text.shrink_to_fit();
 		fiftyoneDegreesEvidenceKeyValuePairArray * const evidence =
@@ -333,12 +335,20 @@ TEST_F(HashChangedDataTests, EvidenceLength) {
 		fiftyoneDegreesEvidenceFree(evidence);
 		return std::string(deviceId);
 	};
-	const std::string nothing = detected("other", "x", 1);
+	const std::string null(1, '\0');
+	const std::string nothing = detected("other", "x", null);
 	for (const auto &item : items) {
-		const std::string expected = detected(item.first, item.second, 1);
+		const std::string expected = detected(item.first, item.second, null);
 		EXPECT_NE(nothing, expected) << item.first << " wasn't used.";
-		EXPECT_EQ(expected, detected(item.first, item.second, 0)) <<
+		EXPECT_EQ(expected, detected(item.first, item.second, "")) <<
 			item.first;
+		EXPECT_EQ(expected, detected(item.first, item.second, "9")) <<
+			item.first;
+		// The text ends at a null inside the length.
+		EXPECT_EQ(expected, detected(
+			item.first, item.second + null + "9", null)) << item.first;
+		// No text.
+		EXPECT_EQ(nothing, detected(item.first, "", "9")) << item.first;
 	}
 }
 
@@ -348,14 +358,22 @@ TEST_F(HashChangedDataTests, DeviceIdLength) {
 	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, loadMemory(exception));
 	const std::string id = std::to_string(((fiftyoneDegreesProfile*)
 		(data.data() + header().profiles.startPosition))->profileId);
-	std::vector<char> text(id.begin(), id.end());
-	text.shrink_to_fit();
-	fiftyoneDegreesResultsHash * const results =
-		fiftyoneDegreesResultsHashCreate(&manager, 0, 0);
-	EXPECT_EQ(1, fiftyoneDegreesResultsHashFromDeviceId(
-		results, text.data(), text.size(), exception));
-	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
-	fiftyoneDegreesResultsHashFree(results);
+	// Exactly as large as the length, with more digits after it, and with
+	// another part after it.
+	for (const std::string after : { "", "99999", "-0" }) {
+		const std::string whole = id + after;
+		std::vector<char> text(whole.begin(), whole.end());
+		text.shrink_to_fit();
+		fiftyoneDegreesResultsHash * const results =
+			fiftyoneDegreesResultsHashCreate(&manager, 0, 0);
+		EXPECT_EQ(1, fiftyoneDegreesResultsHashFromDeviceId(
+			results, text.data(), id.size(), exception)) << after;
+		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+		EXPECT_EQ(0, fiftyoneDegreesResultsHashFromDeviceId(
+			results, text.data(), 0, exception)) << after;
+		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+		fiftyoneDegreesResultsHashFree(results);
+	}
 }
 
 /** Memory runs out at each allocation that special evidence makes. */
