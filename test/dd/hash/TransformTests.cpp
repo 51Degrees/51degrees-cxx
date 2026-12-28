@@ -1099,9 +1099,9 @@ TEST_F(Transform, CppGrowsTheBuffer) {
 		FiftyoneDegrees::DeviceDetection::Transform transform(capacity);
 		const auto headers = transform.fromJsonGHEV(json);
 		EXPECT_EQ(3u, headers.size()) << capacity;
-		const auto found = headers.find("sec-ch-ua-model");
-		ASSERT_NE(headers.end(), found) << capacity;
-		EXPECT_EQ("\"" + model + "\"", found->second) << capacity;
+		const auto header = headers.find("sec-ch-ua-model");
+		ASSERT_NE(headers.end(), header) << capacity;
+		EXPECT_EQ("\"" + model + "\"", header->second) << capacity;
 	}
 }
 
