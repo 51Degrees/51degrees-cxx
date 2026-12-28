@@ -202,10 +202,13 @@ typedef struct fiftyone_degrees_config_hash_t {
 	int32_t difference; /**< The maximum difference to allow when matching
 						hashes. If the difference is exceeded, the result is
 						considered invalid and values will not be returned. By
-						default this is 0. */
+						default this is 0. The search for a match with a
+						difference or a drift ends without one after a fixed
+						amount of work for each component. */
 	int32_t drift; /**< The maximum drift to allow when matching hashes. If the
 				   drift is exceeded, the result is considered invalid and
-				   values will not be returned. By default this is 0. */
+				   values will not be returned. By default this is 0. The
+				   search ends as it does for the difference. */
 	bool usePerformanceGraph; /**< True if the performance optimized graph
 							  should be used for processing. */
 	bool usePredictiveGraph; /**< True if the predictive optimized graph should

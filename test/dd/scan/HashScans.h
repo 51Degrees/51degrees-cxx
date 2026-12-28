@@ -55,6 +55,41 @@ typedef enum {
  */
 bool hashScansSet(hashScansKind kind);
 
+/**
+ * Sets the work that searches with drift and difference can do for a component
+ * in every later detection.
+ */
+void hashScansSetAllowance(int allowance);
+
+/**
+ * Finds the record of a node whose code is nearest to the hash.
+ * @param code set to the hash code of the record, or 0
+ * @param difference set to the difference between the hash and the code, or 0
+ * @param work set to the work the search used
+ * @return true if there is a record within the allowed difference
+ */
+bool hashScansNearest(
+	fiftyoneDegreesGraphNode *node,
+	uint32_t hash,
+	int allowedDifference,
+	uint32_t *code,
+	int *difference,
+	int *work);
+
+/**
+ * Looks for a node's codes at each position, with a difference, a drift or
+ * both.
+ * @return the work the search used
+ */
+int hashScansNodeWork(
+	fiftyoneDegreesGraphNode *node,
+	const char *target,
+	size_t length,
+	int first,
+	int last,
+	int difference,
+	int drift);
+
 /** @return true if a scan with prefix hashes would use AVX2 */
 bool hashScansAvx2(void);
 

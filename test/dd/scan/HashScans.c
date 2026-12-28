@@ -36,6 +36,10 @@
 static int scanPrefixLimit = 0;
 #define PREFIX_LIMIT scanPrefixLimit
 
+/** The work the searches with drift and difference can do for a component. */
+static int scanSearchAllowance = 0;
+#define SEARCH_ALLOWANCE scanSearchAllowance
+
 #include "../../../src/dd/hash/hash.c"
 #include "HashScans.h"
 
@@ -48,6 +52,32 @@ bool hashScansSet(hashScansKind kind) {
 #else
 	return kind != HASH_SCANS_AVX2;
 #endif
+}
+
+void hashScansSetAllowance(int allowance) {
+	scanSearchAllowance = allowance;
+}
+
+bool hashScansNearest(
+	fiftyoneDegreesGraphNode *node,
+	uint32_t hash,
+	int allowedDifference,
+	uint32_t *code,
+	int *difference,
+	int *work) {
+	detectionState state;
+	const int allowance = 1000000;
+	memset(&state, 0, sizeof(state));
+	state.node.data.ptr = (byte*)node;
+	state.hash = hash;
+	state.allowedDifference = allowedDifference;
+	state.searchAllowance = allowance;
+	const GraphNodeHash * const record =
+		getMatchingHashFromListNodeWithinDifference(&state);
+	*code = record == NULL ? 0 : record->hashCode;
+	*difference = state.difference;
+	*work = allowance - state.searchAllowance;
+	return record != NULL;
 }
 
 bool hashScansAvx2(void) {
@@ -139,12 +169,15 @@ static void releaseNothing(Item *item) {
 	(void)item;
 }
 
-hashScansOutcome hashScansNode(
+static hashScansOutcome evaluateNode(
 	fiftyoneDegreesGraphNode *node,
 	const char *target,
 	size_t length,
 	int first,
-	int last) {
+	int last,
+	int difference,
+	int drift,
+	int *work) {
 	Collection nodes;
 	DataSetHash dataSet = { 0 };
 	ResultHash result;
@@ -165,6 +198,9 @@ hashScansOutcome hashScansNode(
 	state.firstIndex = first;
 	state.lastIndex = last;
 	state.prefixCount = 1;
+	state.allowedDifference = difference;
+	state.allowedDrift = drift;
+	state.searchAllowance = INT_MAX;
 	if (node->hashesCount == 1) {
 		evaluateBinaryNode(&state);
 	}
@@ -175,5 +211,30 @@ hashScansOutcome hashScansNode(
 	outcome.leaf = state.profileOffset;
 	outcome.hash = state.hash;
 	outcome.position = state.currentIndex;
+	*work = INT_MAX - state.searchAllowance;
 	return outcome;
+}
+
+hashScansOutcome hashScansNode(
+	fiftyoneDegreesGraphNode *node,
+	const char *target,
+	size_t length,
+	int first,
+	int last) {
+	int work;
+	return evaluateNode(node, target, length, first, last, 0, 0, &work);
+}
+
+int hashScansNodeWork(
+	fiftyoneDegreesGraphNode *node,
+	const char *target,
+	size_t length,
+	int first,
+	int last,
+	int difference,
+	int drift) {
+	int work;
+	evaluateNode(
+		node, target, length, first, last, difference, drift, &work);
+	return work;
 }

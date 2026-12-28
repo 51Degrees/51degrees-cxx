@@ -34,6 +34,7 @@
  */
 
 #include <algorithm>
+#include <climits>
 #include <cstdint>
 #include <cstring>
 #include <random>
@@ -115,6 +116,7 @@ protected:
 
 	void TearDown() override {
 		hashScansSet(HASH_SCANS_AVX2);
+		hashScansSetAllowance(0);
 		if (loaded) {
 			fiftyoneDegreesResourceManagerFree(&manager);
 		}
@@ -194,6 +196,17 @@ protected:
 					"Scan " << kind << ", record " << i;
 			}
 		}
+	}
+
+	/** Sets the difference and drift that later detections allow. */
+	void allow(int difference, int drift) {
+		fiftyoneDegreesDataSetHash * const dataSet =
+			fiftyoneDegreesDataSetHashGet(&manager);
+		fiftyoneDegreesConfigHash &config =
+			const_cast<fiftyoneDegreesConfigHash&>(dataSet->config);
+		config.difference = difference;
+		config.drift = drift;
+		fiftyoneDegreesDataSetHashRelease(dataSet);
 	}
 
 	fiftyoneDegreesResourceManager manager;
@@ -497,4 +510,302 @@ TEST(HashScanPositionTests, PastThePrefixHashes) {
 	EXPECT_GT(matched, 0);
 	EXPECT_GT(unmatched, 0);
 	hashScansSet(HASH_SCANS_AVX2);
+}
+
+namespace {
+
+/**
+ * Splits what detect gave into the profile id and the metrics of each result.
+ */
+std::vector<std::string> split(const std::string &text) {
+	std::vector<std::string> parts;
+	std::string::size_type start = 0, end;
+	while ((end = text.find(" | ", start)) != std::string::npos) {
+		parts.push_back(text.substr(start, end - start));
+		start = end + 3;
+	}
+	parts.push_back(text.substr(start));
+	std::istringstream ids(parts[0]);
+	std::string id;
+	parts.erase(parts.begin());
+	while (std::getline(ids, id, '-')) {
+		parts.push_back(id);
+	}
+	return parts;
+}
+
+}
+
+/**
+ * Parts of User-Agents with a character changed, which often match only with a
+ * difference or a drift. With enough work allowed some do, and with none
+ * allowed each result is that of an exact search. Each component has its own
+ * allowance, so in between each one's result is that of one or the other.
+ */
+TEST_F(HashScanTests, SearchAllowance) {
+	std::mt19937 random(51);
+	std::vector<Record> evidence;
+	for (size_t i = 0; i < records.size(); i += 100) {
+		for (const auto &pair : records[i]) {
+			if (pair.first == "header.user-agent" && pair.second.size() > 40) {
+				std::string part = pair.second.substr(
+					random() % (pair.second.size() - 40), 8 + random() % 32);
+				part[random() % part.size()] = (char)(33 + random() % 94);
+				evidence.push_back({ { "header.user-agent", part } });
+			}
+		}
+	}
+	ASSERT_FALSE(evidence.empty()) << "No User-Agent was read.";
+	ASSERT_TRUE(hashScansSet(HASH_SCANS_ONE));
+	std::vector<Record> within;
+	int matched = 0, ended = 0, completed = 0;
+	for (const Record &record : evidence) {
+		allow(0, 0);
+		const std::string exact = detect(record);
+		allow(10, 2);
+		hashScansSetAllowance(INT_MAX);
+		const std::string tolerant = detect(record);
+		if (tolerant != exact) {
+			matched++;
+		}
+		for (const int allowance : { 1, 10000, 200000 }) {
+			hashScansSetAllowance(allowance);
+			const std::string limited = detect(record);
+			const std::vector<std::string> parts = split(limited);
+			ASSERT_EQ(split(exact).size(), parts.size());
+			ASSERT_EQ(split(tolerant).size(), parts.size());
+			for (size_t i = 0; i < parts.size(); i++) {
+				ASSERT_TRUE(parts[i] == split(exact)[i] ||
+					parts[i] == split(tolerant)[i]) << "Allowance " <<
+					allowance << " gave part of a match for " <<
+					record[0].second << "\nExact " << exact <<
+					"\nTolerant " << tolerant << "\nLimited " << limited;
+				if (split(exact)[i] != split(tolerant)[i]) {
+					parts[i] == split(exact)[i] ? ended++ : completed++;
+				}
+			}
+			if (limited == tolerant && tolerant != exact) {
+				within.push_back(record);
+			}
+			if (allowance == 1) {
+				ASSERT_EQ(exact, limited);
+			}
+		}
+	}
+
+	// Find the least work each match needs. With a little less, the search ends
+	// while it is part way through the graph, after a node has matched.
+	ASSERT_FALSE(within.empty()) << "No whole result was within the allowance.";
+	for (size_t r = 0; r < within.size() && r < 5; r++) {
+		allow(0, 0);
+		const std::vector<std::string> exact = split(detect(within[r]));
+		allow(10, 2);
+		hashScansSetAllowance(INT_MAX);
+		const std::string whole = detect(within[r]);
+		const std::vector<std::string> tolerant = split(whole);
+		int less = 1, enough = 200000;
+		while (enough - less > 1) {
+			const int middle = less + (enough - less) / 2;
+			hashScansSetAllowance(middle);
+			(detect(within[r]) == whole ? enough : less) = middle;
+		}
+		for (int allowance = less; allowance > less - 400 && allowance > 0;
+			allowance--) {
+			hashScansSetAllowance(allowance);
+			const std::vector<std::string> parts = split(detect(within[r]));
+			ASSERT_EQ(tolerant.size(), parts.size());
+			for (size_t i = 0; i < parts.size(); i++) {
+				ASSERT_TRUE(parts[i] == exact[i] || parts[i] == tolerant[i]) <<
+					"Allowance " << allowance << " gave part of a match for " <<
+					within[r][0].second << ": " << parts[i];
+			}
+		}
+	}
+	EXPECT_GT(matched, 0) << "Nothing matched with a difference or drift.";
+	EXPECT_GT(ended, 0) << "No search was ended by its allowance.";
+	EXPECT_GT(completed, 0) << "No search matched within its allowance.";
+}
+
+namespace {
+
+/** Counts the nodes read, and then reads them as the collection does. */
+int nodesRead = 0;
+fiftyoneDegreesCollectionGetMethod readNode = nullptr;
+
+void* countNode(
+	const fiftyoneDegreesCollection *collection,
+	const fiftyoneDegreesCollectionKey *key,
+	fiftyoneDegreesCollectionItem *item,
+	fiftyoneDegreesException *exception) {
+	nodesRead++;
+	return readNode(collection, key, item, exception);
+}
+
+}
+
+/**
+ * A User-Agent that matches nothing is searched for with every tolerance. The
+ * nodes read don't go past those the work allows, however many times larger the
+ * difference and drift are, and all the headers of a component share it.
+ */
+TEST_F(HashScanTests, SearchAllowanceLimitsNodes) {
+	const int allowance = 8000;
+	std::mt19937 random(51);
+	std::string text;
+	for (int i = 0; i < 500; i++) {
+		text += (char)(33 + random() % 94);
+	}
+	Record record{ { "header.user-agent", text } };
+	for (const char * const name : { "sec-ch-ua", "sec-ch-ua-mobile",
+		"sec-ch-ua-model", "sec-ch-ua-platform", "device-stock-ua",
+		"x-operamini-phone-ua" }) {
+		record.push_back({ std::string("header.") + name, text });
+	}
+	fiftyoneDegreesDataSetHash * const dataSet =
+		fiftyoneDegreesDataSetHashGet(&manager);
+	readNode = dataSet->nodes->get;
+	dataSet->nodes->get = countNode;
+	const int components = (int)dataSet->componentsList.count;
+	const auto count = [&](int difference, int drift) {
+		allow(difference, drift);
+		nodesRead = 0;
+		detect(record);
+		return nodesRead;
+	};
+	hashScansSetAllowance(allowance);
+	const int exact = count(0, 0);
+	const int one = count(1, 1);
+	const int many = count(1000, 10);
+	hashScansSetAllowance(INT_MAX);
+	const int unlimited = count(1, 1);
+	dataSet->nodes->get = readNode;
+	fiftyoneDegreesDataSetHashRelease(dataSet);
+	// Each node uses at least 8 units of the work.
+	const int limit = exact + components * (allowance / 8 + 1);
+	EXPECT_GT(exact, 0);
+	EXPECT_LE(one, limit);
+	EXPECT_LE(many, limit);
+	EXPECT_GT(unlimited, limit) <<
+		"The User-Agent needs less work than the limit, so it shows nothing.";
+}
+
+/**
+ * The nearest code of lists and tables of up to 300 records, compared with a
+ * look at every record. Some codes are at the ends of the range, where the
+ * nearest can be the other way round.
+ */
+TEST(HashScanPositionTests, NearestCode) {
+	Positions positions;
+	std::mt19937 random(51);
+	int found = 0, missed = 0;
+	for (const int records : { 0, 1, 2, 3, 10, 40, 300 }) {
+	for (const bool isTable : { false, true }) {
+		if (isTable && records < 2) {
+			continue;
+		}
+		std::vector<fiftyoneDegreesGraphNodeHash> memory(
+			(size_t)records +
+			sizeof(fiftyoneDegreesGraphNode) /
+			sizeof(fiftyoneDegreesGraphNodeHash) + 1);
+		fiftyoneDegreesGraphNode * const node =
+			(fiftyoneDegreesGraphNode*)memory.data();
+		fiftyoneDegreesGraphNodeHash * const table =
+			(fiftyoneDegreesGraphNodeHash*)(node + 1);
+		node->hashesCount = records;
+		node->modulo = isTable ? records : 0;
+		std::vector<uint32_t> codes;
+		if (isTable) {
+			for (int i = 0; i < records; i++) {
+				// Half of the slots hold no code.
+				if (i % 2 == 0) {
+					const uint32_t block = i == 0 ? 1 : i == 2 ?
+						UINT32_MAX / (uint32_t)records - 1 :
+						positions.next() / (uint32_t)records / 2;
+					table[i].hashCode = block * (uint32_t)records + i;
+					codes.push_back(table[i].hashCode);
+				}
+			}
+		}
+		else {
+			while ((int)codes.size() < records) {
+				// The lowest and highest are near enough to each other for
+				// either to be the nearest the other way round.
+				codes.push_back(codes.empty() ? (records % 2 == 0 ? 50 : 5) :
+					codes.size() == 1 ? UINT32_MAX - 9 : positions.next());
+			}
+			std::sort(codes.begin(), codes.end());
+			for (int i = 0; i < records; i++) {
+				table[i].hashCode = codes[i];
+			}
+		}
+		for (const int allowed : { 1, 2, 10, 1000, 1 << 30, INT_MAX }) {
+		for (int i = 0; i < 500; i++) {
+			const uint32_t near = codes.empty() ? 0 :
+				codes[random() % codes.size()];
+			const uint32_t hash = i % 4 == 0 ? positions.next() :
+				i % 4 == 1 ? (uint32_t)(i / 4 - 60) :
+				near + (uint32_t)(random() % 25) - 12;
+			uint32_t expected = 0, shortest = UINT32_MAX;
+			for (const uint32_t code : codes) {
+				const uint32_t above = code - hash, below = hash - code;
+				const uint32_t distance = std::min(above, below);
+				if (distance < shortest ||
+					(distance == shortest && distance == above)) {
+					shortest = distance;
+					expected = code;
+				}
+			}
+			const bool expectFound = shortest <= (uint32_t)allowed;
+			uint32_t code;
+			int difference, work;
+			ASSERT_EQ(expectFound, hashScansNearest(
+				node, hash, allowed, &code, &difference, &work)) <<
+				records << " records, table " << isTable << ", hash " <<
+				hash << ", allowed " << allowed << ", nearest " << expected;
+			if (expectFound) {
+				ASSERT_EQ(expected, code) << "Hash " << hash;
+				ASSERT_EQ((int)shortest, difference);
+			}
+			else {
+				ASSERT_EQ(0, difference);
+			}
+			if (isTable && expectFound == false) {
+				// A quarter of the codes looked up, or of the records.
+				ASSERT_EQ(
+					(allowed < records / 2 ? allowed * 2 : records) / 4, work);
+			}
+			ASSERT_LE(work, records) << "Allowed " << allowed;
+			expectFound ? found++ : missed++;
+		}}
+	}}
+	EXPECT_GT(found, 0);
+	EXPECT_GT(missed, 0);
+}
+
+/** Each position that is searched with a difference or a drift is counted. */
+TEST(HashScanPositionTests, PositionWork) {
+	const std::string text(200, 'a');
+	std::vector<fiftyoneDegreesGraphNodeHash> memory(
+		2 + sizeof(fiftyoneDegreesGraphNode) /
+		sizeof(fiftyoneDegreesGraphNodeHash) + 1);
+	fiftyoneDegreesGraphNode * const node =
+		(fiftyoneDegreesGraphNode*)memory.data();
+	fiftyoneDegreesGraphNodeHash * const records =
+		(fiftyoneDegreesGraphNodeHash*)(node + 1);
+	node->length = 4;
+	node->unmatchedNodeOffset = -1000;
+	records[0].hashCode = 1;
+	records[1].hashCode = 2;
+	for (const int count : { 1, 2 }) {
+		node->hashesCount = count;
+		const auto work = [&](int difference, int drift) {
+			return hashScansNodeWork(node, text.c_str(), text.size(), 50, 99,
+				difference, drift);
+		};
+		EXPECT_EQ(0, work(0, 0)) << count << " records";
+		EXPECT_EQ(50, work(5, 0)) << count << " records";
+		EXPECT_EQ(50, work(5, 3)) << count << " records";
+		// The drift adds three positions at each end.
+		EXPECT_EQ(56, work(0, 3)) << count << " records";
+	}
 }

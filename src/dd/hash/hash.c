@@ -153,6 +153,23 @@ typedef struct scan_filter_t {
 #define PREFIX_CAPACITY 512
 
 /**
+ * The work that the searches with drift and difference can do for a component
+ * in a detection. When it's used they end without a match, and the headers are
+ * matched exactly from then on. The unit is about the time it takes to look
+ * for the hash of one position in a node. In the Lite data file, searches with
+ * a difference of 1000 and a drift of 10 that find a match use less than this.
+ */
+#ifndef SEARCH_ALLOWANCE
+#define SEARCH_ALLOWANCE 2000000
+#endif
+
+/** The work of moving to a node, and of looking for its hashes exactly. */
+#define SEARCH_NODE_WORK 8
+
+/** The number of records or slots of a hash table that are one unit of work. */
+#define SEARCH_RECORDS_PER_UNIT 4
+
+/**
  * A scan that needs more target characters than this uses the rolling hash. The
  * tests set it to compare the two on the same evidence.
  */
@@ -341,6 +358,8 @@ typedef struct detection_state_t {
 							   graph */
 	int predictiveMatches; /* Number of nodes that matched in the predictive
 						      graph */
+	int searchAllowance; /* Work left for searches with drift and difference.
+						 See SEARCH_ALLOWANCE */
 	Exception *exception; /* Exception pointer */
 	int prefixCount; /* Number of prefix hashes of the target worked out so
 					 far. See prefixScanInit */
@@ -370,6 +389,8 @@ typedef struct detection_component_state_t {
 	EvidencePrefix specialPrefix; /* Prefix given to the headers that special
 								  evidence such as GHEV or SUA is turned into.
 								  See setSpecialHeaderPrefix */
+	int searchAllowance; /* Work left for the component's searches with drift
+						 and difference. See SEARCH_ALLOWANCE */
 } detectionComponentState;
 
 /**
@@ -598,6 +619,7 @@ static void detectionStateInit(
 	detectionState *state,
 	ResultHash *result,
 	DataSetHash *dataSet,
+	int searchAllowance,
 	Exception *exception) {
 	// Reset the data structure in the item.
 	DataReset(&state->node.data);
@@ -610,6 +632,7 @@ static void detectionStateInit(
 	state->allowedDrift = 0;
 	state->currentDepth = 0;
 	state->breakDepth = INT_MAX;
+	state->searchAllowance = searchAllowance;
 
 	// Reset the metric values.
 	state->difference = 0;
@@ -625,8 +648,138 @@ static void detectionStateInit(
 }
 
 /**
- * Gets a matching hash record from a match where the node has multiple hash
- * records, while allowing a difference in hash code as defined by
+ * @return true if the graph is being searched with drift or difference
+ */
+static bool isTolerantSearch(const detectionState *state) {
+	return state->allowedDifference > 0 || state->allowedDrift > 0;
+}
+
+/**
+ * Takes the work from what the search has left.
+ * @return true if there is work left, otherwise false
+ */
+static bool useSearchAllowance(detectionState *state, int work) {
+	state->searchAllowance = state->searchAllowance > work ?
+		state->searchAllowance - work :
+		0;
+	return state->searchAllowance > 0;
+}
+
+/**
+ * Sets the difference to that between the hash and the code if it is smaller.
+ * Hash codes wrap, so the difference is the shorter way round. Where two codes
+ * are as near as each other the one above the hash is used.
+ */
+static void setNearest(
+	uint32_t hash,
+	uint32_t code,
+	uint32_t *difference,
+	uint32_t *nearest) {
+	const uint32_t above = code - hash;
+	const uint32_t below = hash - code;
+	const uint32_t shortest = MIN(above, below);
+	if (shortest < *difference ||
+		(shortest == *difference && above == shortest)) {
+		*difference = shortest;
+		*nearest = code;
+	}
+}
+
+/**
+ * Gets the record of a sorted list whose hash code is nearest to the hash.
+ */
+static GraphNodeHash* getNearestFromSortedList(
+	GraphNode *node,
+	uint32_t hash,
+	uint32_t allowed,
+	uint32_t *difference) {
+	const GraphNodeHash * const hashes = (const GraphNodeHash*)(node + 1);
+	const int32_t count = node->hashesCount;
+	int32_t lower = 0, upper = count;
+	uint32_t nearest = 0;
+	if (count <= 0) {
+		return NULL;
+	}
+
+	// Find the first record that is not below the hash. The nearest record is
+	// that one or the one before, going round at either end of the list.
+	while (lower < upper) {
+		const int32_t middle = lower + (upper - lower) / 2;
+		if (hashes[middle].hashCode < hash) {
+			lower = middle + 1;
+		}
+		else {
+			upper = middle;
+		}
+	}
+	*difference = UINT32_MAX;
+	setNearest(
+		hash,
+		hashes[lower < count ? lower : 0].hashCode,
+		difference,
+		&nearest);
+	setNearest(
+		hash,
+		hashes[lower > 0 ? lower - 1 : count - 1].hashCode,
+		difference,
+		&nearest);
+	return *difference <= allowed ?
+		GraphGetMatchingHashFromListNode(node, nearest) :
+		NULL;
+}
+
+/**
+ * Gets the record of a hash table whose hash code is nearest to the hash. Each
+ * hash code that is allowed is looked up, unless the table has fewer records
+ * than that, in which case each record is compared.
+ */
+static GraphNodeHash* getNearestFromTable(
+	detectionState *state,
+	GraphNode *node,
+	uint32_t hash,
+	uint32_t allowed,
+	uint32_t *difference) {
+	const uint32_t count = (uint32_t)node->hashesCount;
+	GraphNodeHash *nodeHash = NULL;
+	if (allowed < count / 2) {
+		for (*difference = 0; *difference <= allowed; (*difference)++) {
+			nodeHash = GraphGetMatchingHashFromListNode(
+				node,
+				hash + *difference);
+			if (nodeHash == NULL) {
+				nodeHash = GraphGetMatchingHashFromListNode(
+					node,
+					hash - *difference);
+			}
+			if (nodeHash != NULL) {
+				break;
+			}
+		}
+		useSearchAllowance(
+			state,
+			(int)(MIN(*difference, allowed) * 2 / SEARCH_RECORDS_PER_UNIT));
+	}
+	else {
+		const GraphNodeHash * const hashes = (const GraphNodeHash*)(node + 1);
+		uint32_t nearest = 0;
+		*difference = UINT32_MAX;
+		for (uint32_t i = 0; i < count; i++) {
+			// A code of zero marks a slot that holds no hash code.
+			if (hashes[i].hashCode != 0) {
+				setNearest(hash, hashes[i].hashCode, difference, &nearest);
+			}
+		}
+		if (*difference <= allowed) {
+			nodeHash = GraphGetMatchingHashFromListNode(node, nearest);
+		}
+		useSearchAllowance(state, (int)(count / SEARCH_RECORDS_PER_UNIT));
+	}
+	return nodeHash;
+}
+
+/**
+ * Gets the hash record whose hash code is nearest to the current hash from a
+ * node with multiple hash records, if it is within the difference allowed by
  * dataSet->difference.
  * @param match structure containing the hash code to search for, and the node
  *              to search for it in.
@@ -635,29 +788,40 @@ static void detectionStateInit(
  */
 GraphNodeHash* getMatchingHashFromListNodeWithinDifference(
 	detectionState *state) {
-	uint32_t difference;
+	uint32_t difference = 0;
 	GraphNodeHash *nodeHash = NULL;
-	uint32_t originalHashCode = state->hash;
-
-	for (difference = 0;
-		(int)difference <= state->allowedDifference && nodeHash == NULL;
-		difference++) {
-		state->hash = originalHashCode + difference;
-		nodeHash = GraphGetMatchingHashFromListNode(NODE(state), state->hash);
-		if (nodeHash == NULL) {
-			state->hash = originalHashCode - difference;
-			nodeHash = GraphGetMatchingHashFromListNode(NODE(state), state->hash);
-		}
+	GraphNode * const node = NODE(state);
+	const uint32_t allowed = (uint32_t)state->allowedDifference;
+	if (node->modulo == 0) {
+		nodeHash = getNearestFromSortedList(
+			node,
+			state->hash,
+			allowed,
+			&difference);
 	}
-
+	else if (GRAPH_NODE_IS_HASH_TABLE(node)) {
+		nodeHash = getNearestFromTable(
+			state,
+			node,
+			state->hash,
+			allowed,
+			&difference);
+	}
 	if (nodeHash != NULL) {
-		// Update the difference as the difference for this hash must be non
-		// zero.
-		state->difference += difference - 1;
+		state->difference += (int)difference;
 	}
-	state->hash = originalHashCode;
-
 	return nodeHash;
+}
+
+static int advanceHash(detectionState *state);
+
+/**
+ * Moves to the next position of a search with drift or difference.
+ * @return true if there is a position to look at, or false if there are no
+ * more or the search has used the work it is allowed
+ */
+static bool advanceSearch(detectionState *state) {
+	return useSearchAllowance(state, 1) && advanceHash(state);
 }
 
 /**
@@ -1454,7 +1618,7 @@ static void evaluateListNode(detectionState *state) {
 			do {
 				nodeHash =
 					getMatchingHashFromListNodeWithinDifference(state);
-			} while (nodeHash == NULL && advanceHash(state));
+			} while (nodeHash == NULL && advanceSearch(state));
 			if (nodeHash != NULL) {
 				// A match was found within the difference and drift
 				// tolerances, so update the drift. The difference has been
@@ -1477,7 +1641,7 @@ static void evaluateListNode(detectionState *state) {
 			do {
 				nodeHash =
 					getMatchingHashFromListNodeWithinDifference(state);
-			} while (nodeHash == NULL && advanceHash(state));
+			} while (nodeHash == NULL && advanceSearch(state));
 		}
 	}
 	else if (state->currentDepth >= state->breakDepth &&
@@ -1491,7 +1655,7 @@ static void evaluateListNode(detectionState *state) {
 				nodeHash = GraphGetMatchingHashFromListNode(
 					NODE(state),
 					state->hash);
-			} while (nodeHash == NULL && advanceHash(state));
+			} while (nodeHash == NULL && advanceSearch(state));
 			if (nodeHash != NULL) {
 				// A match was found within the drift tolerance, so update
 				// the drift.
@@ -1587,7 +1751,7 @@ static void evaluateBinaryNode(detectionState *state) {
 		// Note the drift has already been applied to the match structure.
 		if (setInitialHash(state)) {
 			difference = abs((int)(state->hash - hashes->hashCode));
-			while (advanceHash(state)) {
+			while (advanceSearch(state)) {
 				currentDifference = abs((int)(state->hash - hashes->hashCode));
 				if (currentDifference < difference) {
 					difference = currentDifference;
@@ -1619,7 +1783,7 @@ static void evaluateBinaryNode(detectionState *state) {
 		// search again allowing for the difference tolerance.
 		if (setInitialHash(state)) {
 			difference = abs((int)(state->hash - hashes->hashCode));
-			while (advanceHash(state)) {
+			while (advanceSearch(state)) {
 				currentDifference = abs((int)(state->hash - hashes->hashCode));
 				if (currentDifference < difference) {
 					difference = currentDifference;
@@ -1640,7 +1804,7 @@ static void evaluateBinaryNode(detectionState *state) {
 		// search again in the extended range defined by the drift.
 		applyDrift(state);
 		if (setInitialHash(state)) {
-			while (state->hash != hashes->hashCode && advanceHash(state)) {
+			while (state->hash != hashes->hashCode && advanceSearch(state)) {
 			}
 			if (state->hash == hashes->hashCode) {
 				// A match was found within the drift tolerance, so update the
@@ -1749,6 +1913,9 @@ static bool processFromRoot(
 			EXCEPTION_SET(CORRUPT_DATA);
 			return false;
 		}
+		if (isTolerantSearch(state)) {
+			useSearchAllowance(state, SEARCH_NODE_WORK);
+		}
 		if (NODE(state)->hashesCount == 1) {
 			// If there is only 1 hash then it's a binary node.
 			evaluateBinaryNode(state);
@@ -1759,6 +1926,15 @@ static bool processFromRoot(
 		}
 		state->iterations++;
 		state->currentDepth++;
+		if (isTolerantSearch(state) && state->searchAllowance == 0) {
+			// The search has used the work it is allowed, so it ends here. The
+			// caller removes anything it matched.
+			if (state->complete == false) {
+				COLLECTION_RELEASE(dataSet->nodes, &state->node);
+				state->node.data.ptr = NULL;
+			}
+			return false;
+		}
 	} while (state->complete == false && EXCEPTION_OKAY);
 	if (EXCEPTION_FAILED) {
 		return false;
@@ -1794,6 +1970,51 @@ static void addTraceRootName(
 }
 #endif
 
+/**
+ * Puts the state and the result back to how they are when nothing has matched.
+ * A search with drift or difference that ends early can leave what it matched
+ * so far.
+ */
+static void resetMatch(detectionState *state) {
+	ResultUserAgent * const result = &state->result->b;
+	state->matchedNodes = 0;
+	state->difference = 0;
+	state->drift = 0;
+	if (result->matchedUserAgent != NULL) {
+		memset(
+			result->matchedUserAgent,
+			'_',
+			state->dataSet->config.b.maxMatchedUserAgentLength);
+	}
+}
+
+/**
+ * Searches the graph with the drift and difference in the state, starting from
+ * the deepest node the exact search evaluated and then from each node before
+ * it, until there is a match or the work allowed is used.
+ */
+static bool processRootTolerant(
+	detectionState *state,
+	DataSetHash *dataSet,
+	uint32_t rootNodeOffset,
+	int depth) {
+	Exception *exception = state->exception;
+	bool matched = false;
+	(void)exception; // Not used when exceptions are disabled.
+	state->breakDepth = depth;
+	while (matched == false &&
+		state->breakDepth > 0 &&
+		state->searchAllowance > 0 &&
+		EXCEPTION_OKAY) {
+		matched = processFromRoot(dataSet, rootNodeOffset, state);
+		state->breakDepth--;
+	}
+	if (state->searchAllowance == 0) {
+		resetMatch(state);
+	}
+	return matched;
+}
+
 static bool processRoot(
 	detectionState* state,
 	DataSetHash* dataSet,
@@ -1815,11 +2036,11 @@ static bool processRoot(
 	// Apply difference if configured.
 	if (dataSet->config.difference > 0) {
 		state->allowedDifference = dataSet->config.difference;
-		state->breakDepth = depth;
-		while (matched == false && state->breakDepth > 0 && EXCEPTION_OKAY) {
-			matched = processFromRoot(dataSet, rootNodeOffset, state);
-			state->breakDepth--;
-		}
+		matched = processRootTolerant(
+			state,
+			dataSet,
+			rootNodeOffset,
+			depth);
 		state->allowedDifference = 0;
 		if (matched) return true;
 	}
@@ -1827,12 +2048,11 @@ static bool processRoot(
 	// Apply drift if configured.
 	if (dataSet->config.drift > 0) {
 		state->allowedDrift = dataSet->config.drift;
-		state->breakDepth = depth;
-		while (matched == false && state->breakDepth > 0 && EXCEPTION_OKAY) {
-
-			matched = processFromRoot(dataSet, rootNodeOffset, state);
-			state->breakDepth--;
-		}
+		matched = processRootTolerant(
+			state,
+			dataSet,
+			rootNodeOffset,
+			depth);
 		state->allowedDrift = 0;
 		if (matched) return true;
 	}
@@ -1842,11 +2062,11 @@ static bool processRoot(
 		dataSet->config.drift > 0) {
 		state->allowedDifference = dataSet->config.difference;
 		state->allowedDrift = dataSet->config.drift;
-		state->breakDepth = depth;
-		while (matched == false && state->breakDepth > 0 && EXCEPTION_OKAY) {
-			matched = processFromRoot(dataSet, rootNodeOffset, state);
-			state->breakDepth--;
-		}
+		matched = processRootTolerant(
+			state,
+			dataSet,
+			rootNodeOffset,
+			depth);
 		state->allowedDifference = 0;
 		state->allowedDrift = 0;
 	}
@@ -4341,6 +4561,7 @@ static bool setResultForComponentHeader(
 	byte componentIndex,
 	Header* header,
 	ResultHash* result,
+	int* searchAllowance,
 	Exception* exception) {
 	detectionState ddState;
 	bool complete = false;
@@ -4358,7 +4579,12 @@ static bool setResultForComponentHeader(
 	if (rootNodes != NULL && EXCEPTION_OKAY) {
 
 		// Initialise the device detection state.
-		detectionStateInit(&ddState, result, dataSet, exception);
+		detectionStateInit(
+			&ddState,
+			result,
+			dataSet,
+			*searchAllowance,
+			exception);
 
 		// Perform the device detection using the root nodes.
 		if (processRoots(
@@ -4374,6 +4600,9 @@ static bool setResultForComponentHeader(
 
 			complete = true;
 		}
+
+		// What this header used isn't there for the component's next header.
+		*searchAllowance = ddState.searchAllowance;
 
 		COLLECTION_RELEASE(dataSet->rootNodes, &rootNodesItem);
 	}
@@ -4418,6 +4647,7 @@ static bool setResultFromEvidenceForComponentCallback(
 				s->componentIndex,
 				pair->header,
 				result,
+				&s->searchAllowance,
 				exception);
 			if (EXCEPTION_FAILED) return false;
 		}
@@ -4917,6 +5147,10 @@ static int resultsHashFromEvidence_findAndApplyDeviceIDs(
 static void resultsHashFromEvidence_handleComponentEvidence(
 	detectionComponentState* state) {
 
+	// Each component has its own allowance, so its result doesn't depend on
+	// which components were matched before it.
+	state->searchAllowance = SEARCH_ALLOWANCE;
+
 	// Values provided are processed based on the Evidence prefix order of 
 	// precedence. In the case of Hash, query prefixed evidence should be 
 	// used in preference to the header prefix. This supports situations 
@@ -5305,7 +5539,8 @@ static void resultsHashEvaluate(
 		0,
 		0,
 		exception,
-		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING };
+		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+		SEARCH_ALLOWANCE };
 	resultsHashFromEvidence_handleComponentEvidence(&state);
 	if (EXCEPTION_FAILED) {
 		return;
@@ -5349,7 +5584,8 @@ void fiftyoneDegreesResultsHashFromEvidence(
 		0,
 		0,
 		exception,
-		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING };
+		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+		SEARCH_ALLOWANCE };
 
 	// Reset the results data before iterating the evidence.
 	resultsHashReset(results);
