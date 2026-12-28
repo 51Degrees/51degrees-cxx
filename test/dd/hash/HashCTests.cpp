@@ -1298,12 +1298,8 @@ TEST_F(HashCOverridesTests, OverrideListIsSizedFromTheDataSet) {
 	EXCEPTION_CREATE;
 	uint32_t overridableCount = (uint32_t)getOverridableNames().size();
 	if (overridableCount < 2) {
-		// The Visual Studio test project builds against a googletest that
-		// has no skip, so the test reports why it checked nothing and
-		// returns.
-		SUCCEED() << "The data file offers fewer than two properties that "
-			"evidence can override, so there is nothing to check.\n";
-		return;
+		GTEST_SKIP() << "The data file offers fewer than two properties that "
+			"evidence can override, so there is nothing to check.";
 	}
 
 	// One item of evidence, fewer than the properties the data set lets
@@ -1392,10 +1388,9 @@ TEST_F(HashCOverridesTests, EveryValueTheEvidenceCarriesIsApplied) {
 	EXCEPTION_CREATE;
 	vector<string> names = getOverridableNamesNotEmptied();
 	if (names.empty()) {
-		SUCCEED() << "The data file offers no properties that evidence can "
+		GTEST_SKIP() << "The data file offers no properties that evidence can "
 			"override without the engine emptying them again, so there is "
-			"nothing to check.\n";
-		return;
+			"nothing to check.";
 	}
 
 	// One item of evidence for the User-Agent and one for each property the
