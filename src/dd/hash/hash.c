@@ -4427,6 +4427,13 @@ static bool addProfileById(
 			exception);
 		if (profile != NULL && EXCEPTION_OKAY) {
 
+			// The results have an offset for each component of the data set.
+			if (profile->componentIndex >= dataSet->componentsList.count) {
+				COLLECTION_RELEASE(dataSet->profiles, &profileItem);
+				EXCEPTION_SET(CORRUPT_DATA);
+				return false;
+			}
+
 			// Ensure the results structure has sufficient items to store the 
 			// profile offsets.
 			if (results->count == 0) {
