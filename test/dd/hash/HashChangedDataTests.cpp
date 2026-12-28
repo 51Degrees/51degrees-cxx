@@ -145,6 +145,19 @@ protected:
 		return status;
 	}
 
+	/** Gives each node that a graph starts at to the method. */
+	template <typename F> void eachRoot(F method) {
+		for (uint32_t i = 0; i < header().rootNodes.count; i++) {
+			const fiftyoneDegreesHashRootNodes roots =
+				*item<fiftyoneDegreesHashRootNodes>(header().rootNodes, i);
+			for (const uint32_t offset : {
+				roots.performanceNodeOffset, roots.predictiveNodeOffset }) {
+				method((fiftyoneDegreesGraphNode*)
+					(data.data() + header().nodes.startPosition + offset));
+			}
+		}
+	}
+
 	/** @return the status that a detection gives */
 	fiftyoneDegreesStatusCode detect() {
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
@@ -177,6 +190,24 @@ TEST_F(HashChangedDataTests, NoChange) {
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, detect());
 }
 
+/** Each property has a component that isn't in the data. */
+TEST_F(HashChangedDataTests, PropertyComponent) {
+	for (uint32_t i = 0; i < header().properties.count; i++) {
+		const_cast<byte&>(item<fiftyoneDegreesProperty>(
+			header().properties, i)->componentIndex) = noComponent;
+	}
+	{
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, loadMemory(exception));
+	}
+	// The status shows it whether or not there is an exception to show it.
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, loadMemory(nullptr));
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+		loadFile(fiftyoneDegreesHashLowMemoryConfig, exception));
+}
+
 /** A profile has a component that isn't in the data. */
 TEST_F(HashChangedDataTests, ProfileComponent) {
 	FIFTYONE_DEGREES_EXCEPTION_CREATE;
@@ -201,4 +232,48 @@ TEST_F(HashChangedDataTests, ProfileComponent) {
 	const_cast<byte&>(profile->componentIndex) = noComponent;
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, fromDeviceId(&count));
 	EXPECT_EQ(0U, count) << "A result was added for the profile.";
+}
+
+/** The first node of each graph hashes more characters than any node can. */
+TEST_F(HashChangedDataTests, NodeLength) {
+	for (const int length : { 129, 255 }) {
+		eachRoot([length](fiftyoneDegreesGraphNode *node) {
+			node->length = (byte)length;
+		});
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		ASSERT_EQ(
+			FIFTYONE_DEGREES_STATUS_SUCCESS,
+			loadFile(fiftyoneDegreesHashLowMemoryConfig, exception));
+		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, detect()) << length;
+	}
+}
+
+/** The size of the first node of each graph doesn't fit in 32 bits. */
+TEST_F(HashChangedDataTests, NodeSize) {
+	eachRoot([](fiftyoneDegreesGraphNode *node) {
+		node->hashesCount = 0x20000001;
+		node->modulo = 0;
+	});
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	ASSERT_EQ(
+		FIFTYONE_DEGREES_STATUS_SUCCESS,
+		loadFile(fiftyoneDegreesHashLowMemoryConfig, exception));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, detect());
+}
+
+/**
+ * The records of the values are smaller than a value. They are read as the data
+ * loads when only what the required properties read is held.
+ */
+TEST_F(HashChangedDataTests, ValueSize) {
+	const_cast<uint32_t&>(header().values.length) = header().values.count;
+	for (fiftyoneDegreesConfigHash config : {
+		fiftyoneDegreesHashDefaultConfig,
+		fiftyoneDegreesHashBalancedConfig }) {
+		config.loadRequiredPropertiesOnly = true;
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+			loadFile(config, exception, "IsMobile"));
+	}
 }

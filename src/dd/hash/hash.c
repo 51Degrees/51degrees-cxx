@@ -862,6 +862,27 @@ static void traceRoute(detectionState *state, GraphNodeHash* hash) {
 #endif
 
 /**
+ * Gets the node at the offset, and checks that there is a power for the number
+ * of characters it hashes.
+ * @return the node, or NULL with an exception set
+ */
+static GraphNode* getNode(detectionState *state, uint32_t offset) {
+	Exception *exception = state->exception;
+	GraphNode *node = GraphGetNode(
+		state->dataSet->nodes,
+		offset,
+		&state->node,
+		exception);
+	if (node != NULL && node->length >= sizeof(POWERS) / sizeof(POWERS[0])) {
+		COLLECTION_RELEASE(state->dataSet->nodes, &state->node);
+		state->node.data.ptr = NULL;
+		EXCEPTION_SET(CORRUPT_DATA);
+		node = NULL;
+	}
+	return node;
+}
+
+/**
  * Checks to see if the offset represents a node or a device index.
  * If the offset is positive then it is a an offset from the root node in the
  * data array. If it's negative or zero then it's a device index.
@@ -871,16 +892,13 @@ static void traceRoute(detectionState *state, GraphNodeHash* hash) {
 static void setNextNode(detectionState *state, int32_t offset) {
 	fiftyoneDegreesGraphNode *node;
 	Exception *exception = state->exception;
+	(void)exception; // Not used when exceptions are disabled.
 	// Release the previous nodes resources if necessary.
 	COLLECTION_RELEASE(state->dataSet->nodes, &state->node);
 
 	if (offset > 0) {
 		// There is another node to look at, so move on.
-		node = GraphGetNode(
-			state->dataSet->nodes,
-			(uint32_t)offset,
-			&state->node,
-			exception);
+		node = getNode(state, (uint32_t)offset);
 
 		// Set the first and last indexes.
 		if (node != NULL && EXCEPTION_OKAY) {
@@ -922,8 +940,8 @@ static void setNextNode(detectionState *state, int32_t offset) {
  *   p*2 < uint.max
  *   p * ASCII.max < uint.max
  * @param match
- * @return true if the hash can be calculated as there are characters remaining
- * otherwise false
+ * @return true if the hash can be calculated as the first index is in the
+ * target and there are characters remaining, otherwise false
  */
 static bool setInitialHash(detectionState *state) {
 	bool result = false;
@@ -932,7 +950,8 @@ static bool setInitialHash(detectionState *state) {
 	state->hash = 0;
 	// Hash over the whole length using:
 	// h[i] = (c[i]*p^(L-1)) + (c[i+1]*p^(L-2)) ... + (c[i+L]*p^(0))
-	if (length <= state->result->b.targetUserAgentLength) {
+	if (state->firstIndex >= 0 &&
+		length <= state->result->b.targetUserAgentLength) {
 		// Cache the loop-invariant base pointer and accumulate in a local so
 		// the per-character work stays in registers rather than re-walking the
 		// state->result->b.targetUserAgent pointer chain on every iteration.
@@ -1873,14 +1892,11 @@ static bool processFromRoot(
 	uint32_t rootNodeOffset,
 	detectionState *state) {
 	Exception *exception = state->exception;
+	(void)exception; // Not used when exceptions are disabled.
 	int previouslyMatchedNodes = state->matchedNodes;
 	state->currentDepth = 0;
 	// Set the state to the current root node.
-	if (GraphGetNode(
-		dataSet->nodes,
-		rootNodeOffset,
-		&state->node,
-		exception) == NULL) {
+	if (getNode(state, rootNodeOffset) == NULL) {
 		if (EXCEPTION_OKAY) {
 			// Only set the exception if a more precise one was not
 			// set by the get method.
@@ -2890,6 +2906,11 @@ static StatusCode initComponentsAvailable(
 		if (property == NULL || EXCEPTION_FAILED) {
 			return COLLECTION_FAILURE;
 		}
+		if (property->componentIndex >= dataSet->componentsList.count) {
+			COLLECTION_RELEASE(dataSet->properties, &item);
+			EXCEPTION_SET(CORRUPT_DATA);
+			return CORRUPT_DATA;
+		}
 		dataSet->componentsAvailable[property->componentIndex] = true;
 		// Record the component, so that it is known without reading the
 		// property again.
@@ -2982,6 +3003,11 @@ static void initGetEvidenceProperty(
 
 		// Get the name of the component which the property belongs to.
 		component = COMPONENT(dataSet, property->componentIndex);
+		if (component == NULL) {
+			COLLECTION_RELEASE(dataSet->properties, &propertyItem);
+			EXCEPTION_SET(CORRUPT_DATA);
+			return;
+		}
 		name = StringGet(
 			dataSet->strings,
 			component->nameOffset,
@@ -3532,6 +3558,9 @@ static StatusCode heldPlanProperties(
 	const PropertiesAvailable* const available = dataSet->b.b.available;
 	const uint32_t valueCount = dataSet->values->count;
 	const uint32_t valueBytes = dataSet->values->elementSize;
+	if (valueBytes < sizeof(Value)) {
+		return CORRUPT_DATA;
+	}
 	plan->values = (CollectionHeldRange*)Malloc(
 		sizeof(CollectionHeldRange) * available->count);
 	if (plan->values == NULL) {

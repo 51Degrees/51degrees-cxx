@@ -809,3 +809,39 @@ TEST(HashScanPositionTests, PositionWork) {
 		EXPECT_EQ(56, work(0, 3)) << count << " records";
 	}
 }
+
+/**
+ * A node whose first position is before the target matches nothing, whichever
+ * scan is used, though its code is that of the first characters.
+ */
+TEST(HashScanPositionTests, BeforeTheTarget) {
+	const std::string text("abcdefghijklmnopqrstuvwxyz");
+	std::vector<fiftyoneDegreesGraphNodeHash> memory(
+		2 + sizeof(fiftyoneDegreesGraphNode) /
+		sizeof(fiftyoneDegreesGraphNodeHash) + 1);
+	fiftyoneDegreesGraphNode * const node =
+		(fiftyoneDegreesGraphNode*)memory.data();
+	fiftyoneDegreesGraphNodeHash * const records =
+		(fiftyoneDegreesGraphNodeHash*)(node + 1);
+	node->length = 4;
+	node->unmatchedNodeOffset = -1000;
+	for (const int count : { 1, 2 }) {
+		node->hashesCount = count;
+		records[0].hashCode = (('a' * 997u + 'b') * 997u + 'c') * 997u + 'd';
+		records[0].nodeOffset = -1;
+		records[1].hashCode = UINT32_MAX;
+		records[1].nodeOffset = -2;
+		for (const hashScansKind kind : {
+			HASH_SCANS_ROLLING, HASH_SCANS_ONE, HASH_SCANS_AVX2 }) {
+			if (hashScansSet(kind) == false) {
+				continue;
+			}
+			EXPECT_EQ(1U, hashScansNode(
+				node, text.c_str(), text.size(), 0, 10).leaf);
+			EXPECT_EQ(1000U, hashScansNode(
+				node, text.c_str(), text.size(), -3, 10).leaf) <<
+				count << " records, scan " << kind;
+		}
+	}
+	hashScansSet(HASH_SCANS_AVX2);
+}

@@ -35,13 +35,18 @@
 static uint32_t getNodeFinalSize(
 	const void * const initial,
 	Exception * const exception) {
-	(void)exception;
+	(void)exception; // Not used when exceptions are disabled.
 	GraphNode *nodeHeader =
 		(GraphNode*)initial;
-	size_t size = sizeof(GraphNode);
+	uint64_t size = sizeof(GraphNode);
 	if (nodeHeader->hashesCount > 0) {
-		size += sizeof(GraphNodeHash) *
-			nodeHeader->hashesCount;
+		size += (uint64_t)sizeof(GraphNodeHash) *
+			(uint32_t)nodeHeader->hashesCount;
+	}
+	if (size > UINT32_MAX) {
+		// No collection is large enough to hold the node.
+		EXCEPTION_SET(CORRUPT_DATA);
+		return UINT32_MAX;
 	}
 	return (uint32_t)size;
 }
