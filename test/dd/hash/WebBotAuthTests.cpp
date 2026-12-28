@@ -1622,9 +1622,8 @@ TEST_F(WebBotAuthHashTests, OnlyIsCrawlerChanges) {
 TEST_F(WebBotAuthHashTests, FitsWithEveryOverrideFromEvidence) {
 	vector<string> names = overridableNames();
 	if (names.empty()) {
-		SUCCEED() << "The data file offers no properties that evidence can "
+		GTEST_SKIP() << "The data file offers no properties that evidence can "
 			"override, so the list cannot be filled.";
-		return;
 	}
 	vector<string> keys;
 	for (const string &name : names) {
@@ -1738,9 +1737,8 @@ TEST_F(WebBotAuthHashTests, ResetClearsTheValue) {
 TEST_F(WebBotAuthHashTests, NamedIsCrawlerNotInDataFile) {
 	const string lite = GetFilePath(_dataFolderName, "51Degrees-LiteV4.1.hash");
 	if (lite.empty()) {
-		SUCCEED() << "The Lite data file, which has no IsCrawler, was not "
+		GTEST_SKIP() << "The Lite data file, which has no IsCrawler, was not "
 			"found, so there is nothing to check.";
-		return;
 	}
 	dataFilePath = lite;
 	init("IsMobile,iscrawler,NotAProperty");
@@ -1795,12 +1793,8 @@ TEST_F(WebBotAuthHashTests, NamedIsCrawlerNotInDataFile) {
 TEST_F(WebBotAuthHashTests, DataFileWithoutIsCrawler) {
 	const string lite = GetFilePath(_dataFolderName, "51Degrees-LiteV4.1.hash");
 	if (lite.empty()) {
-		// The Visual Studio test project builds against a googletest that
-		// has no skip, so the test reports why it checked nothing and
-		// returns.
-		SUCCEED() << "The Lite data file, which has no IsCrawler, was not "
+		GTEST_SKIP() << "The Lite data file, which has no IsCrawler, was not "
 			"found, so there is nothing to check.";
-		return;
 	}
 	dataFilePath = lite;
 	init(nullptr);
