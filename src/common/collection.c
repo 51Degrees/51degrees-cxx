@@ -238,34 +238,22 @@ static void freeCacheCollection(Collection *collection) {
 #endif
 
 /**
- * True if the bytes available from the pointer hold the whole item, whose
- * size is in its first bytes when it isn't the same for every item of its
- * type. A stored value of a type that isn't supported has no size to check.
- * @param size set to the size of the item
+ * Keeps a function that only runs when a read fails out of the functions that
+ * call it, and has the compiler lay out the calls to it as the unlikely ones.
  */
-static bool isWholeItem(
-	const CollectionKeyType * const keyType,
-	const void * const ptr,
-	const uint64_t available,
-	uint32_t * const size,
-	Exception *exception) {
-	*size = keyType->initialBytesCount;
-	if (*size > available) {
-		return false;
-	}
-	if (keyType->getFinalSizeMethod != NULL &&
-		keyType->getFinalSizeMethod !=
-			fiftyoneDegreesThrowUnsupportedStoredValueType) {
-		*size = keyType->getFinalSizeMethod(ptr, exception);
-	}
-	return *size >= keyType->initialBytesCount && *size <= available;
-}
+#if defined(__GNUC__)
+#define COLLECTION_COLD __attribute__((noinline, cold))
+#elif defined(_MSC_VER)
+#define COLLECTION_COLD __declspec(noinline)
+#else
+#define COLLECTION_COLD
+#endif
 
 /**
  * True if the item isn't a string, or is one that ends with the null that its
  * size counts. Anything that reads the string relies on both.
  */
-static bool isStringEnded(
+static inline bool isStringEnded(
 	const CollectionKeyType * const keyType,
 	const byte * const ptr,
 	const uint32_t size) {
@@ -275,19 +263,48 @@ static bool isStringEnded(
 }
 
 /**
- * True if an item of the type can be read at the offset of a collection whose
- * items all have the same size. A collection of single bytes can be read in
- * runs, which must end inside it. Otherwise the type can't be larger than the
- * items are.
+ * True if the bytes available from the pointer hold the whole item, whose
+ * size is in its first bytes when it isn't the same for every item of its
+ * type, and a string ends as it should. A stored value of a type that isn't
+ * supported has no size to check.
  */
-static bool isFixedItem(
+static inline bool isWholeItem(
+	const CollectionKeyType * const keyType,
+	const byte * const ptr,
+	const uint64_t available,
+	Exception *exception) {
+	const uint32_t initial = keyType->initialBytesCount;
+	if (initial > available) {
+		return false;
+	}
+	if (keyType->getFinalSizeMethod == NULL ||
+		keyType->getFinalSizeMethod ==
+			fiftyoneDegreesThrowUnsupportedStoredValueType) {
+		return true;
+	}
+	const uint32_t size = keyType->getFinalSizeMethod(ptr, exception);
+	if (size < keyType->initialBytesCount || size > available) {
+		return false;
+	}
+	return isStringEnded(keyType, ptr, size);
+}
+
+/**
+ * True if an item of the type can be read at an index below the count of a
+ * collection whose items all have the same size. Every such item is inside the
+ * collection, so the type only has to be no larger than the items are. A
+ * collection of single bytes can also be read in runs, which must end inside
+ * it.
+ */
+static inline bool isFixedItem(
 	const Collection * const collection,
 	const CollectionKeyType * const keyType,
-	const uint64_t offset) {
+	const uint32_t index) {
 	return keyType == NULL ||
 		keyType->initialBytesCount <= collection->elementSize ||
 		(collection->elementSize == 1 &&
-		offset + keyType->initialBytesCount <= collection->size);
+		keyType->initialBytesCount <= collection->size &&
+		index <= collection->size - keyType->initialBytesCount);
 }
 
 /**
@@ -295,7 +312,7 @@ static bool isFixedItem(
  * exceptions are disabled.
  * @return NULL for the caller to return
  */
-static void* getMemoryFailed(
+COLLECTION_COLD static void* getMemoryFailed(
 	Item *item,
 	const StatusCode status,
 	Exception *exception) {
@@ -314,7 +331,6 @@ static void* getMemoryVariable(
 	Item *item,
 	Exception *exception) {
 	CollectionMemory *memory = (CollectionMemory*)collection->state;
-	uint32_t size;
 	if (key->indexOrOffset.offset >= collection->size) {
 		return getMemoryFailed(
 			item,
@@ -325,19 +341,47 @@ static void* getMemoryVariable(
 		COLLECTION_OFFSET_SHIFT(collection),
 		key->indexOrOffset.offset);
 	assert(ptr < memory->lastByte);
-	if (key->keyType != NULL && (
+
+	// Set before the check, so that less has to be kept while it is made.
+	item->data.ptr = ptr;
+	item->collection = collection;
+	if (key->keyType != NULL &&
 		isWholeItem(
 			key->keyType,
 			ptr,
 			(uint64_t)(memory->lastByte - ptr),
-			&size,
-			exception) == false ||
-		isStringEnded(key->keyType, ptr, size) == false)) {
+			exception) == false) {
 		return getMemoryFailed(item, CORRUPT_DATA, exception);
 	}
-	item->data.ptr = ptr;
+	return item->data.ptr;
+}
+
+/**
+ * Gets an item whose type is larger than the items of the collection, which
+ * only a run of single bytes can be, or sets the exception if there is no
+ * such item. It has the same parameters as the get method, which then has
+ * nothing to keep in case it is called.
+ */
+COLLECTION_COLD static void* getMemoryFixedOther(
+	const Collection *collection,
+	const CollectionKey * const key,
+	Item *item,
+	Exception *exception) {
+	CollectionMemory *memory = (CollectionMemory*)collection->state;
+	const uint32_t index = key->indexOrOffset.index;
+	if (index >= collection->count) {
+		return getMemoryFailed(
+			item,
+			COLLECTION_INDEX_OUT_OF_RANGE,
+			exception);
+	}
+	if (isFixedItem(collection, key->keyType, index) == false) {
+		return getMemoryFailed(item, CORRUPT_DATA, exception);
+	}
+	item->data.ptr = memory->firstByte +
+		(uint64_t)index * collection->elementSize;
 	item->collection = collection;
-	return ptr;
+	return item->data.ptr;
 }
 
 static void* getMemoryFixed(
@@ -346,18 +390,16 @@ static void* getMemoryFixed(
 	Item *item,
 	Exception *exception) {
 	CollectionMemory *memory = (CollectionMemory*)collection->state;
-	if (key->indexOrOffset.index >= collection->count) {
-		return getMemoryFailed(
-			item,
-			COLLECTION_INDEX_OUT_OF_RANGE,
-			exception);
+	const uint32_t index = key->indexOrOffset.index;
+	const uint32_t elementSize = collection->elementSize;
+	if (index >= collection->count || (
+		key->keyType != NULL &&
+		key->keyType->initialBytesCount > elementSize)) {
+		return getMemoryFixedOther(collection, key, item, exception);
 	}
-	const uint64_t offset =
-		(uint64_t)key->indexOrOffset.index * collection->elementSize;
-	if (isFixedItem(collection, key->keyType, offset) == false) {
-		return getMemoryFailed(item, CORRUPT_DATA, exception);
-	}
-	item->data.ptr = memory->firstByte + offset;
+
+	// Every item below the count is inside the collection.
+	item->data.ptr = memory->firstByte + (uint64_t)index * elementSize;
 	assert(item->data.ptr < memory->lastByte);
 	item->collection = collection;
 	return item->data.ptr;
@@ -1171,7 +1213,7 @@ void* fiftyoneDegreesCollectionReadFileFixed(
 		else if (isFixedItem(
 			file->collection,
 			key->keyType,
-			offset) == false) {
+			key->indexOrOffset.index) == false) {
 			EXCEPTION_SET(CORRUPT_DATA);
 		}
 		else {
@@ -1536,7 +1578,6 @@ static void* collectionHeldGet(
 			range < last && range->first <= position;
 			range++) {
 			if (position < range->end) {
-				uint32_t size;
 				byte * const ptr = range->memory + (size_t)(
 					(uint64_t)(position - range->first) * state->unitBytes);
 				if (key->keyType != NULL && (
@@ -1544,15 +1585,12 @@ static void* collectionHeldGet(
 					isFixedItem(
 						collection,
 						key->keyType,
-						(uint64_t)position * collection->elementSize) ==
-							false) ||
+						position) == false) ||
 					isWholeItem(
 						key->keyType,
 						ptr,
 						(uint64_t)(range->end - position) * state->unitBytes,
-						&size,
-						exception) == false ||
-					isStringEnded(key->keyType, ptr, size) == false)) {
+						exception) == false)) {
 					break;
 				}
 				item->data.ptr = ptr;
