@@ -25,6 +25,9 @@
 #include "memory.h"
 #include "../../src/common/EvidenceBase.hpp"
 #include "../../src/common/fiftyone.h"
+#if defined(__has_include) && __has_include(<string_view>)
+#include <string_view>
+#endif
 
 using namespace FiftyoneDegrees::Common;
 
@@ -269,6 +272,240 @@ TEST_F(Evidence, EvidenceBase_CopyHasItsOwnEvidence) {
     EXPECT_EQ(1u, copied.size());
 }
                                                           
+// A value set under a key already present, ignoring case, replaces the value
+// held (evidence.md, "Adding Evidence values"). The C evidence has it once.
+TEST_F(Evidence, EvidenceBase_SameKeyInAnotherCaseReplaces) {
+    EvidenceBase given;
+    given["header.user-agent"] = "first";
+    given["Header.User-Agent"] = "second";
+    given["query.user-agent"] = "other";
+    EXPECT_EQ(given.size(), 2u);
+    EXPECT_EQ(given.begin()->first, "header.user-agent");
+    EXPECT_EQ(given["HEADER.USER-AGENT"], "second");
+
+    const fiftyoneDegreesEvidenceKeyValuePairArray * const pairs = given.get();
+    ASSERT_NE(nullptr, pairs);
+    ASSERT_EQ(pairs->count, 2u);
+    EXPECT_STREQ((const char*)pairs->items[0].item.value, "second");
+    EXPECT_STREQ((const char*)pairs->items[1].item.value, "other");
+}
+
+// Every way of looking for a key ignores its case.
+TEST_F(Evidence, EvidenceBase_KeysAreFoundInAnyCase) {
+    EvidenceBase given;
+    given["Cookie.Name"] = "value";
+    const EvidenceBase &constant = given;
+    ASSERT_EQ(given.count("cookie.name"), 1u);
+    EXPECT_EQ(given.find("cookie.name")->second, "value");
+    EXPECT_EQ(constant.find("COOKIE.NAME")->second, "value");
+    EXPECT_EQ(constant.at("cookie.NAME"), "value");
+    given.at("cookie.name") = "changed";
+    EXPECT_EQ(constant.at("Cookie.Name"), "changed");
+    EXPECT_EQ(constant.count("cookie.name"), 1u);
+    EXPECT_EQ(constant.count("cookie.name2"), 0u);
+    EXPECT_TRUE(constant.find("cookie.nam") == constant.end());
+    EXPECT_THROW(given.at("cookie"), std::out_of_range);
+    EXPECT_THROW(constant.at("cookie"), std::out_of_range);
+    // Only the letters A to Z have another case.
+    given["query.\xC3\x89@["] = "1";
+    EXPECT_EQ(given.count("query.\xC3\xA9@["), 0u);
+    EXPECT_EQ(given.count("query.\xC3\x89`{"), 0u);
+}
+
+// The ways of adding that keep a value already held still do.
+TEST_F(Evidence, EvidenceBase_InsertKeepsTheValueHeld) {
+    typedef std::pair<const std::string, std::string> Item;
+    EvidenceBase given;
+    EXPECT_TRUE(given.insert({"query.a", "1"}).second);
+    const Item item("Query.A", "2");
+    EXPECT_FALSE(given.insert(item).second);
+    EXPECT_FALSE(given.insert({"QUERY.A", "3"}).second);
+    EXPECT_FALSE(given.insert(std::make_pair("QUERY.a", "4")).second);
+    EXPECT_FALSE(given.emplace("query.A", "5").second);
+    EXPECT_EQ(given.insert(given.end(), item)->second, "1");
+    const std::map<std::string, std::string> more = {
+        {"QUERY.A", "6"}, {"query.b", "1"}, {"query.B", "2"} };
+    given.insert(more.begin(), more.end());
+    given.insert({ Item("query.B", "3"), Item("query.c", "1") });
+    EXPECT_EQ(given.size(), 3u);
+    EXPECT_EQ(given["query.a"], "1");
+    // In the order of the map the items came from, capitals are first.
+    EXPECT_EQ(given["query.b"], "2");
+    EXPECT_FALSE(given.insert_or_assign("QUERY.C", "2").second);
+    EXPECT_TRUE(given.insert_or_assign("query.d", "1").second);
+    EXPECT_EQ(given["query.c"], "2");
+    EXPECT_EQ(given.size(), 4u);
+}
+
+// Keys are still found after items are removed, or are added and removed with
+// the map's own methods.
+TEST_F(Evidence, EvidenceBase_KeysAreFoundAfterOtherChanges) {
+    EvidenceBase given;
+    given["query.a"] = "1";
+    given["query.b"] = "1";
+    ASSERT_TRUE(given.find("QUERY.A") != given.end());
+    given.erase(given.find("QUERY.A"));
+    EXPECT_EQ(given.count("query.a"), 0u);
+    given["Query.A"] = "2";
+    EXPECT_EQ(given.size(), 2u);
+    EXPECT_EQ(given.find("query.a")->first, "Query.A");
+
+    std::map<std::string, std::string> &own = given;
+    own["query.c"] = "1";
+    EXPECT_EQ(given.at("QUERY.C"), "1");
+    own.erase("query.b");
+    given["Query.B"] = "2";
+    EXPECT_EQ(given.find("query.b")->first, "Query.B");
+
+    given.clear();
+    EXPECT_EQ(given.count("query.a"), 0u);
+    given["QUERY.a"] = "3";
+    EXPECT_EQ(given.size(), 1u);
+    EXPECT_EQ(given.at("query.A"), "3");
+}
+
+// The same with more items than are compared one by one.
+TEST_F(Evidence, EvidenceBase_ManyKeysAreFoundInAnyCase) {
+    EvidenceBase given;
+    for (int i = 0; i < 100; i++) {
+        given["query.name" + std::to_string(i)] = "first";
+        given["Query.Name" + std::to_string(i)] = std::to_string(i);
+        ASSERT_EQ(given.size(), (size_t)i + 1);
+    }
+    for (int i = 0; i < 100; i++) {
+        ASSERT_EQ(
+            given.at("QUERY.NAME" + std::to_string(i)), std::to_string(i));
+    }
+    EXPECT_EQ(given.count("QUERY.NAME100"), 0u);
+
+    // One is replaced by another with the map's own methods.
+    std::map<std::string, std::string> &own = given;
+    own.erase("query.name0");
+    EXPECT_EQ(given.count("QUERY.NAME0"), 0u);
+    own["query.other"] = "1";
+    EXPECT_EQ(given.at("QUERY.OTHER"), "1");
+    given.erase(given.find("Query.Other"));
+    given["Query.Other"] = "2";
+    EXPECT_EQ(given.find("query.other")->first, "Query.Other");
+
+    const EvidenceBase copy = given;
+    EXPECT_EQ(copy.at("QUERY.NAME99"), "99");
+}
+
+// The number of items goes over and under the number compared one by one.
+TEST_F(Evidence, EvidenceBase_KeysAreFoundAsTheNumberChanges) {
+    const int listed = 33;
+    EvidenceBase given;
+    for (int i = 0; i < listed; i++) {
+        given["query.k" + std::to_string(i)] = "1";
+    }
+    EXPECT_EQ(given.count("query.absent"), 0u);
+    given.erase(given.find("query.k0"));
+    given["Query.New"] = "1";
+    EXPECT_EQ(given.count("query.new"), 1u);
+    given["query.new"] = "2";
+    EXPECT_EQ(given.size(), (size_t)listed);
+
+    // Other keys, as many as before, once all of them have been removed.
+    for (const bool all : { true, false }) {
+        EXPECT_EQ(given.count("query.absent"), 0u);
+        if (all) {
+            given.clear();
+        }
+        else {
+            given.erase(given.begin(), given.end());
+        }
+        const std::string prefix = all ? "Query.All" : "Query.Range";
+        std::map<std::string, std::string> &own = given;
+        for (int i = 0; i < listed; i++) {
+            own[prefix + std::to_string(i)] = "1";
+        }
+        EXPECT_EQ(given.count(all ? "query.all0" : "query.range0"), 1u);
+    }
+
+    // The map's own methods take it under the number and back.
+    EXPECT_EQ(given.count("query.absent"), 0u);
+    std::map<std::string, std::string> &own = given;
+    own.erase("Query.Range0");
+    EXPECT_EQ(given.count("query.range0"), 0u);
+    own["Query.Range"] = "1";
+    EXPECT_EQ(given.count("query.range"), 1u);
+}
+
+// Each form of insert and insert_or_assign that a std::map has builds, and
+// ignores the case of the key.
+TEST_F(Evidence, EvidenceBase_HasEachFormOfInsert) {
+    typedef std::map<std::string, std::string> Map;
+    EvidenceBase given;
+    const std::string key("Query.A");
+    const std::string value("2");
+    given["query.a"] = "1";
+
+    EXPECT_EQ(given.insert(given.end(), { "QUERY.A", "2" })->second, "1");
+    EXPECT_EQ(given.insert(
+        given.end(), std::make_pair("QUERY.A", "2"))->second, "1");
+    EXPECT_EQ(given.insert(
+        given.end(), Map::value_type("QUERY.A", "2"))->second, "1");
+    EXPECT_TRUE(given.insert(
+        given.end(), std::make_pair("query.b", "1"))->first == "query.b");
+
+    EXPECT_FALSE(given.insert_or_assign(key, value).second);
+    EXPECT_EQ(given["query.a"], "2");
+    EXPECT_FALSE(given.insert_or_assign("QUERY.A", std::string("3")).second);
+    EXPECT_EQ(given["query.a"], "3");
+    EXPECT_EQ(given.insert_or_assign(given.end(), key, value)->second, "2");
+    EXPECT_EQ(given.insert_or_assign(given.end(), "Query.C", "1")->first,
+        "Query.C");
+    EXPECT_EQ(given.size(), 3u);
+
+#ifdef __cpp_lib_string_view
+    const std::string_view view("4");
+    EXPECT_FALSE(given.insert_or_assign("QUERY.A", view).second);
+    EXPECT_EQ(given["query.a"], "4");
+    typedef std::pair<std::string_view, std::string_view> Views;
+    EXPECT_FALSE(given.insert(Views("QUERY.A", "5")).second);
+    EXPECT_EQ(given.insert(given.end(), Views("QUERY.A", "5"))->second, "4");
+    EXPECT_EQ(given.insert_or_assign(given.end(), key, view)->second, "4");
+#endif
+
+#ifdef __cpp_lib_node_extract
+    Map other = { {"QUERY.A", "6"}, {"QUERY.D", "1"} };
+    EvidenceBase::insert_return_type present =
+        given.insert(other.extract("QUERY.A"));
+    EXPECT_FALSE(present.inserted);
+    EXPECT_EQ(present.position->second, "4");
+    ASSERT_FALSE(present.node.empty());
+    EXPECT_EQ(given.insert(given.end(), std::move(present.node))->first,
+        "query.a");
+    EXPECT_TRUE(given.insert(other.extract("QUERY.D")).inserted);
+    EXPECT_EQ(given.count("query.d"), 1u);
+    const EvidenceBase::insert_return_type none =
+        given.insert(EvidenceBase::node_type());
+    EXPECT_FALSE(none.inserted);
+    EXPECT_TRUE(none.position == given.end());
+    EvidenceBase::node_type kept = given.extract("query.b");
+    given["QUERY.B"] = "2";
+    EXPECT_EQ(given.insert(given.end(), std::move(kept))->second, "2");
+    EXPECT_FALSE(kept.empty());
+    EXPECT_EQ(given.size(), 4u);
+#endif
+}
+
+// The methods the class says compare keys exactly do.
+TEST_F(Evidence, EvidenceBase_OtherMethodsCompareExactly) {
+    typedef std::map<std::string, std::string> Map;
+    EvidenceBase given;
+    given["query.a"] = "1";
+    const Map &own = given;
+    EXPECT_EQ(own.count("Query.A"), 0u);
+    EXPECT_TRUE(own.find("Query.A") == own.end());
+    EXPECT_TRUE(given.lower_bound("Query.A") == given.begin());
+    EXPECT_TRUE(given.equal_range("Query.A").first ==
+        given.equal_range("Query.A").second);
+    given.emplace_hint(given.end(), "Query.A", "2");
+    EXPECT_EQ(given.size(), 2u);
+}
+
 TEST_F(Evidence, IterateForHeaders_Order) {
     const char *headers[] = {
         (char *)"Material",
