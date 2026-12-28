@@ -284,15 +284,32 @@ EXTERNAL void fiftyoneDegreesDataSetRelease(fiftyoneDegreesDataSetBase *dataSet)
 
 /**
  * Closes the data set by freeing anything which has been initialised at
- * creation. This does not free the data set structure itself.
+ * creation. This does not free the data set structure itself. It frees the temp
+ * directories in the configuration, so an engine that sets them must first
+ * call #fiftyoneDegreesDataSetCopyTempDirs.
  * @param dataSet pointer to the data set to complete
  */
 void fiftyoneDegreesDataSetFree(fiftyoneDegreesDataSetBase *dataSet);
 
 /**
+ * Replaces the temp directories in the configuration of the data set with a
+ * copy that belongs to the data set. An engine calls this as soon as it has
+ * copied the configuration, and #fiftyoneDegreesDataSetFree frees them.
+ * @param dataSet pointer to the data set with its config member set
+ * @return #FIFTYONE_DEGREES_STATUS_SUCCESS, or
+ * #FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY with no temp directories
+ */
+fiftyoneDegreesStatusCode fiftyoneDegreesDataSetCopyTempDirs(
+	fiftyoneDegreesDataSetBase *dataSet);
+
+/**
  * Reload the data set being used by the resource manager using a data file
  * loaded into contiguous memory. When initialising the data, the configuration
  * that manager was first created with is used.
+ *
+ * If the configuration has freeData set, the memory is freed with the new data
+ * set, or before this returns if the reload fails. Otherwise it stays with the
+ * caller.
  *
  * If the data passed in is successfully initialised, the current data set is
  * replaced The old data will remain in memory until the last reference to it
@@ -371,6 +388,10 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
  * Reload the data set being used by the resource manager using a data file \
  * loaded into contiguous memory. When initialising the data, the configuration \
  * that manager was first created with is used. \
+ * \
+ * If the configuration has freeData set, the memory is freed with the new data \
+ * set, or before this returns if the reload fails. Otherwise it stays with the \
+ * caller. \
  * \
  * If the data passed in is successfully initialised, the current data set is \
  * replaced The old data will remain in memory until the last reference to it \

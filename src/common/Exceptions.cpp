@@ -29,22 +29,22 @@ StatusCodeException::StatusCodeException() {}
 
 StatusCodeException::StatusCodeException(
 	fiftyoneDegreesStatusCode code) : exception() {
+	this->statusCode = code;
 	const char *statusMessage = StatusGetMessage(code, nullptr);
 	if (statusMessage != nullptr) {
 		message.append(statusMessage);
 		Free((void*)statusMessage);
-		this->statusCode = code;
 	}
 }
 
 StatusCodeException::StatusCodeException(
 	fiftyoneDegreesStatusCode code,
 	const char *fileName) : exception() {
+	this->statusCode = code;
 	const char *statusMessage = StatusGetMessage(code, fileName);
 	if (statusMessage != nullptr) {
 		message.append(statusMessage);
 		Free((void*)statusMessage);
-		this->statusCode = code;
 	}
 }
 StatusCodeException::~StatusCodeException() {}

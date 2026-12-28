@@ -143,6 +143,7 @@
 #endif
 
 #include <stdlib.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <assert.h>
 #include "threading.h"
@@ -277,13 +278,18 @@ EXTERNAL int32_t fiftyoneDegreesResourceHandleGetUse(
  * the replaced handle itself, a few tens of bytes, is kept until the manager
  * is freed, because a thread can still be reading it. If there is not enough
  * memory for the new handle, it is set to NULL and the manager is unchanged.
+ *
+ * The value returned, and not the handle, shows whether the resource was
+ * replaced.
  * @param manager the resource manager to initialise with the resource
  * @param newResource pointer to the resource which the manager should manage
  * access to
  * @param newResourceHandle points to the location the new handle should be
  * stored
+ * @return true if the resource was replaced, or false if there is not enough
+ * memory and the new resource stays with the caller
  */
-EXTERNAL void fiftyoneDegreesResourceReplace(
+EXTERNAL bool fiftyoneDegreesResourceReplace(
 	fiftyoneDegreesResourceManager *manager,
 	void *newResource,
 	fiftyoneDegreesResourceHandle **newResourceHandle);

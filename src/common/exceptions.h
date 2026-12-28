@@ -220,7 +220,8 @@ FIFTYONE_DEGREES_EXCEPTION_CLEAR
  * the status and the file name gets a message naming the file from
  * #fiftyoneDegreesStatusGetMessage.
  * @param exception to get a string message from
- * @return pointer to the newly allocated message string
+ * @return pointer to the newly allocated message string, or NULL if there was
+ * not enough memory for it
  */
 EXTERNAL const char* fiftyoneDegreesExceptionGetMessage(
 	fiftyoneDegreesException *exception);

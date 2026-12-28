@@ -97,9 +97,16 @@ public:
 	}
 };
 
+/** The characters of a string with no size before them. */
+static const fiftyoneDegreesCollectionKeyType charactersKeyType = {
+	FIFTYONE_DEGREES_COLLECTION_ENTRY_TYPE_CUSTOM,
+	sizeof(char),
+	NULL,
+};
+
 class CollectionTestDataVariable : public CollectionTestData {
 public:
-	CollectionTestDataVariable(uint32_t count) : CollectionTestData(count, *CollectionKeyType_String) {
+	CollectionTestDataVariable(uint32_t count) : CollectionTestData(count, charactersKeyType) {
 		size = sizeof(uint32_t);
 		for (uint32_t i = 0; i < count; i++) {
 			size += strlen(TEST_STRINGS[i]) + 1;

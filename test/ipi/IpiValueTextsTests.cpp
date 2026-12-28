@@ -760,10 +760,10 @@ static const char* const valueTextsPairAddresses[] = {
 static const char valueTextsPairProperty[] = "RegisteredName";
 
 /**
- * Reads a list of two strings where the second has no bytes, not even a null.
- * The free data file has one string for each address, so the list is made from
- * the results of two addresses, and the length of the second string is set to
- * nothing in a copy of the file in memory.
+ * Reads a list of two strings where the second only has its closing null. The
+ * free data file has one string for each address, so the list is made from the
+ * results of two addresses, and the second string is cut to that null in a copy
+ * of the file in memory.
  */
 TEST_F(IpiValueTextsTests, AnEmptyStringIsNotTheOneBefore) {
 	const string path = GetFilePath(_dataFolderName, "51Degrees-LiteV41.ipi");
@@ -832,7 +832,10 @@ TEST_F(IpiValueTextsTests, AnEmptyStringIsNotTheOneBefore) {
 	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
 	ASSERT_NE(nullptr, values);
 	ASSERT_EQ(2u, results->values.count);
-	((fiftyoneDegreesString*)values[1].item.data.ptr)->size = 0;
+	fiftyoneDegreesString * const second =
+		(fiftyoneDegreesString*)values[1].item.data.ptr;
+	second->size = 1;
+	*(char*)&second->value = '\0';
 
 	// The C++ results free the C results.
 	Ipi::ResultsIpi cppResults(results.get(), shared);

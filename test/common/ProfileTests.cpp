@@ -589,6 +589,68 @@ TEST_F(ProfileTests, profileIterateForPropertyAndValue) {
 }
 
 /**
+ * A property that isn't in the data has no profiles, whether or not the data
+ * has the types its values are stored as.
+ */
+TEST_F(ProfileTests, profileIterateForUnknownProperty) {
+    std::vector<fiftyoneDegreesPropertyTypeRecord> records;
+    for (uint32_t i = 0; i < N_PROPERTIES; i++) {
+        records.push_back({
+            stringsCollectionHelper->getState()->offsets[i * N_PER_PROPERTY],
+            FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING });
+    }
+    FixedSizeCollection<fiftyoneDegreesPropertyTypeRecord> types(records);
+    fiftyoneDegreesCollection * const typeCollections[] = {
+        NULL, types.getState()->collection };
+    for (fiftyoneDegreesCollection * const propertyTypes : typeCollections) {
+        for (const char * const name : { "Material", "Missing", "" }) {
+            EXCEPTION_CREATE
+            std::vector<fiftyoneDegreesProfile *> profiles;
+            EXPECT_EQ(
+                strcmp(name, "Material") == 0 ? 1u : 0u,
+                fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffsetExtractor(
+                    stringsCollection,
+                    propertiesCollection,
+                    propertyTypes,
+                    valuesCollection,
+                    profilesCollection,
+                    profileOffsetsCollection,
+                    fiftyoneDegreesProfileOffsetToPureOffset,
+                    name,
+                    "Metal",
+                    &profiles,
+                    iterateProfiles,
+                    exception)) << "Property '" << name << "'";
+            EXPECT_TRUE(EXCEPTION_OKAY) << "Property '" << name << "'";
+        }
+    }
+}
+
+/**
+ * A stored type past the end of the types is a string, as a property with no
+ * type is, and the exception is set when there is one.
+ */
+TEST_F(ProfileTests, storedTypePastTheEndIsAString) {
+    std::vector<fiftyoneDegreesPropertyTypeRecord> records;
+    records.push_back({ 0, FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB });
+    FixedSizeCollection<fiftyoneDegreesPropertyTypeRecord> types(records);
+    fiftyoneDegreesCollection * const collection =
+        types.getState()->collection;
+    EXCEPTION_CREATE
+    EXPECT_EQ(
+        FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB,
+        fiftyoneDegreesPropertyGetStoredTypeByIndex(collection, 0, exception));
+    EXPECT_TRUE(EXCEPTION_OKAY);
+    EXPECT_EQ(
+        FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING,
+        fiftyoneDegreesPropertyGetStoredTypeByIndex(collection, 1, NULL));
+    EXPECT_EQ(
+        FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING,
+        fiftyoneDegreesPropertyGetStoredTypeByIndex(collection, 1, exception));
+    EXPECT_TRUE(EXCEPTION_FAILED);
+}
+
+/**
  * The profile iteration IP Intelligence uses, with plain 32 bit profile
  * offsets read through ProfileOffsetAsPureOffset, finds the same profiles
  * when the offsets start at every byte offset.
@@ -621,6 +683,76 @@ TEST_F(ProfileTests, profileIterateWithPlainOffsetsAtAnyOffset) {
         ASSERT_EQ(1u, count) << "shift " << shift;
         compareProfiles(profilesCollectionHelper->getItem(2), profiles[0]);
         ASSERT_FALSE(HasFailure()) << "shift " << shift;
+    }
+}
+
+/** Reads a plain offset, as ProfileOffsetAsPureOffset does. */
+static uint32_t plainOffset(const void * const raw) {
+    uint32_t offset;
+    memcpy(&offset, raw, sizeof(offset));
+    return offset;
+}
+
+/**
+ * Plain offsets can also be read by a method that isn't the library's.
+ */
+TEST_F(ProfileTests, profileIterateWithAnotherExtractor) {
+    const uint32_t *profileOffsets =
+        profilesCollectionHelper->getState()->offsets;
+    std::vector<byte> records(N_PROFILES * sizeof(uint32_t));
+    memcpy(records.data(), profileOffsets, records.size());
+    ShiftedCollection offsets(records, sizeof(uint32_t), 0);
+    std::vector<fiftyoneDegreesProfile *> profiles;
+    EXCEPTION_CREATE
+    EXPECT_EQ(
+        1u,
+        fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffsetExtractor(
+            stringsCollection,
+            propertiesCollection,
+            NULL,
+            valuesCollection,
+            profilesCollection,
+            offsets.collection,
+            plainOffset,
+            "Material",
+            "Metal",
+            &profiles,
+            iterateProfiles,
+            exception));
+    EXPECT_TRUE(EXCEPTION_OKAY);
+}
+
+/**
+ * Records too small for what the extractor reads from them are corrupt data.
+ */
+TEST_F(ProfileTests, profileIterateWithSmallOffsetRecords) {
+    const std::pair<fiftyoneDegreesProfileOffsetValueExtractor, size_t>
+        extractors[] = {
+            { fiftyoneDegreesProfileOffsetToPureOffset,
+                sizeof(fiftyoneDegreesProfileOffset) },
+            { plainOffset, sizeof(uint32_t) } };
+    for (const auto &extractor : extractors) {
+        for (size_t bytes = 1; bytes < extractor.second; bytes++) {
+            const std::vector<byte> records(N_PROFILES * bytes);
+            ShiftedCollection offsets(records, (uint32_t)bytes, 0);
+            std::vector<fiftyoneDegreesProfile *> profiles;
+            EXCEPTION_CREATE
+            fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffsetExtractor(
+                stringsCollection,
+                propertiesCollection,
+                NULL,
+                valuesCollection,
+                profilesCollection,
+                offsets.collection,
+                extractor.first,
+                "Material",
+                "Metal",
+                &profiles,
+                iterateProfiles,
+                exception);
+            EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status)
+                << bytes << " of " << extractor.second << " bytes";
+        }
     }
 }
 

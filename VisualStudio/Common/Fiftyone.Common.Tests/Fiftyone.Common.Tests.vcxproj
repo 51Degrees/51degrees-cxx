@@ -21,15 +21,18 @@
     <ClCompile Include="..\..\..\test\common\AnyOffsetTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CacheTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionConfigTests.cpp" />
+    <ClCompile Include="..\..\..\test\common\ConfigBaseTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionExtentTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionFailedReadTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionHandleReuseTests.cpp" />
+    <ClCompile Include="..\..\..\test\common\CollectionItemTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionOffsetTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionOffsetShiftTests.cpp" />
     <ClCompile Include="..\..\..\test\common\CollectionTests.cpp" />
     <ClCompile Include="..\..\..\test\common\ComponentTests.cpp" />
     <ClCompile Include="..\..\..\test\common\DateTests.cpp" />
     <ClCompile Include="..\..\..\test\common\EngineTests.cpp" />
+    <ClCompile Include="..\..\..\test\common\DataSetReloadTests.cpp" />
     <ClCompile Include="..\..\..\test\common\EnumFromInteger.c" />
     <ClCompile Include="..\..\..\test\common\EvidenceTests.cpp" />
     <ClCompile Include="..\..\..\test\common\EvidenceWithHeadersTests_MultipleHeaders.cpp" />
@@ -47,6 +50,7 @@
     <ClCompile Include="..\..\..\test\common\JsonTests.cpp" />
     <ClCompile Include="..\..\..\test\common\main.cpp" />
     <ClCompile Include="..\..\..\test\common\MemoryLeakTests.cpp" />
+    <ClCompile Include="..\..\..\test\common\MemoryTests.cpp" />
     <ClCompile Include="..\..\..\test\common\OverridesTests.cpp" />
     <ClCompile Include="..\..\..\test\common\pch.cpp" />
     <ClCompile Include="..\..\..\test\common\MetaDataTextTests.cpp" />
@@ -71,6 +75,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\test\common\Base.hpp" />
+    <ClInclude Include="..\..\..\test\common\Allocator.hpp" />
     <ClInclude Include="..\..\..\test\common\DoubleText.hpp" />
     <ClInclude Include="..\..\..\test\common\EngineTests.hpp" />
     <ClInclude Include="..\..\..\test\common\EnumFromInteger.h" />

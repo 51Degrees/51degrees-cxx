@@ -291,6 +291,35 @@ public:
 constexpr uint32_t IndicesTests::AVAILABLE_ORDER[INDICES_PROPERTIES];
 
 /**
+ * An index can't be created when a profile has an id outside those of the
+ * profile offsets, which the index has room for.
+ */
+TEST_F(IndicesTests, ProfileIdOutsideTheOffsetsIsRefused) {
+	const uint32_t outside[] = { 0, 9, 14, 0x20000000, UINT32_MAX };
+	for (const uint32_t profileId : outside) {
+		std::vector<IndicesProfileContainer> profiles;
+		profiles.push_back({ { 0, 10, 2 }, { 0, 4, 0 } });
+		profiles.push_back({ { 0, profileId, 1 }, { 3, 0, 0 } });
+		profiles.push_back({ { 0, 13, 3 }, { 1, 2, 5 } });
+		VariableSizeCollection<IndicesProfileContainer> helper(profiles);
+		FIFTYONE_DEGREES_EXCEPTION_CREATE
+		fiftyoneDegreesIndicesPropertyProfile* created =
+			fiftyoneDegreesIndicesPropertyProfileCreate(
+				helper.getState()->collection,
+				profileOffsetsCollection,
+				available,
+				valuesCollection,
+				exception);
+		EXPECT_EQ(nullptr, created) << "Profile id " << profileId;
+		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status) <<
+			"Profile id " << profileId;
+		if (created != NULL) {
+			fiftyoneDegreesIndicesPropertyProfileFree(created);
+		}
+	}
+}
+
+/**
  * A profile with no value for a property has no entry in the index.
  */
 TEST_F(IndicesTests, MissingPropertyHasNoEntry) {

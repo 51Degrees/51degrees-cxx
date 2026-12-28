@@ -111,7 +111,7 @@ PropertyValueType fiftyoneDegreesPropertyGetStoredTypeByIndex(
 		&recordKey,
 		&item,
 		exception);
-	if (EXCEPTION_OKAY) {
+	if (record != NULL && EXCEPTION_OKAY) {
 		result = record->storedValueType;
 		COLLECTION_RELEASE(propertyTypesCollection, &item);
 	}

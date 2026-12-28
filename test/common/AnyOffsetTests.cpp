@@ -170,7 +170,7 @@ TEST(AnyOffset, ProfileOffsetsAsPureOffsets) {
 			fiftyoneDegreesDataReset(&item.data);
 			const fiftyoneDegreesCollectionKey key = {
 				{ i },
-				CollectionKeyType_ProfileOffset,
+				CollectionKeyType_Integer,
 			};
 			const void *raw = shifted.collection->get(
 				shifted.collection,

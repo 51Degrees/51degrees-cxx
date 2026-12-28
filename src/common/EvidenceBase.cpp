@@ -30,6 +30,19 @@ EvidenceBase::EvidenceBase() {
 	evidence = NULL;
 }
 
+EvidenceBase::EvidenceBase(const EvidenceBase &other)
+	: map<string, string>(other) {
+	evidence = NULL;
+}
+
+EvidenceBase& EvidenceBase::operator=(const EvidenceBase &other) {
+	if (this != &other) {
+		clear();
+		map<string, string>::operator=(other);
+	}
+	return *this;
+}
+
 EvidenceBase::~EvidenceBase() {
 	if (evidence != NULL) {
 		EvidenceFree(evidence);

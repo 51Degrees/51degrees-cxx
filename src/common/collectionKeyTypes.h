@@ -43,7 +43,6 @@
 #include "profile.h"
 #include "unaligned.h"
 
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 static uint32_t fiftyoneDegreesGetFinalByteArraySize(
     const void *initial,
     fiftyoneDegreesException * const exception) {
@@ -51,9 +50,6 @@ static uint32_t fiftyoneDegreesGetFinalByteArraySize(
     return (uint32_t)(sizeof(uint16_t) +
         fiftyoneDegreesUnalignedReadUint16(initial));
 }
-#else
-#define fiftyoneDegreesGetFinalByteArraySize NULL
-#endif
 
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 EXTERNAL uint32_t fiftyoneDegreesThrowUnsupportedStoredValueType(
