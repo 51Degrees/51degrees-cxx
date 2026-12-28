@@ -27,6 +27,7 @@
 
 #include "graph.h"
 
+#include <stddef.h>
 #include "../../common/collectionKeyTypes.h"
 #include "../../common/fiftyone.h"
 
@@ -96,8 +97,9 @@ typedef struct cursor_t {
 	IpAddress const ip; // The IP address source
 	CollectionKeyType nodeBytesKeyType; // keyType for extracting node bytes
 	byte ipValue[VAR_SIZE]; // The value that should be compared to the span
-	byte bitIndex; // Current bit index from high to low in the IP address 
-				   // value array
+	uint32_t bitIndex; // Current bit index from high to low in the IP address
+					   // value array
+	uint32_t moves; // Number of times the cursor has moved
 	uint64_t nodeBits; // The value of the current item in the graph
 	uint32_t index; // The current index in the graph values collection
 	uint32_t previousHighIndex; // The index of the last high index, or
@@ -116,7 +118,17 @@ typedef struct cursor_t {
 								 // span value
 	StringBuilder* sb; // String builder used for trace information
 	Exception* ex; // Current exception instance
+	bool failed; // True once the graph can't be followed any further. Also set
+				 // when there is no exception instance to set.
 } Cursor;
+
+// The most moves an evaluation makes. Every span is at least one bit long, so
+// no path has more nodes than an address has bits. A node takes up to two
+// moves, and the path is followed again when the cursor moves back.
+#define MAX_MOVES (4 * VAR_SIZE * 8 + 4)
+
+// Bytes of a cluster before its span indexes.
+#define CLUSTER_START_BYTES offsetof(Cluster, spanIndexes)
 
 #ifdef FIFTYONE_DEGREES_IPI_GRAPH_TRACE
 #define TRACE_BOOL(c,m,v) traceBool(c,m,v);
@@ -165,6 +177,15 @@ static void bytesToBinary(
 }
 #endif
 
+// Records that the graph can't be followed any further.
+static void cursorFail(Cursor* const cursor, const StatusCode status) {
+	Exception* const exception = cursor->ex;
+	(void)exception; // Not used when exceptions are disabled.
+	(void)status;
+	EXCEPTION_SET(status);
+	cursor->failed = true;
+}
+
 // Manipulates the source using the mask and shift parameters of the member.
 static uint32_t getMemberValue(IpiCgMember member, uint64_t source) {
 	return (uint32_t)((source & member.mask) >> member.shift);
@@ -186,11 +207,20 @@ static uint32_t getSpanIndexCluster(const Cursor* const cursor) {
 	return result;
 }
 
-// Returns the real span index from the cluster span index.
-static uint32_t getSpanIndex(
+// Gets the real span index from the cluster span index. The clusters of a graph
+// only have room for the span indexes the graph needs. Returns false if the
+// cluster has no such index.
+static bool getSpanIndex(
 	const Cursor* const cursor,
-	const uint32_t clusterSpanIndex) {
-	return cursor->cluster.ptr->spanIndexes[clusterSpanIndex];
+	const uint32_t clusterSpanIndex,
+	uint32_t* const spanIndex) {
+	if (clusterSpanIndex >=
+		(cursor->graph->clusters->elementSize - CLUSTER_START_BYTES) /
+		sizeof(uint32_t)) {
+		return false;
+	}
+	*spanIndex = cursor->cluster.ptr->spanIndexes[clusterSpanIndex];
+	return true;
 }
 
 // The larger of the two span limits.
@@ -417,18 +447,20 @@ static void setIpValue(Cursor* cursor) {
 	// Reset the IP value ready to include the new bits.
 	bytesReset(cursor->ipValue);
 
-	// Copy the bits from the IP address to the compare field.
+	// Copy the bits from the IP address to the compare field. Those after the
+	// end of the address are left as zeros.
+	const int bits = getMaxSpanLimitLength(cursor);
+	const int left = VAR_SIZE * 8 - (int)cursor->bitIndex;
 	copyBits(
 		cursor->ipValue, 
 		cursor->ip.value, 
-		cursor->bitIndex,
-		getMaxSpanLimitLength(cursor));
+		(int)cursor->bitIndex,
+		bits < left ? bits : left);
 }
 
 // True if all the bytes of the address have been consumed.
 static bool isExhausted(const Cursor* const cursor) {
-	byte byteIndex = cursor->bitIndex / 8;
-	return byteIndex >= sizeof(cursor->ip.value);
+	return cursor->bitIndex / 8 >= sizeof(cursor->ip.value);
 }
 
 // Comparer used to determine if the selected cluster is higher or lower than
@@ -542,6 +574,12 @@ static void setCluster(Cursor* cursor) {
 		return;
 	}
 
+	// There is nothing to search without a cluster.
+	if (cursor->graph->clustersCount == 0) {
+		cursorFail(cursor, CORRUPT_DATA);
+		return;
+	}
+
 	// Use binary search to find the index for the cluster. The comparer
 	// records the last cluster checked the cursor will have the correct 
 	// cluster after the search operation.
@@ -552,25 +590,26 @@ static void setCluster(Cursor* cursor) {
 		cursor,
 		exception);
 
-	if (EXCEPTION_FAILED) {
+	if (cursor->cluster.ptr == NULL || EXCEPTION_FAILED) {
+		cursor->failed = true;
 		return;
 	}
 
 	// Validate that the cluster set has a start index equal to or greater than
 	// the current cursor position.
 	if (cursor->index < cursor->cluster.ptr->startIndex) {
-		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+		cursorFail(cursor, CORRUPT_DATA);
 		return;
 	}
 	if (cursor->index > cursor->cluster.ptr->endIndex) {
-		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+		cursorFail(cursor, CORRUPT_DATA);
 		return;
 	}
 
 	// Validate that the index returned is less than the number of entries in
 	// the graph collection.
 	if (index >= cursor->graph->clustersCount) {
-		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+		cursorFail(cursor, CORRUPT_DATA);
 		return;
 	}
 
@@ -603,7 +642,10 @@ static void setSpanBytes(Cursor* cursor) {
 		&spanBytesKey,
 		&cursorItem,
 		exception);
-	if (EXCEPTION_FAILED) return;
+	if (bytes == NULL || EXCEPTION_FAILED) {
+		cursor->failed = true;
+		return;
+	}
 
 	// Copy the bits to the low and high bytes ready for comparison.
 	copyBits(
@@ -623,7 +665,7 @@ static void setSpanBytes(Cursor* cursor) {
 		cursor->spanLow, 
 		cursor->spanHigh, 
 		getMaxSpanLimitLength(cursor)) >= 0) {
-		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+		cursorFail(cursor, CORRUPT_DATA);
 		return;
 	}
 }
@@ -655,13 +697,17 @@ static void setSpan(Cursor* cursor) {
 
 	// First ensure that the correct cluster is set.
 	setCluster(cursor);
-	if (EXCEPTION_FAILED) return;
+	if (cursor->failed) return;
 
 	// Get the cluster span index.
 	uint32_t spanIndexCluster = getSpanIndexCluster(cursor);
 
 	// Get the actual span index.
-	uint32_t spanIndex = getSpanIndex(cursor, spanIndexCluster);
+	uint32_t spanIndex;
+	if (getSpanIndex(cursor, spanIndexCluster, &spanIndex) == false) {
+		cursorFail(cursor, CORRUPT_DATA);
+		return;
+	}
 
 	// Check if the span needs to be updated.
 	if (cursor->spanSet && cursor->spanIndex == spanIndex) {
@@ -671,7 +717,7 @@ static void setSpan(Cursor* cursor) {
 	// Validate that the index returned is less than the number of entries in
 	// the graph collection.
 	if (spanIndex >= cursor->graph->spansCount) {
-		EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+		cursorFail(cursor, CORRUPT_DATA);
 		return;
 	}
 
@@ -687,9 +733,18 @@ static void setSpan(Cursor* cursor) {
 		&spanKey,
 		&cursorItem,
 		exception);
-	if (!span || EXCEPTION_FAILED) return;
+	if (!span || EXCEPTION_FAILED) {
+		cursor->failed = true;
+		return;
+	}
 	cursor->span = *span;
 	COLLECTION_RELEASE(cursor->graph->spans, &cursorItem);
+
+	// No limit can have more bits than an address.
+	if (getMaxSpanLimitLength(cursor) > VAR_SIZE * 8) {
+		cursorFail(cursor, CORRUPT_DATA);
+		return;
+	}
 
 	// Ensure set to 0s before the bits are copied.
 	bytesReset(cursor->spanLow);
@@ -699,7 +754,7 @@ static void setSpan(Cursor* cursor) {
 	// the span bytes collection.
 	if (getTotalSpanLimitLength(cursor) > 32) {
 		setSpanBytes(cursor);
-		if (EXCEPTION_FAILED) return;
+		if (cursor->failed) return;
 	}
 	else {
 		setSpanLimits(cursor);
@@ -765,6 +820,12 @@ static uint64_t extractValue(
 static void cursorMove(Cursor* const cursor, const uint32_t index) {
 	Exception* const exception = cursor->ex;
 
+	// No address needs more moves.
+	if (++cursor->moves > MAX_MOVES) {
+		cursorFail(cursor, CORRUPT_DATA);
+		return;
+	}
+
 	// Work out the byte index for the record index and the starting bit index
 	// within that byte.
 	uint64_t startBitIndex = index;
@@ -789,6 +850,7 @@ static void cursorMove(Cursor* const cursor, const uint32_t index) {
 		&cursorItem,
 		exception);
 	if (!ptr || EXCEPTION_FAILED) {
+		cursor->failed = true;
 		return;
 	}
 
@@ -807,8 +869,6 @@ static void cursorMove(Cursor* const cursor, const uint32_t index) {
 
 	// Set the correct span to use for any compare operations.
 	setSpan(cursor);
-
-	if (EXCEPTION_FAILED) return;
 }
 
 // Moves the cursor to the entry indicated by the current entry.
@@ -839,6 +899,7 @@ static Cursor cursorCreate(
 	};
 	bytesReset(cursor.ipValue);
 	cursor.bitIndex = 0;
+	cursor.moves = 0;
 	cursor.nodeBits = 0;
 	cursor.index = 0;
 	cursor.previousHighIndex = NO_PREVIOUS_HIGH;
@@ -855,6 +916,7 @@ static Cursor cursorCreate(
 	cursor.compareResult = NO_COMPARE;
 	cursor.sb = sb;
 	cursor.ex = exception;
+	cursor.failed = false;
 	return cursor;
 }
 
@@ -871,8 +933,6 @@ static void cursorReleaseData(Cursor* const cursor) {
 // Returns true if a leaf has been found and getProfileIndex can be used to
 // return a result.
 static bool selectLow(Cursor* cursor) {
-	Exception* exception = cursor->ex;
-	(void)exception; // Not used when exceptions are disabled.
 
 	// Check if the current entry is the low entry.
 	if (isLowFlag(cursor)) {
@@ -884,14 +944,14 @@ static bool selectLow(Cursor* cursor) {
 		}
 		else {
 			cursorMoveTo(cursor);
-			if (EXCEPTION_FAILED) return true;
+			if (cursor->failed) return true;
 		}
 	}
 
 	// If the entry is not marked as low then the low entry is the next entry.
 	else {
 		cursorMoveNext(cursor);
-		if (EXCEPTION_FAILED) return true;
+		if (cursor->failed) return true;
 	}
 
 	// Return false as no profile index is yet found.
@@ -902,11 +962,9 @@ static bool selectLow(Cursor* cursor) {
 // Moves the cursor back to the previous high entry, and then selects low.
 // Returns true if a leaf is found, otherwise false.
 static bool cursorMoveBackLow(Cursor* cursor) {
-	Exception* exception = cursor->ex;
-	(void)exception; // Not used when exceptions are disabled.
 	TRACE_LABEL(cursor, "cursorMoveBack");
 	cursorMove(cursor, cursor->previousHighIndex);
-	if (EXCEPTION_FAILED) return true;
+	if (cursor->failed) return true;
 	return selectLow(cursor);
 }
 
@@ -914,15 +972,13 @@ static bool cursorMoveBackLow(Cursor* cursor) {
 // Returns true if a leaf has been found and getProfileIndex can be used to
 // return a result.
 static bool selectHigh(Cursor* cursor) {
-	Exception* exception = cursor->ex;
-	(void)exception; // Not used when exceptions are disabled.
 
 	// An additional check is needed for the data structure as the current
 	// entry might relate to the low entry. If this is the case then the next
 	// is the one contains the high entry.
 	if (isLowFlag(cursor)) {
 		cursorMoveNext(cursor);
-		if (EXCEPTION_FAILED) return true;
+		if (cursor->failed) return true;
 	}
 
 	// Check the current entry to see if it is a high leaf.
@@ -933,7 +989,7 @@ static bool selectHigh(Cursor* cursor) {
 
 	// Move the cursor to the next entry indicated by the current entry. 
 	cursorMoveTo(cursor);
-	if (EXCEPTION_FAILED) return true;
+	if (cursor->failed) return true;
 
 	// Completed processing the selected high entry. Return false as no 
 	// profile index is yet found.
@@ -944,23 +1000,19 @@ static bool selectHigh(Cursor* cursor) {
 // Moves the cursor back to the prior high entry, then follows the low entries
 // until a leaf is found.
 static void selectCompleteHigh(Cursor* cursor) {
-	Exception* exception = cursor->ex;
-	(void)exception; // Not used when exceptions are disabled.
 	TRACE_LABEL(cursor, "selectCompleteHigh");
 	while (selectHigh(cursor) == false) {
-		if (EXCEPTION_FAILED) return;
+		if (cursor->failed) return;
 	}
 }
 
 // Follows the low entry before taking all the high entries until a leaf is
 // found.
 static void selectCompleteLowHigh(Cursor* cursor) {
-	Exception* exception = cursor->ex;
-	(void)exception; // Not used when exceptions are disabled.
 	TRACE_LABEL(cursor, "selectCompleteLowHigh");
 	if (selectLow(cursor) == false) {
 		while (selectHigh(cursor) == false) {
-			if (EXCEPTION_FAILED) return;
+			if (cursor->failed) return;
 		}
 	}
 }
@@ -968,13 +1020,11 @@ static void selectCompleteLowHigh(Cursor* cursor) {
 // Moves the cursor back to the prior low entry, then follows the high entries
 // until a leaf is found.
 static void selectCompleteLow(Cursor* cursor) {
-	Exception* exception = cursor->ex;
-	(void)exception; // Not used when exceptions are disabled.
 	TRACE_LABEL(cursor, "selectCompleteLow");
 	if (cursorMoveBackLow(cursor) == false) {
-		if (EXCEPTION_FAILED) return;
+		if (cursor->failed) return;
 		while (selectHigh(cursor) == false) {
-			if (EXCEPTION_FAILED) return;
+			if (cursor->failed) return;
 		}
 	}
 }
@@ -1025,14 +1075,12 @@ static void compareIpToSpan(Cursor* cursor) {
 // Evaluates the cursor until a leaf is found and then returns the profile
 // index, or NO_PROFILE_INDEX if the IP address is below the lowest key.
 static uint32_t evaluate(Cursor* cursor) {
-	Exception* exception = cursor->ex;
 	bool found = false;
-	(void)exception; // Not used when exceptions are disabled.
 	traceNewLine(cursor);
 
 	// Move the cursor to the entry for the graph.
 	cursorMove(cursor, cursor->graph->info.graphIndex);
-	if (EXCEPTION_FAILED) return 0;
+	if (cursor->failed) return 0;
 
 	do
 	{
@@ -1047,33 +1095,33 @@ static uint32_t evaluate(Cursor* cursor) {
 				return NO_PROFILE_INDEX;
 			}
 			selectCompleteLow(cursor);
-			if (EXCEPTION_FAILED) return 0;
+			if (cursor->failed) return 0;
 			found = true;
 			break;
 		case EQUAL_LOW:
 			// Advance the bits before the cursor is changed.
 			cursor->bitIndex += cursor->span.lengthLow;
 			found = selectLow(cursor);
-			if (EXCEPTION_FAILED) return 0;
+			if (cursor->failed) return 0;
 			break;
 		case INBETWEEN:
 			selectCompleteLowHigh(cursor);
-			if (EXCEPTION_FAILED) return 0;
+			if (cursor->failed) return 0;
 			found = true;
 			break;
 		case EQUAL_HIGH:
 			// Advance the bits before the cursor is changed.
 			cursor->bitIndex += cursor->span.lengthHigh;
 			found = selectHigh(cursor);
-			if (EXCEPTION_FAILED) return 0;
+			if (cursor->failed) return 0;
 			break;
 		case GREATER_THAN_HIGH:
 			selectCompleteHigh(cursor);
-			if (EXCEPTION_FAILED) return 0;
+			if (cursor->failed) return 0;
 			found = true;
 			break;
 		default:
-			EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+			cursorFail(cursor, CORRUPT_DATA);
 			return UINT32_MAX;
 		}
 
@@ -1124,7 +1172,7 @@ static fiftyoneDegreesIpiCgResult ipiGraphEvaluate(
 			componentId == graph->info.componentId) {
 			Cursor cursor = cursorCreate(graph, address, sb, exception);
 			const uint32_t profileIndex = evaluate(&cursor);
-			if (EXCEPTION_OKAY && profileIndex != NO_PROFILE_INDEX) {
+			if (cursor.failed == false && profileIndex != NO_PROFILE_INDEX) {
 				result = toResult(profileIndex, graph, exception);
 				if (EXCEPTION_OKAY) {
 					TRACE_RESULT(&cursor, result);
@@ -1181,6 +1229,10 @@ static Collection* ipiGraphCreateFromMemory(
 	void* state) {
 	MemoryReader* const reader = (MemoryReader*)state;
 	byte* const current = reader->current;
+	if (header.startPosition >
+		(FileOffsetUnsigned)(reader->lastByte - reader->startByte)) {
+		return NULL;
+	}
 	byte* const target = reader->startByte + header.startPosition;
 	const bool shouldRestore = current != target;
 	if (shouldRestore) {
@@ -1200,6 +1252,20 @@ static const CollectionKeyType CollectionKeyType_GraphInfo = {
 	sizeof(IpiCgInfo),
 	NULL,
 };
+
+// True if a member can be read from the 64 bits of a node.
+static bool isMemberValid(const IpiCgMember* const member) {
+	return member->shift < 64;
+}
+
+// True if the nodes of the graph can be read into the 64 bits of a node.
+static bool isNodeValid(const fiftyoneDegreesIpiCgMemberNode* const nodes) {
+	return nodes->recordSize > 0 &&
+		nodes->recordSize <= 64 &&
+		isMemberValid(&nodes->spanIndex) &&
+		isMemberValid(&nodes->lowFlag) &&
+		isMemberValid(&nodes->value);
+}
 
 // componentId, when not NULL, is set to the component of each graph before the
 // collections of that graph are created.
@@ -1247,6 +1313,12 @@ static IpiCgArray* ipiGraphCreate(
 		graphs->count++;
 		if (componentId != NULL) {
 			*componentId = graphs->items[i].info.componentId;
+		}
+
+		if (isNodeValid(&graphs->items[i].info.nodes) == false) {
+			EXCEPTION_SET(CORRUPT_DATA);
+			fiftyoneDegreesIpiGraphFree(graphs);
+			return NULL;
 		}
 
 		// Create the collection for the node values. Must overwrite the count
@@ -1301,9 +1373,12 @@ static IpiCgArray* ipiGraphCreate(
 		graphs->items[i].clustersCount = CollectionGetCount(
 			graphs->items[i].clusters);
 
-		// Check that the element size for the clusters is not larger than the
-		// structure.
-		if (graphs->items[i].clusters->elementSize > sizeof(Cluster)) {
+		// Check that the clusters have room for a span index, and are not
+		// larger than the structure. There may be no clusters at all.
+		if (graphs->items[i].clusters->elementSize > sizeof(Cluster) || (
+			graphs->items[i].clustersCount > 0 &&
+			graphs->items[i].clusters->elementSize <
+				CLUSTER_START_BYTES + sizeof(uint32_t))) {
 			EXCEPTION_SET(CORRUPT_DATA);
 			fiftyoneDegreesIpiGraphFree(graphs);
 			return NULL;

@@ -58,7 +58,7 @@ ValueMetaDataCollectionForPropertyIpi::~ValueMetaDataCollectionForPropertyIpi() 
 
 ValueMetaData* ValueMetaDataCollectionForPropertyIpi::getByIndex(
 	uint32_t index) const {
-	return propertyIndex < 0
+	return propertyIndex < 0 || index >= valueCount
 		? nullptr
 		: ValueMetaDataBuilderIpi::build(
 			dataSet,

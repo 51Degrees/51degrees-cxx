@@ -472,6 +472,10 @@ static StatusCode initComponentsAvailable(
 		if (property == NULL || EXCEPTION_FAILED) {
 			return COLLECTION_FAILURE;
 		}
+		if (property->componentIndex >= dataSet->componentsList.count) {
+			COLLECTION_RELEASE(dataSet->properties, &item);
+			return CORRUPT_DATA;
+		}
 		dataSet->componentsAvailable[property->componentIndex] = true;
 		// Record the component, so that it is known without reading the
 		// property again.
@@ -1115,6 +1119,9 @@ static StatusCode heldPlanValues(
 	const uint32_t first,
 	const uint32_t count) {
 	const uint32_t valueBytes = dataSet->values->elementSize;
+	if (valueBytes < sizeof(Value)) {
+		return CORRUPT_DATA;
+	}
 	CollectionHeldRangeAdd(plan->values, &plan->valuesCount, first, first + count);
 	return CollectionHeldScan(
 		file,
@@ -1305,6 +1312,8 @@ static StatusCode heldPlanComponents(
 	const uint64_t groupsStart =
 		(uint64_t)dataSet->header.profileGroups.startPosition;
 	const uint32_t graphCount = dataSet->graphsArray->count;
+	bool plannedIds[HELD_COMPONENT_IDS];
+	memset(plannedIds, 0, sizeof(plannedIds));
 	plan->profileOffsets = (CollectionHeldRange*)Malloc(sizeof(CollectionHeldRange) * graphCount);
 	plan->profileGroups = (CollectionHeldRange*)Malloc(sizeof(CollectionHeldRange) * graphCount);
 	plan->profiles = (CollectionHeldRange*)Malloc(
@@ -1319,6 +1328,12 @@ static StatusCode heldPlanComponents(
 		if (component == NULL || dataSet->componentsAvailable[c] == false) {
 			continue;
 		}
+		// There is room for the stretches of each graph once, so components
+		// can't share an id.
+		if (plannedIds[component->componentId]) {
+			return CORRUPT_DATA;
+		}
+		plannedIds[component->componentId] = true;
 		heldProfileRun run = { UINT32_MAX, 0 };
 		for (uint32_t g = 0; g < graphCount; g++) {
 			const fiftyoneDegreesIpiCgInfo* const info =
@@ -2749,7 +2764,8 @@ void fiftyoneDegreesResultsIpiFromIpAddress(
 	fiftyoneDegreesException* exception) {
 
 	// Make sure the input is always in the correct format
-	if (type == IP_TYPE_INVALID
+	if (ipAddress == NULL
+		|| type == IP_TYPE_INVALID
 		|| (type == IP_TYPE_IPV4
 			&& ipAddressLength < IPV4_LENGTH)
 		|| (type == IP_TYPE_IPV6
@@ -2811,6 +2827,15 @@ void fiftyoneDegreesResultsIpiFromIpAddressString(
 	}
 }
 
+/**
+ * Gets the number of characters before the first null, or the length if there
+ * is no null, as evidence can be added with or without one.
+ */
+static size_t textLength(const char* const text, const size_t length) {
+	const char* const end = (const char*)memchr(text, '\0', length);
+	return end == NULL ? length : (size_t)(end - text);
+}
+
 static bool setResultsFromEvidence(
 	void* state,
 	EvidenceKeyValuePair* pair) {
@@ -2836,7 +2861,9 @@ static bool setResultsFromEvidence(
 			if (ipAddressString != NULL &&
 				fiftyoneDegreesIpAddressParse(
 					ipAddressString,
-					ipAddressString + strlen(ipAddressString),
+					ipAddressString + textLength(
+						ipAddressString,
+						pair->parsedLength),
 					&ipAddress)) {
 				// Configure the next result in the array of results.
 				addResultsFromIpAddressNoChecks(
@@ -2931,7 +2958,9 @@ static bool addWeightedValue(
 				results->values.capacity
 				* FIFTYONE_DEGREES_WEIGHTED_ITEM_LIST_RESIZE_FACTOR,
 				exception);
-			if (EXCEPTION_FAILED) {
+			// The capacity shows a failure when there is no exception.
+			if (results->values.count >= results->values.capacity ||
+				EXCEPTION_FAILED) {
 				COLLECTION_RELEASE(dataSet->values, item);
 				return false;
 			}
@@ -3005,7 +3034,6 @@ static uint32_t addValuesFromProfile(
 		&state,
 		addWeightedValueWithState,
 		exception);
-	EXCEPTION_THROW;
 
 	// The count of values should always be lower or the same as the profile
 	// count. i.e. there can never be more values counted than there are values
@@ -3582,6 +3610,8 @@ static bool resultsIpiGetHasValues(
 		availableIndex);
 
 	if (propertyIndex >= 0) {
+		// The check above might still hold the property.
+		resultsIpiRelease(results);
 		Property *property = PropertyGet(
 			dataSet->properties,
 			(uint32_t)propertyIndex,
@@ -3694,7 +3724,7 @@ static void pushValues(
 	const uint8_t decimalPlaces,
 	Exception * const exception) {
 
-	const size_t sepLen = strlen(separator);
+	const size_t sepLen = separator == NULL ? 0 : strlen(separator);
 
 	// Loop through the values adding them to the string buffer.
 	for (uint32_t i = 0; i < count;  i++) {

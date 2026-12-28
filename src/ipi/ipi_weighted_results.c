@@ -444,7 +444,7 @@ static void SaveString(
             EXCEPTION_SET(INSUFFICIENT_MEMORY);
         }
     }
-    if (EXCEPTION_OKAY) {
+    if (EXCEPTION_OKAY && state->tempData->allocated >= added) {
         WeightedString * const wString = (WeightedString*)header;
         if (DataMalloc(&wString->stringData, added) == NULL) {
             EXCEPTION_SET(INSUFFICIENT_MEMORY);

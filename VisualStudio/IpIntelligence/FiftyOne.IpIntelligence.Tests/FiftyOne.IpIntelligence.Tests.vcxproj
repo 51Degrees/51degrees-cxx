@@ -51,6 +51,7 @@
     <ClCompile Include="..\..\..\test\ipi\IpiValueTextAllocationTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiValueTextsTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiAnyAlignmentTests.cpp" />
+    <ClCompile Include="..\..\..\test\ipi\IpiChangedDataTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiMetaDataTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiDefaultValueReloadTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiConcurrencyTests.cpp" />
