@@ -159,17 +159,27 @@ struct ValueTextsCounts {
 	uint32_t weighted = 0;
 	uint32_t exponents = 0;
 	uint32_t cppValues = 0;
+	uint32_t readerValues = 0;
+	uint32_t longTexts = 0;
+};
+
+/** The text of a value on its own, and its weight as it is stored. */
+struct ValueTextsItem {
+	string text;
+	uint32_t rawWeighting;
 };
 
 /**
  * The text of each value of the property, written as the C++ wrote it with a
- * stream from the text of the stored value. Returns false when the results
- * give no values for the property.
+ * stream from the text of the stored value. Adds the text and the weight of
+ * each to plain. Returns false when the results give no values for the
+ * property.
  */
 static bool valueTextsStreamed(
 	fiftyoneDegreesResultsIpi* results,
 	const int index,
 	vector<string>& texts,
+	vector<ValueTextsItem>& plain,
 	ValueTextsCounts& counts) {
 	FIFTYONE_DEGREES_EXCEPTION_CREATE;
 	const fiftyoneDegreesDataSetIpi* dataSet =
@@ -220,6 +230,7 @@ static bool valueTextsStreamed(
 		std::stringstream stream;
 		stream << buffer.data();
 		const uint32_t raw = items[i].rawWeighting;
+		plain.push_back({ stream.str(), raw });
 		if (count > 1 || raw != FIFTYONE_DEGREES_WEIGHTED_ITEM_MAX_WEIGHT) {
 			const double weight = static_cast<double>(raw) /
 				static_cast<double>(FIFTYONE_DEGREES_WEIGHTED_ITEM_MAX_WEIGHT);
@@ -391,6 +402,57 @@ protected:
 				index)));
 	}
 
+	/** The bytes of the text. */
+	static vector<uint8_t> bytesOf(const string& text) {
+		return vector<uint8_t>(text.begin(), text.end());
+	}
+
+	/**
+	 * Reads the property with each of the four C++ readers that give text,
+	 * and expects the text and the weight of every value.
+	 */
+	static void expectReaders(
+		Ipi::ResultsIpi& results,
+		const string& name,
+		const vector<ValueTextsItem>& expected,
+		const char* address,
+		ValueTextsCounts& counts) {
+		// Added to each message rather than with SCOPED_TRACE, whose memory the
+		// base class's memory check counts as a leak on Windows.
+		const string read = string(address) + " " + name + " ";
+		const auto strings =
+			results.getValuesAsWeightedStringList(name).getValue();
+		const auto wkts = results.getValuesAsWeightedWKTStringList(
+			name,
+			fiftyoneDegreesDefaultWktDecimalPlaces).getValue();
+		const auto utf8s =
+			results.getValuesAsWeightedUTF8StringList(name).getValue();
+		ASSERT_EQ(expected.size(), strings.size()) << read;
+		ASSERT_EQ(expected.size(), wkts.size()) << read;
+		ASSERT_EQ(expected.size(), utf8s.size()) << read;
+		for (size_t i = 0; i < expected.size(); i++) {
+			const string& text = expected[i].text;
+			const uint32_t raw = expected[i].rawWeighting;
+			EXPECT_EQ(text, strings[i].getValue()) << read << i;
+			EXPECT_EQ(raw, strings[i].getRawWeight()) << read << i;
+			EXPECT_EQ(text, wkts[i].getValue()) << read << i;
+			EXPECT_EQ(raw, wkts[i].getRawWeight()) << read << i;
+			EXPECT_EQ(bytesOf(text), utf8s[i].getValue()) << read << i;
+			EXPECT_EQ(raw, utf8s[i].getRawWeight()) << read << i;
+			counts.readerValues++;
+			if (text.size() >= valueTextsStackBytes) {
+				counts.longTexts++;
+			}
+		}
+
+		// Only gives a value where the property has one.
+		const auto single = results.getValueAsUTF8String(name);
+		ASSERT_EQ(expected.size() == 1, single.hasValue()) << read;
+		if (single.hasValue()) {
+			EXPECT_EQ(bytesOf(expected[0].text), single.getValue()) << read;
+		}
+	}
+
 	/**
 	 * Reads every property for the evidence through the C function and the
 	 * C++ results, and expects both to give the text written here.
@@ -406,7 +468,9 @@ protected:
 		const int count = requiredCount(results);
 		for (int i = 0; i < count; i++) {
 			vector<string> expected;
-			const bool found = valueTextsStreamed(results, i, expected, counts);
+			vector<ValueTextsItem> plain;
+			const bool found =
+				valueTextsStreamed(results, i, expected, plain, counts);
 			vector<string> actual;
 			bool inBuffer = false;
 			EXPECT_EQ(found, valueTextsFromC(
@@ -425,6 +489,12 @@ protected:
 				EXPECT_EQ(expected, values.getValue()) << item.value << " " <<
 					nameOf(results, i);
 				counts.cppValues += (uint32_t)values.getValue().size();
+				expectReaders(
+					*cppResults,
+					nameOf(results, i),
+					plain,
+					item.value,
+					counts);
 			}
 		}
 		fiftyoneDegreesResultsIpiFree(results);
@@ -453,10 +523,17 @@ TEST_F(IpiValueTextsTests, EveryValueHasTheStreamForm) {
 	}
 	EXPECT_GT(counts.values, 0u) << "Some property should have a value.";
 	EXPECT_GT(counts.cppValues, 0u) << "The C++ should give some values.";
+	EXPECT_EQ(counts.cppValues, counts.readerValues) <<
+		"Every value should be read by the readers that give text.";
+	if (dataFilePath.find("Enterprise") != string::npos) {
+		EXPECT_GT(counts.longTexts, 0u) <<
+			"Some text should be too long for the buffer on the stack.";
+	}
 	std::cout << "Compared " << counts.values << " values from " <<
 		counts.lookups << " lookups, " << counts.weighted <<
 		" with a weight and " << counts.exponents <<
-		" of those with an exponent.\n";
+		" of those with an exponent, and " << counts.longTexts <<
+		" too long for the buffer on the stack.\n";
 }
 
 TEST_F(IpiValueTextsTests, TheTextIsTheSameInEveryBuffer) {
@@ -669,4 +746,100 @@ TEST_F(IpiValueTextsTests, AnAngleNumberIsRoundedAsItsText) {
 	}
 	std::cout << "Compared " << cppNumbers << " numbers from the C++ and " <<
 		cNumbers << " from the C.\n";
+}
+
+/** Two addresses with different values, and a property they have. */
+static const char* const valueTextsPairAddresses[] = {
+	"185.28.167.77",
+	"8.8.8.8",
+};
+static const char valueTextsPairProperty[] = "RegisteredName";
+
+/**
+ * Reads a list of two strings where the second has no bytes, not even a null.
+ * The free data file has one string for each address, so the list is made from
+ * the results of two addresses, and the length of the second string is set to
+ * nothing in a copy of the file in memory.
+ */
+TEST_F(IpiValueTextsTests, AnEmptyStringIsNotTheOneBefore) {
+	const string path = GetFilePath(_dataFolderName, "51Degrees-LiteV41.ipi");
+	if (path.empty()) {
+		GTEST_SKIP() << "The free data file was not found.";
+	}
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	fiftyoneDegreesMemoryReader reader;
+	ASSERT_EQ(
+		FIFTYONE_DEGREES_STATUS_SUCCESS,
+		fiftyoneDegreesFileReadToByteArray(path.c_str(), &reader));
+	const std::unique_ptr<void, void (*)(void*)> memory(
+		reader.startByte,
+		[](void* bytes) { fiftyoneDegreesFree(bytes); });
+	fiftyoneDegreesConfigIpi cConfig = fiftyoneDegreesIpiInMemoryConfig;
+	fiftyoneDegreesPropertiesRequired cProperties =
+		fiftyoneDegreesPropertiesDefault;
+	cProperties.string = valueTextsPairProperty;
+	fiftyoneDegreesResourceManager inMemory;
+	ASSERT_EQ(
+		FIFTYONE_DEGREES_STATUS_SUCCESS,
+		fiftyoneDegreesIpiInitManagerFromMemory(
+			&inMemory,
+			&cConfig,
+			&cProperties,
+			memory.get(),
+			reader.length,
+			exception));
+
+	// The result of each address, in one set of results.
+	fiftyoneDegreesResultsIpi* const results =
+		fiftyoneDegreesResultsIpiCreate(&inMemory);
+	fiftyoneDegreesResultIpi* const items = results->items;
+	vector<fiftyoneDegreesResultIpi> pair;
+	for (const char* address : valueTextsPairAddresses) {
+		fiftyoneDegreesResultsIpiFromIpAddressString(
+			results,
+			address,
+			strlen(address),
+			exception);
+		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) << address;
+		EXPECT_EQ(1u, results->count);
+		pair.push_back(results->items[0]);
+	}
+	results->items = pair.data();
+	results->count = (uint32_t)pair.size();
+
+	const fiftyoneDegreesWeightedItem* const values =
+		fiftyoneDegreesResultsIpiGetValues(results, 0, exception);
+	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+	EXPECT_EQ(2u, results->values.count);
+	if (values != nullptr && results->values.count == 2) {
+		((fiftyoneDegreesString*)values[1].item.data.ptr)->size = 0;
+		Ipi::ResultsIpi cppResults(
+			results,
+			std::shared_ptr<fiftyoneDegreesResourceManager>(
+				&inMemory,
+				[](fiftyoneDegreesResourceManager*) {}));
+		const auto strings = cppResults.getValuesAsWeightedStringList(
+			valueTextsPairProperty).getValue();
+		const auto utf8s = cppResults.getValuesAsWeightedUTF8StringList(
+			valueTextsPairProperty).getValue();
+		EXPECT_EQ(2u, strings.size());
+		EXPECT_EQ(2u, utf8s.size());
+		if (strings.size() == 2 && utf8s.size() == 2) {
+			EXPECT_FALSE(utf8s[0].getValue().empty());
+			for (size_t i = 0; i < 2; i++) {
+				EXPECT_EQ(bytesOf(strings[i].getValue()), utf8s[i].getValue())
+					<< i;
+			}
+			EXPECT_TRUE(utf8s[1].getValue().empty());
+		}
+		// The C++ results free the C results, which own the first items.
+		results->items = items;
+		results->count = 1;
+	}
+	else {
+		results->items = items;
+		results->count = 1;
+		fiftyoneDegreesResultsIpiFree(results);
+	}
+	fiftyoneDegreesResourceManagerFree(&inMemory);
 }
