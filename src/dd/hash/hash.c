@@ -1845,6 +1845,7 @@ static void evaluateBinaryNode(detectionState *state) {
 			const uint32_t code = hashes->hashCode;
 			const int n = prefixScanFind(&scan, code, code, code);
 			prefixScanFinish(state, &scan, n >= 0 ? n : scan.last);
+			found = n >= 0;
 		}
 		else if (setInitialHash(state)) {
 			rollingHash rolling;
@@ -1856,8 +1857,10 @@ static void evaluateBinaryNode(detectionState *state) {
 			}
 			state->hash = rolling.hash;
 			state->currentIndex = rolling.index;
+			found = rolling.hash == hashes->hashCode;
 		}
-		found = state->hash == hashes->hashCode;
+		// Otherwise the node's characters pass the end of the target. No hash
+		// was worked out, so nothing is found.
 	}
 	
 	

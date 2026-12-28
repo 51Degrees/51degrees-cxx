@@ -845,3 +845,34 @@ TEST(HashScanPositionTests, BeforeTheTarget) {
 	}
 	hashScansSet(HASH_SCANS_AVX2);
 }
+
+/**
+ * A node whose characters pass the end of the target matches nothing, whatever
+ * the code of its record. No hash is worked out for it.
+ */
+TEST(HashScanPositionTests, PastTheTarget) {
+	const std::string text("abcdefghijklmnopqrstuvwxyz");
+	std::vector<fiftyoneDegreesGraphNodeHash> memory(
+		1 + sizeof(fiftyoneDegreesGraphNode) /
+		sizeof(fiftyoneDegreesGraphNodeHash) + 1);
+	fiftyoneDegreesGraphNode * const node =
+		(fiftyoneDegreesGraphNode*)memory.data();
+	fiftyoneDegreesGraphNodeHash * const record =
+		(fiftyoneDegreesGraphNodeHash*)(node + 1);
+	node->length = 4;
+	node->hashesCount = 1;
+	node->unmatchedNodeOffset = -1000;
+	// The state's hash is zero before the node is evaluated.
+	record->hashCode = 0;
+	record->nodeOffset = -1;
+	for (const hashScansKind kind : {
+		HASH_SCANS_ROLLING, HASH_SCANS_ONE, HASH_SCANS_AVX2 }) {
+		if (hashScansSet(kind)) {
+			const hashScansOutcome outcome = hashScansNode(
+				node, text.c_str(), text.size(), 23, 30);
+			EXPECT_EQ(0, outcome.matched) << "Scan " << kind;
+			EXPECT_EQ(1000U, outcome.leaf) << "Scan " << kind;
+		}
+	}
+	hashScansSet(HASH_SCANS_AVX2);
+}
