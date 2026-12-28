@@ -49,10 +49,10 @@ Transform::Headers Transform::apiInvoker(CTransformAPI func,
 	ArrayContainer container;
 	
 	bool first = true;
+	bool tooSmall = false;
 	size_t written = 0;
 	EXCEPTION_CREATE;
-	while (first || 
-		   EXCEPTION_CHECK(FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY)) {
+	while (first || tooSmall) {
 		if (!first) {
 			container.headers->count = 0;
 			//+1 to avoid 0 size
@@ -64,6 +64,7 @@ Transform::Headers Transform::apiInvoker(CTransformAPI func,
 				// reallocation failed - 
 				// we just exit this loop by throwing an exception
 				EXCEPTION_THROW;
+				break;
 			}
 		}
 		first = false;
@@ -72,6 +73,7 @@ Transform::Headers Transform::apiInvoker(CTransformAPI func,
 			func(json.c_str(), buffer.data(), buffer.size(), container.headers,
 				 exception);
 		written = result.written;
+		tooSmall = result.bufferTooSmall;
 	}
 	
 	if (EXCEPTION_CHECK(FIFTYONE_DEGREES_STATUS_INVALID_INPUT)) {
@@ -81,7 +83,10 @@ Transform::Headers Transform::apiInvoker(CTransformAPI func,
 	Transform::Headers res;
 	for (uint32_t i = 0; i < container.headers->count; ++i) {
 		fiftyoneDegreesKeyValuePair& pair = container.headers->items[i];
-		
+		// There's no value if the buffer could not be made large enough.
+		if (pair.value == NULL && pair.valueLength > 0) {
+			continue;
+		}
 		res.emplace(std::string{pair.key, pair.keyLength},
 					std::string{pair.value, pair.valueLength});
 	}

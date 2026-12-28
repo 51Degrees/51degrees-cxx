@@ -24,7 +24,8 @@
 #include "../../../src/dd/Transform.hpp"
 #include "../../../src/dd/fiftyone.h"
 #include "../../common/Base.hpp"
-
+#include <string>
+#include <vector>
 
 class Transform : public Base {
 public:
@@ -980,6 +981,141 @@ TEST_F(Transform, GHEVBase64) {
 	fiftyoneDegreesFree(buffer);
 }
 
+// Runs the transform with a buffer of every length from 1 to the length it asks
+// for, each allocated on its own. Every header has its whole name and the length
+// of its value, and a value is either whole or NULL.
+static void checkEveryBufferLength(
+	fiftyoneDegreesTransformIterateResult (*transform)(
+		const char *,
+		char *,
+		size_t,
+		fiftyoneDegreesTransformCallback,
+		void *,
+		fiftyoneDegreesException *),
+	const char *value,
+	size_t shortest) {
+	typedef std::vector<fiftyoneDegreesKeyValuePair> Pairs;
+	const fiftyoneDegreesTransformCallback add =
+		[](void *state, fiftyoneDegreesKeyValuePair pair) {
+			((Pairs *)state)->push_back(pair);
+			return true;
+		};
+	std::vector<char> whole(4096);
+	Pairs expected;
+	EXCEPTION_CREATE;
+	const fiftyoneDegreesTransformIterateResult full = transform(
+		value, whole.data(), whole.size(), add, &expected, exception);
+	ASSERT_TRUE(EXCEPTION_OKAY);
+	ASSERT_FALSE(expected.empty());
+	for (size_t length = shortest; length <= full.written; length++) {
+		char *buffer = (char *)fiftyoneDegreesMalloc(length);
+		Pairs pairs;
+		EXCEPTION_CLEAR;
+		const fiftyoneDegreesTransformIterateResult result = transform(
+			value, buffer, length, add, &pairs, exception);
+		const bool fits = length == full.written;
+		EXPECT_EQ(full.written, result.written) << length;
+		EXPECT_EQ(fits == false, result.bufferTooSmall) << length;
+		EXPECT_EQ(fits == false, EXCEPTION_CHECK(
+			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY)) << length;
+		EXPECT_EQ(full.iterations, result.iterations) << length;
+		ASSERT_EQ(expected.size(), pairs.size()) << length;
+		for (size_t i = 0; i < pairs.size(); i++) {
+			EXPECT_EQ(
+				std::string(expected[i].key, expected[i].keyLength),
+				std::string(pairs[i].key, pairs[i].keyLength)) << length;
+			EXPECT_EQ(expected[i].valueLength, pairs[i].valueLength) << length;
+			if (pairs[i].value != NULL) {
+				EXPECT_EQ(
+					std::string(expected[i].value, expected[i].valueLength),
+					std::string(pairs[i].value, pairs[i].valueLength)) <<
+					length;
+			}
+			else {
+				EXPECT_FALSE(fits) << length;
+			}
+		}
+		fiftyoneDegreesFree(buffer);
+	}
+}
+
+TEST_F(Transform, GHEVJsonEveryBufferLength) {
+	checkEveryBufferLength(
+		fiftyoneDegreesTransformIterateGhevFromJson,
+		"{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":"
+		"\"Not/A)Brand\",\"version\":\"8\"},{\"brand\":\"Chromium\","
+		"\"version\":\"126\"}],\"fullVersionList\":[{\"brand\":"
+		"\"Chromium\",\"version\":\"126.0.6478.61\"}],\"mobile\":true,"
+		"\"model\":\"Pixel \\\"8\\\"\",\"platform\":\"Android\","
+		"\"platformVersion\":\"14.0.0\"}",
+		1);
+}
+
+TEST_F(Transform, GHEVBase64EveryBufferLength) {
+	// {"mobile":true,"model":"Pixel 8","platform":"Android"}, which is 54
+	// characters. They have to fit before any header is read.
+	checkEveryBufferLength(
+		fiftyoneDegreesTransformIterateGhevFromBase64,
+		"eyJtb2JpbGUiOnRydWUsIm1vZGVsIjoiUGl4ZWwgOCIsInBsYXRmb3JtIjoiQW5kcm9pZCJ9",
+		56);
+}
+
+// Until the decoded JSON fits, no header is read, and the length asked for is
+// the one the JSON needs.
+TEST_F(Transform, GHEVBase64ShorterThanTheJson) {
+	const char *base64 =
+		"eyJtb2JpbGUiOnRydWUsIm1vZGVsIjoiUGl4ZWwgOCIsInBsYXRmb3JtIjoiQW5kcm9pZCJ9";
+	EXCEPTION_CREATE;
+	for (size_t length = 1; length < 56; length++) {
+		std::vector<char> buffer(length);
+		uint32_t calls = 0;
+		EXCEPTION_CLEAR;
+		const fiftyoneDegreesTransformIterateResult result =
+			fiftyoneDegreesTransformIterateGhevFromBase64(
+				base64,
+				buffer.data(),
+				length,
+				[](void *state, fiftyoneDegreesKeyValuePair) {
+					(*(uint32_t *)state)++;
+					return true;
+				},
+				&calls,
+				exception);
+		EXPECT_EQ(56u, result.written) << length;
+		EXPECT_TRUE(result.bufferTooSmall) << length;
+		EXPECT_TRUE(EXCEPTION_CHECK(
+			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY)) << length;
+		EXPECT_EQ(0u, result.iterations) << length;
+		EXPECT_EQ(0u, calls) << length;
+	}
+}
+
+// The C++ class makes its buffer longer until the headers fit.
+TEST_F(Transform, CppGrowsTheBuffer) {
+	const std::string model(300, 'M');
+	const std::string json = "{\"mobile\":true,\"model\":\"" + model +
+		"\",\"platform\":\"Android\"}";
+	for (size_t capacity : { 1, 64, 256, 4096 }) {
+		FiftyoneDegrees::DeviceDetection::Transform transform(capacity);
+		const auto headers = transform.fromJsonGHEV(json);
+		EXPECT_EQ(3u, headers.size()) << capacity;
+		const auto header = headers.find("sec-ch-ua-model");
+		ASSERT_NE(headers.end(), header) << capacity;
+		EXPECT_EQ("\"" + model + "\"", header->second) << capacity;
+	}
+}
+
+TEST_F(Transform, SUAEveryBufferLength) {
+	checkEveryBufferLength(
+		fiftyoneDegreesTransformIterateSua,
+		"{\"source\":2,\"platform\":{\"brand\":\"macOS\",\"version\":[\"14\","
+		"\"5\",\"0\"]},\"browsers\":[{\"brand\":\"Chromium\",\"version\":"
+		"[\"126\",\"0\",\"6478\",\"127\"]},{\"brand\":\"Google Chrome\","
+		"\"version\":[\"126\",\"0\",\"6478\",\"127\"]}],\"mobile\":1,"
+		"\"model\":\"MacBook\",\"architecture\":\"x86\"}",
+		1);
+}
+
 TEST_F(Transform, GHEVBase64NotEnoughMemory) {
 	const char *ghev =
 	"eyJicmFuZHMiOlt7ImJyYW5kIjoiTm90L0EpQnJhbmQiLCJ2ZXJzaW9uIjoiOCJ9LHsiYnJh"
@@ -1029,7 +1165,7 @@ TEST_F(Transform, SUANotEnoughMemory) {
 	"Chrome\",\"version\":[\"126\",\"0\",\"6478\",\"127\"]}],\"mobile\":1,"
 	"\"model\":\"MacBook\",\"architecture\":\"x86\"}";
 	
-	size_t bufferLength = 144;
+	size_t bufferLength = 64;
 	char *buffer = (char *)fiftyoneDegreesMalloc(bufferLength);
 	
 	EXCEPTION_CREATE;
@@ -1095,7 +1231,7 @@ TEST_F(Transform, SUAArrayNotEnoughMemory) {
 	"Chrome\",\"version\":[\"126\",\"0\",\"6478\",\"127\"]}],\"mobile\":1,"
 	"\"model\":\"MacBook\",\"architecture\":\"x86\"}";
 	
-	size_t bufferLength = 142;
+	size_t bufferLength = 64;
 	char *buffer = (char *)fiftyoneDegreesMalloc(bufferLength);
 	
 	EXCEPTION_CREATE;
