@@ -321,8 +321,6 @@ protected:
 	}
 };
 
-// A memory only build reads nothing from the file, so it holds no collection.
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 TEST_F(HashPresetTests, HighPerformanceNamingSomeHoldsOnlyWhatTheyRead) {
 	for (const std::string& path : paths) {
 		if (findNames(path) == false) {
@@ -338,6 +336,9 @@ TEST_F(HashPresetTests, HighPerformanceNamingSomeHoldsOnlyWhatTheyRead) {
 			someNames.c_str());
 		EXPECT_EQ(presetAnswers(&off.manager), presetAnswers(&on.manager))
 			<< path;
+#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
+		// A memory only build reads nothing from the file, so it holds no
+		// collection.
 		{
 			PresetDataSet dataSet(&off.manager);
 			EXPECT_STREQ(memoryType, dataSet->strings->typeName) << path;
@@ -374,9 +375,9 @@ TEST_F(HashPresetTests, HighPerformanceNamingSomeHoldsOnlyWhatTheyRead) {
 			EXPECT_STREQ(memoryType, held->profiles->typeName) << path;
 			EXPECT_STREQ(memoryType, held->nodes->typeName) << path;
 		}
+#endif
 	}
 }
-#endif
 
 TEST_F(HashPresetTests, HighPerformanceWithoutTheFlagLoadsEverything) {
 	for (const std::string& path : paths) {
@@ -434,7 +435,6 @@ TEST_F(HashPresetTests, HighPerformanceChangesNothingWhenNoneOrEveryIsNamed) {
 	}
 }
 
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 TEST_F(HashPresetTests, ACustomConfigurationHoldsOnlyWhenTheFlagIsSet) {
 	const fiftyoneDegreesConfigHash* shapes[] = {
 		&fiftyoneDegreesHashLowMemoryConfig,
@@ -447,18 +447,19 @@ TEST_F(HashPresetTests, ACustomConfigurationHoldsOnlyWhenTheFlagIsSet) {
 			PresetManager off(
 				path, withFlag(*shape, false), someNames.c_str());
 			PresetManager on(path, withFlag(*shape, true), someNames.c_str());
+#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 			{
 				PresetDataSet dataSet(&off.manager);
 				EXPECT_STRNE(heldType, dataSet->strings->typeName) << path;
 				EXPECT_STRNE(heldType, dataSet->values->typeName) << path;
 			}
 			EXPECT_NO_FATAL_FAILURE(expectHeld(&on.manager)) << path;
+#endif
 			EXPECT_EQ(presetAnswers(&off.manager), presetAnswers(&on.manager))
 				<< path;
 		}
 	}
 }
-#endif
 
 TEST_F(HashPresetTests, TheFlagChangesNothingWhenEverythingIsInMemory) {
 	for (const std::string& path : paths) {

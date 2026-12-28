@@ -95,11 +95,12 @@ foreach ($toolchain in $toolchains) {
         $options = $name -match '^src/ipi/' ? $ipi : @()
         Test-File $compiler $build $file.FullName $name `
             ($options + '-DFIFTYONE_DEGREES_MEMORY_ONLY') 'as a memory only build'
-        $without = @(
-            '-DFIFTYONE_DEGREES_EXCEPTIONS_DISABLED'
-            '-DFIFTYONE_DEGREES_NO_THREADING')
         Test-File $compiler $build $file.FullName $name `
-            ($options + $without) 'without threading or exceptions'
+            ($options + '-DFIFTYONE_DEGREES_NO_THREADING') `
+            'without threading'
+        Test-File $compiler $build $file.FullName $name `
+            ($options + '-DFIFTYONE_DEGREES_EXCEPTIONS_DISABLED') `
+            'without exceptions'
     }
 
     # Each header is compiled through a generated source file that has only
