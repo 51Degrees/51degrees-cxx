@@ -79,6 +79,7 @@
     <ClInclude Include="..\..\..\test\common\ExampleTests.hpp" />
     <ClInclude Include="..\..\..\test\common\FileHandle.hpp" />
     <ClInclude Include="..\..\..\test\common\pch.h" />
+    <ClInclude Include="..\..\..\test\common\PoolWaits.hpp" />
     <ClInclude Include="..\..\..\test\common\SizeOtherThread.hpp" />
     <ClInclude Include="..\..\..\test\common\ShiftedCollection.hpp" />
     <ClInclude Include="..\..\..\test\common\StringCollection.hpp" />

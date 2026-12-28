@@ -194,6 +194,9 @@
     <ClInclude Include="..\..\..\test\common\pch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\test\common\PoolWaits.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\test\common\SizeOtherThread.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
