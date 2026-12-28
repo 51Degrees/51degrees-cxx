@@ -57,6 +57,10 @@ typedef enum {
 
 /**
  * Converts WKB geometry bytes to WKT string and writes it to string builder.
+ * The bytes must hold the whole geometry, as its size isn't given. Where the
+ * size is known, use
+ * #fiftyoneDegreesWriteWkbOfSizeAsWktToStringBuilder instead. Geometries more
+ * than 32 deep inside each other set the exception to corrupt data.
  * @param wellKnownBinary bytes of WKB geometry.
  * @param reductionMode type/value reduction applied to decrease WKB size.
  * @param decimalPlaces precision for numbers (places after the decimal dot).
@@ -73,7 +77,31 @@ fiftyoneDegreesWriteWkbAsWktToStringBuilder
  fiftyoneDegreesException *exception);
 
 /**
+ * Converts WKB geometry bytes to WKT string and writes it to string builder,
+ * reading no more than the size given. Writing stops at the first part of the
+ * geometry that can't be read. A geometry that needs more bytes than the size,
+ * or that has geometries more than 32 deep inside each other, sets the
+ * exception to corrupt data.
+ * @param wellKnownBinary bytes of WKB geometry.
+ * @param size number of bytes in the geometry.
+ * @param reductionMode type/value reduction applied to decrease WKB size.
+ * @param decimalPlaces precision for numbers (places after the decimal dot).
+ * @param builder string builder to write WKT into.
+ * @param exception pointer to the exception struct.
+ */
+EXTERNAL void
+fiftyoneDegreesWriteWkbOfSizeAsWktToStringBuilder
+(const unsigned char *wellKnownBinary,
+ size_t size,
+ fiftyoneDegreesWkbtotReductionMode reductionMode,
+ uint8_t decimalPlaces,
+ fiftyoneDegreesStringBuilder *builder,
+ fiftyoneDegreesException *exception);
+
+/**
  * Converts WKB geometry bytes to WKT string written into provided buffer.
+ * The bytes must hold the whole geometry, as its size isn't given. Geometries
+ * more than 32 deep inside each other set the exception to corrupt data.
  * @param wellKnownBinary bytes of WKB geometry.
  * @param reductionMode type/value reduction applied to decrease WKB size.
  * @param buffer buffer to write WKT geometry into.

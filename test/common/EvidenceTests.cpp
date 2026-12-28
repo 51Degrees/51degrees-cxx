@@ -242,6 +242,32 @@ TEST_F(Evidence, EvidenceBase_PrefixIgnoresCase) {
         pairs->items[0].prefix);
     EXPECT_STREQ("User-Agent", pairs->items[0].item.key);
 }
+
+// A copy has the evidence, and its own C structure, after the original has
+// gone. Assigning replaces the evidence an instance had.
+TEST_F(Evidence, EvidenceBase_CopyHasItsOwnEvidence) {
+    EvidenceBase *original = new EvidenceBase();
+    (*original)["header.User-Agent"] = "Mozilla/5.0";
+    ASSERT_NE(nullptr, original->get());
+    EvidenceBase copied(*original);
+    EvidenceBase assigned;
+    assigned["header.Other"] = "other";
+    ASSERT_NE(nullptr, assigned.get());
+    assigned = *original;
+    delete original;
+    for (EvidenceBase *given : { &copied, &assigned }) {
+        fiftyoneDegreesEvidenceKeyValuePairArray *pairs = given->get();
+        ASSERT_NE(nullptr, pairs);
+        ASSERT_EQ(1u, pairs->count);
+        assertStringHeaderAdded(
+            &pairs->items[0],
+            "User-Agent",
+            "Mozilla/5.0");
+    }
+    const EvidenceBase &same = copied;
+    copied = same;
+    EXPECT_EQ(1u, copied.size());
+}
                                                           
 TEST_F(Evidence, IterateForHeaders_Order) {
     const char *headers[] = {
@@ -740,4 +766,103 @@ TEST_F(Evidence, IterateForHeaders_SingleHeader_NullBuffer) {
     EXPECT_FALSE(res);
     EXPECT_EQ(results.size(), 1u);
     EXPECT_EQ(results[0].value, "AppleAndPear");
+}
+
+// Adds a header to the evidence that has a length but no value.
+static void addLengthWithoutValue(
+    fiftyoneDegreesEvidenceKeyValuePairArray* evidence,
+    const char* key,
+    size_t length) {
+    const fiftyoneDegreesKeyValuePair pair = {
+        key, strlen(key), NULL, length };
+    fiftyoneDegreesEvidenceAddPair(
+        evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING, pair);
+}
+
+// Keeps the values the callback is given, with one that is null as "(null)".
+static bool callbackNullOrValue(
+    void* state,
+    fiftyoneDegreesEvidenceKeyValuePair* pair) {
+    const char* const value = (const char*)pair->parsedValue;
+    ((std::vector<std::string>*)state)->push_back(
+        value == NULL ? "(null)" : value);
+    return true;
+}
+
+// A header that has a length but no value is ignored, and the header after it
+// is still processed, with a buffer and without one.
+TEST_F(Evidence, IterateForHeaders_SingleHeader_LengthWithoutValue) {
+    const char *headers[] = {
+        "Color",
+        "Size",
+    };
+    headersContainer.CreateHeaders(headers, 2, false);
+    CreateEvidence(2);
+    addLengthWithoutValue(evidence, "Color", 5);
+    fiftyoneDegreesEvidenceAddString(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING, "Size", "Big");
+
+    char* const buffers[] = { buffer, NULL };
+    for (char* const assembled : buffers) {
+        std::vector<std::string> results;
+        EXPECT_FALSE(fiftyoneDegreesEvidenceIterateForHeaders(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+            headersContainer.headerPointers, assembled, assembled == NULL ? 0 : bufferSize, &results, callbackNullOrValue));
+        ASSERT_EQ(results.size(), 1u);
+        EXPECT_EQ(results[0], "Big");
+    }
+}
+
+// A pseudo header is not assembled when one of its headers has a length but no
+// value, whichever segment that is. Nothing is left in the buffer for the
+// pseudo header after it.
+TEST_F(Evidence, IterateForHeaders_PseudoHeader_LengthWithoutValue) {
+    const char *headers[] = {
+        "Size\x1F""Color",
+        "Color\x1F""Size",
+        "Size\x1F""Color\x1F""Material",
+        "Size\x1F""Material",
+    };
+    headersContainer.CreateHeaders(headers, 4, false);
+    CreateEvidence(3);
+    fiftyoneDegreesEvidenceAddString(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING, "Size", "Big");
+    addLengthWithoutValue(evidence, "Color", 5);
+    fiftyoneDegreesEvidenceAddString(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING, "Material", "Apple");
+
+    std::vector<std::string> results;
+    EXPECT_FALSE(fiftyoneDegreesEvidenceIterateForHeaders(evidence, FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+        headersContainer.headerPointers, buffer, bufferSize, &results, callbackNullOrValue));
+    ASSERT_EQ(results.size(), 1u);
+    EXPECT_EQ(results[0], "Big\x1F""Apple");
+}
+
+/** The text of a value ends at its first null, or at its length. */
+TEST(EvidenceTextTests, Length) {
+	std::vector<char> text = { '1', '2', '3' };
+	text.shrink_to_fit();
+	EXPECT_EQ(3u, fiftyoneDegreesEvidenceTextLength(text.data(), 3));
+	EXPECT_EQ(2u, fiftyoneDegreesEvidenceTextLength(text.data(), 2));
+	EXPECT_EQ(0u, fiftyoneDegreesEvidenceTextLength(text.data(), 0));
+	EXPECT_EQ(1u, fiftyoneDegreesEvidenceTextLength("1\0" "3", 3));
+	EXPECT_EQ(0u, fiftyoneDegreesEvidenceTextLength(nullptr, 3));
+}
+
+/** An integer is read as atoi reads it, up to the length. */
+TEST(EvidenceTextTests, ToInteger) {
+	std::vector<char> text = { '1', '2', '3' };
+	text.shrink_to_fit();
+	EXPECT_EQ(123, fiftyoneDegreesEvidenceTextToInteger(text.data(), 3));
+	EXPECT_EQ(12, fiftyoneDegreesEvidenceTextToInteger(text.data(), 2));
+	EXPECT_EQ(0, fiftyoneDegreesEvidenceTextToInteger(text.data(), 0));
+	EXPECT_EQ(0, fiftyoneDegreesEvidenceTextToInteger(nullptr, 3));
+	for (const char * const same : {
+		"", "0", "-5-6", " 7", "+8", "9x", "x9", "12-34", "2147483647" }) {
+		EXPECT_EQ(
+			atoi(same),
+			fiftyoneDegreesEvidenceTextToInteger(same, strlen(same))) << same;
+	}
+	// Zeros and spaces before the integer don't count towards a limit.
+	for (const char before : { '0', ' ' }) {
+		const std::string many = std::string(100, before) + "12";
+		EXPECT_EQ(12, fiftyoneDegreesEvidenceTextToInteger(
+			many.data(), many.size()));
+	}
 }

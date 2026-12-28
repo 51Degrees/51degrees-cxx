@@ -62,6 +62,14 @@ static void addProfileValuesMethod(
 	Value* value; // The current value pointer
 	DataReset(&valueItem.data);
 	
+	// The index only has room for the profile ids from the first offset to the
+	// last, so any other means the offsets and the profiles don't match.
+	if (profile->profileId < index->minProfileId ||
+		profile->profileId > index->maxProfileId) {
+		EXCEPTION_SET(CORRUPT_DATA);
+		return;
+	}
+
 	// First value for the profile
 	const byte* first = (const byte*)(profile + 1);
 	uint32_t base = getProfileIdIndex(index, profile->profileId) * 

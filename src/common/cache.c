@@ -297,18 +297,20 @@ static CacheNode* cacheLoad(
 	if (node != NULL) {
 		node->activeCount = 1;
 
-		// Load the data into then node setting the valid flag to indicate if
-		// the item was loaded correctly.
+		// Load the data into the node, which holds none until it is loaded.
+		node->data.used = 0;
 		shard->cache->load(
 			shard->cache->loaderState,
 			&node->data,
 			key,
 			exception);
 
-		// If not exception then add the node to the head of the tree. The key
-		// hash was already computed by the caller, so reuse it rather than
-		// invoking the (potentially expensive) hash function a second time.
-		if (EXCEPTION_OKAY) {
+		// If the load gave some data then add the node to the head of the
+		// tree. With exceptions disabled, or no exception to set, having no
+		// data is the only sign that the load failed. The key hash was
+		// already computed by the caller, so reuse it rather than invoking the
+		// (potentially expensive) hash function a second time.
+		if (EXCEPTION_OKAY && node->data.used > 0) {
 			node->tree.key = keyHash;
 			TreeInsert(&node->tree);
 		}
@@ -354,6 +356,7 @@ fiftyoneDegreesCache* fiftyoneDegreesCacheCreate(
 	fiftyoneDegreesCacheHashCodeMethod hash,
 	const void *state) {
 	size_t cacheSize, nodesSize, shardsSize;
+	uint32_t shardCapacity;
 	uint16_t shardCount;
 	Cache *cache;
 
@@ -376,8 +379,16 @@ fiftyoneDegreesCache* fiftyoneDegreesCacheCreate(
 	// of nodes and header together so they're in the same continuous memory
 	// space and can be allocated and freed in a single operation.
 	shardsSize = sizeof(CacheShard) * shardCount;
-	nodesSize = sizeof(CacheNode) *
-		cacheShardCapacity(capacity, shardCount) * shardCount;
+	shardCapacity = cacheShardCapacity(capacity, shardCount);
+
+	// There must be room for the capacity in the member of the cache that
+	// holds it, and for the size of the nodes in the size to allocate.
+	if (shardCapacity > (uint32_t)INT32_MAX / shardCount ||
+		(size_t)shardCapacity * shardCount >
+		(SIZE_MAX - sizeof(Cache) - shardsSize) / sizeof(CacheNode)) {
+		return NULL;
+	}
+	nodesSize = sizeof(CacheNode) * shardCapacity * shardCount;
 	cacheSize = sizeof(Cache) + shardsSize + nodesSize;
 	cache = (Cache*)Malloc(cacheSize);
 	if (cache != NULL) {
@@ -395,8 +406,7 @@ fiftyoneDegreesCache* fiftyoneDegreesCacheCreate(
 		cache->hits = 0;
 		cache->misses = 0;
 		cache->shardCount = shardCount;
-		cache->capacity =
-			cacheShardCapacity(capacity, shardCount) * shardCount;
+		cache->capacity = shardCapacity * shardCount;
 
 		// Initialise the linked lists and binary tree.
 		cacheInit(cache);

@@ -153,6 +153,21 @@ typedef struct scan_filter_t {
 #define PREFIX_CAPACITY 512
 
 /**
+ * The work that the searches with drift and difference can do for a component
+ * in a detection. When it's used they end without a match, and the headers are
+ * matched exactly from then on.
+ */
+#ifndef SEARCH_ALLOWANCE
+#define SEARCH_ALLOWANCE 2000000
+#endif
+
+/** The work of moving to a node, and of looking for its hashes exactly. */
+#define SEARCH_NODE_WORK 8
+
+/** The number of records or slots of a hash table that are one unit of work. */
+#define SEARCH_RECORDS_PER_UNIT 4
+
+/**
  * A scan that needs more target characters than this uses the rolling hash. The
  * tests set it to compare the two on the same evidence.
  */
@@ -300,7 +315,7 @@ COLLECTION_CREATE_FILE_WITH_CONFIG(t,f,&dataSet->config.t)
  */
 #define IS_HASH_HEADER_MATCH(t,p) \
 	(sizeof(t) - 1 == p->item.keyLength && \
-	StringCompareLength(p->item.key, t, sizeof(t)) == 0)
+	StringCompareLength(p->item.key, t, sizeof(t) - 1) == 0)
 
 /**
  * PRIVATE DATA STRUCTURES
@@ -337,11 +352,15 @@ typedef struct detection_state_t {
 					difference */
 	bool complete; /* True if a leaf node has been found and a profile offset
 				   set */
+	bool failed; /* True once a graph can't be followed any further. Also set
+				 when there is no exception to show it */
 	int matchedNodes; /* Total number of nodes that matched in all graphs */
 	int performanceMatches; /* Number of nodes that matched in the performance 
 							   graph */
 	int predictiveMatches; /* Number of nodes that matched in the predictive
 						      graph */
+	int searchAllowance; /* Work left for searches with drift and difference.
+						 See SEARCH_ALLOWANCE */
 	Exception *exception; /* Exception pointer */
 	int prefixCount; /* Number of prefix hashes of the target worked out so
 					 far. See prefixScanInit */
@@ -371,6 +390,8 @@ typedef struct detection_component_state_t {
 	EvidencePrefix specialPrefix; /* Prefix given to the headers that special
 								  evidence such as GHEV or SUA is turned into.
 								  See setSpecialHeaderPrefix */
+	int searchAllowance; /* Work left for the component's searches with drift
+						 and difference. See SEARCH_ALLOWANCE */
 } detectionComponentState;
 
 /**
@@ -599,6 +620,7 @@ static void detectionStateInit(
 	detectionState *state,
 	ResultHash *result,
 	DataSetHash *dataSet,
+	int searchAllowance,
 	Exception *exception) {
 	// Reset the data structure in the item.
 	DataReset(&state->node.data);
@@ -611,6 +633,8 @@ static void detectionStateInit(
 	state->allowedDrift = 0;
 	state->currentDepth = 0;
 	state->breakDepth = INT_MAX;
+	state->failed = false;
+	state->searchAllowance = searchAllowance;
 
 	// Reset the metric values.
 	state->difference = 0;
@@ -626,8 +650,138 @@ static void detectionStateInit(
 }
 
 /**
- * Gets a matching hash record from a match where the node has multiple hash
- * records, while allowing a difference in hash code as defined by
+ * @return true if the graph is being searched with drift or difference
+ */
+static bool isTolerantSearch(const detectionState *state) {
+	return state->allowedDifference > 0 || state->allowedDrift > 0;
+}
+
+/**
+ * Takes the work from what the search has left.
+ * @return true if there is work left, otherwise false
+ */
+static bool useSearchAllowance(detectionState *state, int work) {
+	state->searchAllowance = state->searchAllowance > work ?
+		state->searchAllowance - work :
+		0;
+	return state->searchAllowance > 0;
+}
+
+/**
+ * Sets the difference to that between the hash and the code if it is smaller.
+ * Hash codes wrap, so the difference is the shorter way round. Where two codes
+ * are as near as each other the one above the hash is used.
+ */
+static void setNearest(
+	uint32_t hash,
+	uint32_t code,
+	uint32_t *difference,
+	uint32_t *nearest) {
+	const uint32_t above = code - hash;
+	const uint32_t below = hash - code;
+	const uint32_t shortest = MIN(above, below);
+	if (shortest < *difference ||
+		(shortest == *difference && above == shortest)) {
+		*difference = shortest;
+		*nearest = code;
+	}
+}
+
+/**
+ * Gets the record of a sorted list whose hash code is nearest to the hash.
+ */
+static GraphNodeHash* getNearestFromSortedList(
+	GraphNode *node,
+	uint32_t hash,
+	uint32_t allowed,
+	uint32_t *difference) {
+	const GraphNodeHash * const hashes = (const GraphNodeHash*)(node + 1);
+	const int32_t count = node->hashesCount;
+	int32_t lower = 0, upper = count;
+	uint32_t nearest = 0;
+	if (count <= 0) {
+		return NULL;
+	}
+
+	// Find the first record that is not below the hash. The nearest record is
+	// that one or the one before, going round at either end of the list.
+	while (lower < upper) {
+		const int32_t middle = lower + (upper - lower) / 2;
+		if (hashes[middle].hashCode < hash) {
+			lower = middle + 1;
+		}
+		else {
+			upper = middle;
+		}
+	}
+	*difference = UINT32_MAX;
+	setNearest(
+		hash,
+		hashes[lower < count ? lower : 0].hashCode,
+		difference,
+		&nearest);
+	setNearest(
+		hash,
+		hashes[lower > 0 ? lower - 1 : count - 1].hashCode,
+		difference,
+		&nearest);
+	return *difference <= allowed ?
+		GraphGetMatchingHashFromListNode(node, nearest) :
+		NULL;
+}
+
+/**
+ * Gets the record of a hash table whose hash code is nearest to the hash. Each
+ * hash code that is allowed is looked up, unless the table has fewer records
+ * than that, in which case each record is compared.
+ */
+static GraphNodeHash* getNearestFromTable(
+	detectionState *state,
+	GraphNode *node,
+	uint32_t hash,
+	uint32_t allowed,
+	uint32_t *difference) {
+	const uint32_t count = (uint32_t)node->hashesCount;
+	GraphNodeHash *nodeHash = NULL;
+	if (allowed < count / 2) {
+		for (*difference = 0; *difference <= allowed; (*difference)++) {
+			nodeHash = GraphGetMatchingHashFromListNode(
+				node,
+				hash + *difference);
+			if (nodeHash == NULL) {
+				nodeHash = GraphGetMatchingHashFromListNode(
+					node,
+					hash - *difference);
+			}
+			if (nodeHash != NULL) {
+				break;
+			}
+		}
+		useSearchAllowance(
+			state,
+			(int)(MIN(*difference, allowed) * 2 / SEARCH_RECORDS_PER_UNIT));
+	}
+	else {
+		const GraphNodeHash * const hashes = (const GraphNodeHash*)(node + 1);
+		uint32_t nearest = 0;
+		*difference = UINT32_MAX;
+		for (uint32_t i = 0; i < count; i++) {
+			// A code of zero marks a slot that holds no hash code.
+			if (hashes[i].hashCode != 0) {
+				setNearest(hash, hashes[i].hashCode, difference, &nearest);
+			}
+		}
+		if (*difference <= allowed) {
+			nodeHash = GraphGetMatchingHashFromListNode(node, nearest);
+		}
+		useSearchAllowance(state, (int)(count / SEARCH_RECORDS_PER_UNIT));
+	}
+	return nodeHash;
+}
+
+/**
+ * Gets the hash record whose hash code is nearest to the current hash from a
+ * node with multiple hash records, if it is within the difference allowed by
  * dataSet->difference.
  * @param match structure containing the hash code to search for, and the node
  *              to search for it in.
@@ -636,29 +790,40 @@ static void detectionStateInit(
  */
 GraphNodeHash* getMatchingHashFromListNodeWithinDifference(
 	detectionState *state) {
-	uint32_t difference;
+	uint32_t difference = 0;
 	GraphNodeHash *nodeHash = NULL;
-	uint32_t originalHashCode = state->hash;
-
-	for (difference = 0;
-		(int)difference <= state->allowedDifference && nodeHash == NULL;
-		difference++) {
-		state->hash = originalHashCode + difference;
-		nodeHash = GraphGetMatchingHashFromListNode(NODE(state), state->hash);
-		if (nodeHash == NULL) {
-			state->hash = originalHashCode - difference;
-			nodeHash = GraphGetMatchingHashFromListNode(NODE(state), state->hash);
-		}
+	GraphNode * const node = NODE(state);
+	const uint32_t allowed = (uint32_t)state->allowedDifference;
+	if (node->modulo == 0) {
+		nodeHash = getNearestFromSortedList(
+			node,
+			state->hash,
+			allowed,
+			&difference);
 	}
-
+	else if (GRAPH_NODE_IS_HASH_TABLE(node)) {
+		nodeHash = getNearestFromTable(
+			state,
+			node,
+			state->hash,
+			allowed,
+			&difference);
+	}
 	if (nodeHash != NULL) {
-		// Update the difference as the difference for this hash must be non
-		// zero.
-		state->difference += difference - 1;
+		state->difference += (int)difference;
 	}
-	state->hash = originalHashCode;
-
 	return nodeHash;
+}
+
+static int advanceHash(detectionState *state);
+
+/**
+ * Moves to the next position of a search with drift or difference.
+ * @return true if there is a position to look at, or false if there are no
+ * more or the search has used the work it is allowed
+ */
+static bool advanceSearch(detectionState *state) {
+	return useSearchAllowance(state, 1) && advanceHash(state);
 }
 
 /**
@@ -699,6 +864,27 @@ static void traceRoute(detectionState *state, GraphNodeHash* hash) {
 #endif
 
 /**
+ * Gets the node at the offset, and checks that there is a power for the number
+ * of characters it hashes.
+ * @return the node, or NULL with an exception set
+ */
+static GraphNode* getNode(detectionState *state, uint32_t offset) {
+	Exception *exception = state->exception;
+	GraphNode *node = GraphGetNode(
+		state->dataSet->nodes,
+		offset,
+		&state->node,
+		exception);
+	if (node != NULL && node->length >= sizeof(POWERS) / sizeof(POWERS[0])) {
+		COLLECTION_RELEASE(state->dataSet->nodes, &state->node);
+		state->node.data.ptr = NULL;
+		EXCEPTION_SET(CORRUPT_DATA);
+		node = NULL;
+	}
+	return node;
+}
+
+/**
  * Checks to see if the offset represents a node or a device index.
  * If the offset is positive then it is a an offset from the root node in the
  * data array. If it's negative or zero then it's a device index.
@@ -708,19 +894,19 @@ static void traceRoute(detectionState *state, GraphNodeHash* hash) {
 static void setNextNode(detectionState *state, int32_t offset) {
 	fiftyoneDegreesGraphNode *node;
 	Exception *exception = state->exception;
+	(void)exception; // Not used when exceptions are disabled.
 	// Release the previous nodes resources if necessary.
 	COLLECTION_RELEASE(state->dataSet->nodes, &state->node);
 
 	if (offset > 0) {
 		// There is another node to look at, so move on.
-		node = GraphGetNode(
-			state->dataSet->nodes,
-			(uint32_t)offset,
-			&state->node,
-			exception);
+		node = getNode(state, (uint32_t)offset);
 
 		// Set the first and last indexes.
-		if (node != NULL && EXCEPTION_OKAY) {
+		if (node == NULL) {
+			state->failed = true;
+		}
+		else if (EXCEPTION_OKAY) {
 			state->firstIndex += node->firstIndex;
 			state->lastIndex += node->lastIndex;
 		}
@@ -759,8 +945,8 @@ static void setNextNode(detectionState *state, int32_t offset) {
  *   p*2 < uint.max
  *   p * ASCII.max < uint.max
  * @param match
- * @return true if the hash can be calculated as there are characters remaining
- * otherwise false
+ * @return true if the hash can be calculated as the first index is in the
+ * target and there are characters remaining, otherwise false
  */
 static bool setInitialHash(detectionState *state) {
 	bool result = false;
@@ -769,7 +955,8 @@ static bool setInitialHash(detectionState *state) {
 	state->hash = 0;
 	// Hash over the whole length using:
 	// h[i] = (c[i]*p^(L-1)) + (c[i+1]*p^(L-2)) ... + (c[i+L]*p^(0))
-	if (length <= state->result->b.targetUserAgentLength) {
+	if (state->firstIndex >= 0 &&
+		length <= state->result->b.targetUserAgentLength) {
 		// Cache the loop-invariant base pointer and accumulate in a local so
 		// the per-character work stays in registers rather than re-walking the
 		// state->result->b.targetUserAgent pointer chain on every iteration.
@@ -1468,7 +1655,7 @@ static void evaluateListNode(detectionState *state) {
 			do {
 				nodeHash =
 					getMatchingHashFromListNodeWithinDifference(state);
-			} while (nodeHash == NULL && advanceHash(state));
+			} while (nodeHash == NULL && advanceSearch(state));
 			if (nodeHash != NULL) {
 				// A match was found within the difference and drift
 				// tolerances, so update the drift. The difference has been
@@ -1491,7 +1678,7 @@ static void evaluateListNode(detectionState *state) {
 			do {
 				nodeHash =
 					getMatchingHashFromListNodeWithinDifference(state);
-			} while (nodeHash == NULL && advanceHash(state));
+			} while (nodeHash == NULL && advanceSearch(state));
 		}
 	}
 	else if (state->currentDepth >= state->breakDepth &&
@@ -1505,7 +1692,7 @@ static void evaluateListNode(detectionState *state) {
 				nodeHash = GraphGetMatchingHashFromListNode(
 					NODE(state),
 					state->hash);
-			} while (nodeHash == NULL && advanceHash(state));
+			} while (nodeHash == NULL && advanceSearch(state));
 			if (nodeHash != NULL) {
 				// A match was found within the drift tolerance, so update
 				// the drift.
@@ -1601,7 +1788,7 @@ static void evaluateBinaryNode(detectionState *state) {
 		// Note the drift has already been applied to the match structure.
 		if (setInitialHash(state)) {
 			difference = abs((int)(state->hash - hashes->hashCode));
-			while (advanceHash(state)) {
+			while (advanceSearch(state)) {
 				currentDifference = abs((int)(state->hash - hashes->hashCode));
 				if (currentDifference < difference) {
 					difference = currentDifference;
@@ -1633,7 +1820,7 @@ static void evaluateBinaryNode(detectionState *state) {
 		// search again allowing for the difference tolerance.
 		if (setInitialHash(state)) {
 			difference = abs((int)(state->hash - hashes->hashCode));
-			while (advanceHash(state)) {
+			while (advanceSearch(state)) {
 				currentDifference = abs((int)(state->hash - hashes->hashCode));
 				if (currentDifference < difference) {
 					difference = currentDifference;
@@ -1654,7 +1841,7 @@ static void evaluateBinaryNode(detectionState *state) {
 		// search again in the extended range defined by the drift.
 		applyDrift(state);
 		if (setInitialHash(state)) {
-			while (state->hash != hashes->hashCode && advanceHash(state)) {
+			while (state->hash != hashes->hashCode && advanceSearch(state)) {
 			}
 			if (state->hash == hashes->hashCode) {
 				// A match was found within the drift tolerance, so update the
@@ -1676,6 +1863,7 @@ static void evaluateBinaryNode(detectionState *state) {
 			const uint32_t code = hashes->hashCode;
 			const int n = prefixScanFind(&scan, code, code, code);
 			prefixScanFinish(state, &scan, n >= 0 ? n : scan.last);
+			found = n >= 0;
 		}
 		else if (setInitialHash(state)) {
 			rollingHash rolling;
@@ -1687,8 +1875,10 @@ static void evaluateBinaryNode(detectionState *state) {
 			}
 			state->hash = rolling.hash;
 			state->currentIndex = rolling.index;
+			found = rolling.hash == hashes->hashCode;
 		}
-		found = state->hash == hashes->hashCode;
+		// Otherwise the node's characters pass the end of the target. No hash
+		// was worked out, so nothing is found.
 	}
 	
 	
@@ -1723,21 +1913,19 @@ static bool processFromRoot(
 	uint32_t rootNodeOffset,
 	detectionState *state) {
 	Exception *exception = state->exception;
+	(void)exception; // Not used when exceptions are disabled.
 	int previouslyMatchedNodes = state->matchedNodes;
 	state->currentDepth = 0;
 	// Set the state to the current root node.
-	if (GraphGetNode(
-		dataSet->nodes,
-		rootNodeOffset,
-		&state->node,
-		exception) == NULL) {
+	if (getNode(state, rootNodeOffset) == NULL) {
 		if (EXCEPTION_OKAY) {
 			// Only set the exception if a more precise one was not
 			// set by the get method.
 			EXCEPTION_SET(COLLECTION_FAILURE);
 		}
 		// Return false as we cannot continue with a null node. The caller
-		// will check the exception.
+		// will check that the walk failed.
+		state->failed = true;
 		return false;
 	}
 	else {
@@ -1761,7 +1949,11 @@ static bool processFromRoot(
 			COLLECTION_RELEASE(dataSet->nodes, &state->node);
 			state->node.data.ptr = NULL;
 			EXCEPTION_SET(CORRUPT_DATA);
+			state->failed = true;
 			return false;
+		}
+		if (isTolerantSearch(state)) {
+			useSearchAllowance(state, SEARCH_NODE_WORK);
 		}
 		if (NODE(state)->hashesCount == 1) {
 			// If there is only 1 hash then it's a binary node.
@@ -1771,8 +1963,21 @@ static bool processFromRoot(
 			// More than 1 hash indicates a list node with multiple children.
 			evaluateListNode(state);
 		}
+		if (state->failed) {
+			// There is no node to evaluate next.
+			return false;
+		}
 		state->iterations++;
 		state->currentDepth++;
+		if (isTolerantSearch(state) && state->searchAllowance == 0) {
+			// The search has used the work it is allowed, so it ends here. The
+			// caller removes anything it matched.
+			if (state->complete == false) {
+				COLLECTION_RELEASE(dataSet->nodes, &state->node);
+				state->node.data.ptr = NULL;
+			}
+			return false;
+		}
 	} while (state->complete == false && EXCEPTION_OKAY);
 	if (EXCEPTION_FAILED) {
 		return false;
@@ -1808,6 +2013,52 @@ static void addTraceRootName(
 }
 #endif
 
+/**
+ * Puts the state and the result back to how they are when nothing has matched.
+ * A search with drift or difference that ends early can leave what it matched
+ * so far.
+ */
+static void resetMatch(detectionState *state) {
+	ResultUserAgent * const result = &state->result->b;
+	state->matchedNodes = 0;
+	state->difference = 0;
+	state->drift = 0;
+	if (result->matchedUserAgent != NULL) {
+		memset(
+			result->matchedUserAgent,
+			'_',
+			state->dataSet->config.b.maxMatchedUserAgentLength);
+	}
+}
+
+/**
+ * Searches the graph with the drift and difference in the state, starting from
+ * the deepest node the exact search evaluated and then from each node before
+ * it, until there is a match or the work allowed is used.
+ */
+static bool processRootTolerant(
+	detectionState *state,
+	DataSetHash *dataSet,
+	uint32_t rootNodeOffset,
+	int depth) {
+	Exception *exception = state->exception;
+	bool matched = false;
+	(void)exception; // Not used when exceptions are disabled.
+	state->breakDepth = depth;
+	while (matched == false &&
+		state->breakDepth > 0 &&
+		state->searchAllowance > 0 &&
+		state->failed == false &&
+		EXCEPTION_OKAY) {
+		matched = processFromRoot(dataSet, rootNodeOffset, state);
+		state->breakDepth--;
+	}
+	if (state->searchAllowance == 0) {
+		resetMatch(state);
+	}
+	return matched;
+}
+
 static bool processRoot(
 	detectionState* state,
 	DataSetHash* dataSet,
@@ -1821,7 +2072,7 @@ static bool processRoot(
 
 	// A walk that failed, for example on a corrupt node, fails again from
 	// the same root, so do not repeat it with drift or difference.
-	if (EXCEPTION_FAILED) return false;
+	if (state->failed || EXCEPTION_FAILED) return false;
 
 	// Record the depth in case more attempts are needed.
 	int depth = state->currentDepth;
@@ -1829,11 +2080,11 @@ static bool processRoot(
 	// Apply difference if configured.
 	if (dataSet->config.difference > 0) {
 		state->allowedDifference = dataSet->config.difference;
-		state->breakDepth = depth;
-		while (matched == false && state->breakDepth > 0 && EXCEPTION_OKAY) {
-			matched = processFromRoot(dataSet, rootNodeOffset, state);
-			state->breakDepth--;
-		}
+		matched = processRootTolerant(
+			state,
+			dataSet,
+			rootNodeOffset,
+			depth);
 		state->allowedDifference = 0;
 		if (matched) return true;
 	}
@@ -1841,12 +2092,11 @@ static bool processRoot(
 	// Apply drift if configured.
 	if (dataSet->config.drift > 0) {
 		state->allowedDrift = dataSet->config.drift;
-		state->breakDepth = depth;
-		while (matched == false && state->breakDepth > 0 && EXCEPTION_OKAY) {
-
-			matched = processFromRoot(dataSet, rootNodeOffset, state);
-			state->breakDepth--;
-		}
+		matched = processRootTolerant(
+			state,
+			dataSet,
+			rootNodeOffset,
+			depth);
 		state->allowedDrift = 0;
 		if (matched) return true;
 	}
@@ -1856,11 +2106,11 @@ static bool processRoot(
 		dataSet->config.drift > 0) {
 		state->allowedDifference = dataSet->config.difference;
 		state->allowedDrift = dataSet->config.drift;
-		state->breakDepth = depth;
-		while (matched == false && state->breakDepth > 0 && EXCEPTION_OKAY) {
-			matched = processFromRoot(dataSet, rootNodeOffset, state);
-			state->breakDepth--;
-		}
+		matched = processRootTolerant(
+			state,
+			dataSet,
+			rootNodeOffset,
+			depth);
 		state->allowedDifference = 0;
 		state->allowedDrift = 0;
 	}
@@ -1904,6 +2154,7 @@ static bool processRoots(
 	// Now try searching in the predictive graph if it is enabled and there was
 	// no match found in the performance graph.
 	if (matched == false &&
+		state->failed == false &&
 		EXCEPTION_OKAY &&
 		dataSet->config.usePredictiveGraph == true) {
 #ifdef DEBUG
@@ -2684,6 +2935,11 @@ static StatusCode initComponentsAvailable(
 		if (property == NULL || EXCEPTION_FAILED) {
 			return COLLECTION_FAILURE;
 		}
+		if (property->componentIndex >= dataSet->componentsList.count) {
+			COLLECTION_RELEASE(dataSet->properties, &item);
+			EXCEPTION_SET(CORRUPT_DATA);
+			return CORRUPT_DATA;
+		}
 		dataSet->componentsAvailable[property->componentIndex] = true;
 		// Record the component, so that it is known without reading the
 		// property again.
@@ -2776,6 +3032,11 @@ static void initGetEvidenceProperty(
 
 		// Get the name of the component which the property belongs to.
 		component = COMPONENT(dataSet, property->componentIndex);
+		if (component == NULL) {
+			COLLECTION_RELEASE(dataSet->properties, &propertyItem);
+			EXCEPTION_SET(CORRUPT_DATA);
+			return;
+		}
 		name = StringGet(
 			dataSet->strings,
 			component->nameOffset,
@@ -3196,7 +3457,7 @@ static StatusCode initInMemory(
 	return status;
 }
 
-static void initDataSet(DataSetHash *dataSet, ConfigHash **config) {
+static StatusCode initDataSet(DataSetHash *dataSet, ConfigHash **config) {
 	// If no config has been provided then use the balanced configuration.
 	if (*config == NULL) {
 		*config = &HashBalancedConfig;
@@ -3220,6 +3481,9 @@ static void initDataSet(DataSetHash *dataSet, ConfigHash **config) {
 	DEFAULT_CONCURRENCY(copy, rootNodes);
 	DEFAULT_CONCURRENCY(copy, nodes);
 	DEFAULT_CONCURRENCY(copy, profileOffsets);
+
+	// The names are copied as well, for the same reason.
+	return DataSetCopyTempDirs(&dataSet->b.b);
 }
 
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY
@@ -3326,6 +3590,9 @@ static StatusCode heldPlanProperties(
 	const PropertiesAvailable* const available = dataSet->b.b.available;
 	const uint32_t valueCount = dataSet->values->count;
 	const uint32_t valueBytes = dataSet->values->elementSize;
+	if (valueBytes < sizeof(Value)) {
+		return CORRUPT_DATA;
+	}
 	plan->values = (CollectionHeldRange*)Malloc(
 		sizeof(CollectionHeldRange) * available->count);
 	if (plan->values == NULL) {
@@ -3703,7 +3970,10 @@ static StatusCode initDataSetFromFileIndexing(
 #endif
 
 	// Common data set initialisation actions.
-	initDataSet(dataSet, &config);
+	status = initDataSet(dataSet, &config);
+	if (status != SUCCESS) {
+		return status;
+	}
 
 	// Initialise the super data set with the filename and configuration
 	// provided.
@@ -3961,12 +4231,15 @@ static StatusCode initDataSetFromMemoryIndexing(
 	ConfigHash *config = (ConfigHash*)configBase;
 
 	// Common data set initialisation actions.
-	initDataSet(dataSet, &config);
+	status = initDataSet(dataSet, &config);
 
 	// If memory is to be freed when the data set is freed then record the 
 	// pointer to the memory location for future reference.
 	if (dataSet->config.b.b.freeData == true) {
 		dataSet->b.b.memoryToFree = memory;
+	}
+	if (status != SUCCESS) {
+		return status;
 	}
 
 	// Missing memory cannot be read. Report it before the end of the memory
@@ -4221,6 +4494,13 @@ static bool addProfileById(
 			exception);
 		if (profile != NULL && EXCEPTION_OKAY) {
 
+			// The results have an offset for each component of the data set.
+			if (profile->componentIndex >= dataSet->componentsList.count) {
+				COLLECTION_RELEASE(dataSet->profiles, &profileItem);
+				EXCEPTION_SET(CORRUPT_DATA);
+				return false;
+			}
+
 			// Ensure the results structure has sufficient items to store the 
 			// profile offsets.
 			if (results->count == 0) {
@@ -4355,6 +4635,7 @@ static bool setResultForComponentHeader(
 	byte componentIndex,
 	Header* header,
 	ResultHash* result,
+	int* searchAllowance,
 	Exception* exception) {
 	detectionState ddState;
 	bool complete = false;
@@ -4372,7 +4653,12 @@ static bool setResultForComponentHeader(
 	if (rootNodes != NULL && EXCEPTION_OKAY) {
 
 		// Initialise the device detection state.
-		detectionStateInit(&ddState, result, dataSet, exception);
+		detectionStateInit(
+			&ddState,
+			result,
+			dataSet,
+			*searchAllowance,
+			exception);
 
 		// Perform the device detection using the root nodes.
 		if (processRoots(
@@ -4388,6 +4674,9 @@ static bool setResultForComponentHeader(
 
 			complete = true;
 		}
+
+		// What this header used isn't there for the component's next header.
+		*searchAllowance = ddState.searchAllowance;
 
 		COLLECTION_RELEASE(dataSet->rootNodes, &rootNodesItem);
 	}
@@ -4432,6 +4721,7 @@ static bool setResultFromEvidenceForComponentCallback(
 				s->componentIndex,
 				pair->header,
 				result,
+				&s->searchAllowance,
 				exception);
 			if (EXCEPTION_FAILED) return false;
 		}
@@ -4470,6 +4760,8 @@ static bool setSpecialHeadersFindCallback(
 static bool setSpecialHeadersCallback(void *state, KeyValuePair header) {
 	int uniqueHeaderIndex;
 	detectionComponentState* componentState = (detectionComponentState*)state;
+	Exception* const exception = componentState->exception;
+	(void)exception; // Not used when exceptions are disabled.
 	if (header.value == NULL && header.valueLength > 0) {
 		return true;
 	}
@@ -4489,6 +4781,10 @@ static bool setSpecialHeadersCallback(void *state, KeyValuePair header) {
 			componentState->evidence,
 			componentState->specialPrefix,
 			header);
+		if (findState.pair == NULL) {
+			EXCEPTION_SET(INSUFFICIENT_MEMORY);
+			return false;
+		}
 	}
 
 	// Update the parsed value and length.
@@ -4556,32 +4852,36 @@ static void setSpecialHeaderPrefix(detectionComponentState* state) {
 		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING;
 }
 
-// Turns the value of the pair into headers if it is GHEV or SUA, and passes
-// each to the callback. True if there was at least one header, all of them
-// could be read, and there was room for them all. Otherwise false.
-static bool transformSpecialHeaders(
+// Copies the characters to the text, with a null terminator, and returns the
+// copy, or null if there were none to copy.
+static const char* copyEvidenceText(
+	char** next,
+	const char* characters,
+	size_t length) {
+	char* copy = *next;
+	if (characters == NULL) {
+		return NULL;
+	}
+	memcpy(copy, characters, length);
+	copy[length] = '\0';
+	*next += length + 1;
+	return copy;
+}
+
+// Turns the text into headers with the GHEV or SUA transform, and passes each
+// to the callback. True if there was at least one header, all of them could be
+// read, and there was room for them all. Otherwise false.
+static bool transformSpecialText(
 	ResultsHash* results,
-	EvidenceKeyValuePair* pair,
+	const char* text,
+	bool isGhev,
 	TransformCallback callback,
 	void* state) {
 	TransformIterateResult result;
 	EXCEPTION_CREATE
-	if (IS_HASH_HEADER_MATCH(
-		FIFTYONE_DEGREES_EVIDENCE_HIGH_ENTROPY_VALUES,
-		pair)) {
+	if (isGhev) {
 		result = TransformIterateGhevFromBase64(
-			pair->parsedValue,
-			results->b.bufferTransform,
-			results->b.bufferTransformLength,
-			callback,
-			state,
-			exception);
-	}
-	else if (IS_HASH_HEADER_MATCH(
-		FIFTYONE_DEGREES_EVIDENCE_STRUCTURED_USER_AGENT,
-		pair)) {
-		result = TransformIterateSua(
-			pair->parsedValue,
+			text,
 			results->b.bufferTransform,
 			results->b.bufferTransformLength,
 			callback,
@@ -4589,11 +4889,57 @@ static bool transformSpecialHeaders(
 			exception);
 	}
 	else {
-		return false;
+		result = TransformIterateSua(
+			text,
+			results->b.bufferTransform,
+			results->b.bufferTransformLength,
+			callback,
+			state,
+			exception);
 	}
 	return result.iterations > 0 &&
 		result.bufferTooSmall == false &&
 		(EXCEPTION_OKAY || EXCEPTION_CHECK(SUCCESS));
+}
+
+// Turns the value of the pair into headers if it is GHEV or SUA, and passes
+// each to the callback. The transforms take text that ends with a null, so they
+// are given a copy that does. The headers point to the results' buffer and not
+// to the copy. True as transformSpecialText, and otherwise false.
+static bool transformSpecialHeaders(
+	ResultsHash* results,
+	EvidenceKeyValuePair* pair,
+	TransformCallback callback,
+	void* state,
+	Exception* exception) {
+	(void)exception; // Not used when exceptions are disabled.
+	const bool isGhev = IS_HASH_HEADER_MATCH(
+		FIFTYONE_DEGREES_EVIDENCE_HIGH_ENTROPY_VALUES,
+		pair);
+	if (pair->parsedValue == NULL || (isGhev == false &&
+		IS_HASH_HEADER_MATCH(
+			FIFTYONE_DEGREES_EVIDENCE_STRUCTURED_USER_AGENT,
+			pair) == false)) {
+		return false;
+	}
+	const size_t length = EvidenceTextLength(
+		(const char*)pair->parsedValue,
+		pair->parsedLength);
+	char* const text = (char*)Malloc(length + 1);
+	if (text == NULL) {
+		EXCEPTION_SET(INSUFFICIENT_MEMORY);
+		return false;
+	}
+	char* next = text;
+	copyEvidenceText(&next, (const char*)pair->parsedValue, length);
+	const bool whole = transformSpecialText(
+		results,
+		text,
+		isGhev,
+		callback,
+		state);
+	Free(text);
+	return whole;
 }
 
 // Keeps the header from the value being checked, and records if there is room
@@ -4623,7 +4969,8 @@ static bool findSpecialHeaders(
 		s->state->results,
 		pair,
 		checkSpecialHeadersCallback,
-		s);
+		s,
+		s->state->exception);
 	if (s->whole || (s->gives && s->pair == NULL)) {
 		s->pair = pair;
 	}
@@ -4656,7 +5003,7 @@ static bool setResultFromDeviceId(
 	lookupState->profilesFoundFromDeviceId += ResultsHashFromDeviceId(
 		results,
 		deviceId,
-		strlen(deviceId) + 1,
+		EvidenceTextLength(deviceId, pair->parsedLength),
 		exception);
 
 	// Keep going if not exception.
@@ -4931,6 +5278,10 @@ static int resultsHashFromEvidence_findAndApplyDeviceIDs(
 static void resultsHashFromEvidence_handleComponentEvidence(
 	detectionComponentState* state) {
 
+	// Each component has its own allowance, so its result doesn't depend on
+	// which components were matched before it.
+	state->searchAllowance = SEARCH_ALLOWANCE;
+
 	// Values provided are processed based on the Evidence prefix order of 
 	// precedence. In the case of Hash, query prefixed evidence should be 
 	// used in preference to the header prefix. This supports situations 
@@ -4967,6 +5318,8 @@ static void resultsHashFromEvidence_handleComponentEvidence(
 // the cookie is only considered when no query value can be used whole.
 static void resultsHashFromEvidence_setSpecialHeaders(
 	detectionComponentState* state) {
+	Exception* const exception = state->exception;
+	(void)exception; // Not used when exceptions are disabled.
 	specialHeadersState special;
 	special.state = state;
 	special.pair = NULL;
@@ -4983,14 +5336,16 @@ static void resultsHashFromEvidence_setSpecialHeaders(
 			&special,
 			findSpecialHeaders);
 	}
-	if (special.pair == NULL) {
+	if (EXCEPTION_FAILED || special.pair == NULL) {
 		return;
 	}
 	setSpecialHeaderPrefix(state);
 	if (special.whole && special.count <= SPECIAL_HEADERS_CAPACITY) {
 		// It was the last value checked, so the buffer still holds it.
 		for (int i = 0; i < special.count; i++) {
-			setSpecialHeadersCallback(state, special.headers[i]);
+			if (setSpecialHeadersCallback(state, special.headers[i]) == false) {
+				return;
+			}
 		}
 	}
 	else {
@@ -4998,7 +5353,8 @@ static void resultsHashFromEvidence_setSpecialHeaders(
 			state->results,
 			special.pair,
 			setSpecialHeadersCallback,
-			state);
+			state,
+			exception);
 	}
 }
 
@@ -5193,22 +5549,6 @@ static size_t evidenceTextBytes(EvidenceKeyValuePair* pair) {
 	return bytes;
 }
 
-// Copies the characters to the text, with a null terminator, and returns the
-// copy, or null if there were none to copy.
-static const char* copyEvidenceText(
-	char** next,
-	const char* characters,
-	size_t length) {
-	char* copy = *next;
-	if (characters == NULL) {
-		return NULL;
-	}
-	memcpy(copy, characters, length);
-	copy[length] = '\0';
-	*next += length + 1;
-	return copy;
-}
-
 // Copies the evidence into the results, so that the walks on first reads
 // have it after the caller has freed it. The pairs keep their prefixes and
 // headers, and their keys, values and parsed values are copied, including the
@@ -5319,7 +5659,8 @@ static void resultsHashEvaluate(
 		0,
 		0,
 		exception,
-		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING };
+		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+		SEARCH_ALLOWANCE };
 	resultsHashFromEvidence_handleComponentEvidence(&state);
 	if (EXCEPTION_FAILED) {
 		return;
@@ -5363,7 +5704,8 @@ void fiftyoneDegreesResultsHashFromEvidence(
 		0,
 		0,
 		exception,
-		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING };
+		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+		SEARCH_ALLOWANCE };
 
 	// Reset the results data before iterating the evidence.
 	resultsHashReset(results);
@@ -5388,6 +5730,7 @@ void fiftyoneDegreesResultsHashFromEvidence(
 			// transform these if present into additional headers.
 			if (dataSet->config.b.processSpecialEvidence) {
 				resultsHashFromEvidence_setSpecialHeaders(&state);
+				if (EXCEPTION_FAILED) { break; };
 			}
 
 			// Sets the index of the header in the data set to improve
@@ -5502,9 +5845,12 @@ void fiftyoneDegreesResultsHashFromUserAgent(
 // otherwise false.
 static bool setProfileFromProfileId(
 	ResultsHash *results,
-	char *value,
+	const char *value,
+	size_t length,
 	Exception *exception) {
-	const uint32_t profileId = (const uint32_t)atoi(value);
+	const uint32_t profileId = (const uint32_t)EvidenceTextToInteger(
+		value,
+		length);
 	return addProfileById(results, profileId, true, exception);
 }
 
@@ -5514,7 +5860,9 @@ int fiftyoneDegreesResultsHashFromDeviceId(
 	size_t deviceIdLength,
 	fiftyoneDegreesException *exception) {
 	int count = 0;
-	char *current = (char*)deviceId, *previous = (char*)deviceId;
+	const char *current = deviceId, *previous = deviceId;
+	const char *const end = deviceId +
+		EvidenceTextLength(deviceId, deviceIdLength);
 
 	// Walk any component still waiting from the last population, so that the
 	// device id's profiles replace what the walks set, as they do when every
@@ -5523,12 +5871,13 @@ int fiftyoneDegreesResultsHashFromDeviceId(
 	if (EXCEPTION_FAILED) {
 		return 0;
 	}
-	while (*current != '\0' &&
-		(size_t)(current - deviceId) < deviceIdLength &&
-		EXCEPTION_OKAY) {
+	while (current < end && EXCEPTION_OKAY) {
 		if (*current == '-') {
-			if (setProfileFromProfileId(results, previous, exception) &&
-				EXCEPTION_OKAY) {
+			if (setProfileFromProfileId(
+				results,
+				previous,
+				(size_t)(end - previous),
+				exception) && EXCEPTION_OKAY) {
 				count++;
 			}
 			previous = current + 1;
@@ -5536,8 +5885,11 @@ int fiftyoneDegreesResultsHashFromDeviceId(
 		current++;
 	}
 	if (EXCEPTION_OKAY &&
-		setProfileFromProfileId(results, previous, exception) &&
-		EXCEPTION_OKAY) {
+		setProfileFromProfileId(
+			results,
+			previous,
+			(size_t)(end - previous),
+			exception) && EXCEPTION_OKAY) {
 		count++;
 	}
 	return count;

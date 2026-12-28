@@ -78,7 +78,9 @@ void fiftyoneDegreesTextFileIterateWithLimit(
 		}
 		// Update end to the last line read
 		end = current + bufferRead;
-		if ((limit < 0 || counter < limit) && 
+		// A file with nothing left to return has no last line to end.
+		if (end > buffer &&
+			(limit < 0 || counter < limit) && 
 			(*(end - 1) != '\r' && *(end - 1) != '\n')) {
 			// If there isn't a new line or carriage return at the end
 			// we won't be able to determine the end of last line, so
@@ -90,7 +92,9 @@ void fiftyoneDegreesTextFileIterateWithLimit(
 		}
 		fclose(handle);
 
-		// Return any final lines held in the buffer.
+		// Return any final lines held in the buffer, including those that
+		// were already in it when the last read had nothing to add.
+		current = buffer;
 		while (current < end && 
 			(limit < 0 || counter < limit)) {
 			current = returnNextLine(buffer, end, buffer, state, callback);

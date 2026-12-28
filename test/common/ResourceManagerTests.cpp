@@ -175,7 +175,10 @@ TEST_F(ResourceManager, ResourceReplace_HandleInUse) {
 	fiftyoneDegreesResourceHandle *newHandle;
 	bool newResource = false;
 	oldHandle = fiftyoneDegreesResourceHandleIncUse(&manager);
-	fiftyoneDegreesResourceReplace(&manager, (void*)&newResource, &newHandle);
+	EXPECT_TRUE(fiftyoneDegreesResourceReplace(
+		&manager,
+		(void*)&newResource,
+		&newHandle));
 	ASSERT_NE((void*)NULL, (void*)newHandle) <<
 		"The resource was not replaced in the manager.";
 	ASSERT_EQ(&newResource, newHandle->resource) <<
@@ -244,10 +247,10 @@ TEST_F(ResourceManager, ResourceReplace_NoMemory) {
 	fiftyoneDegreesResourceHandle *newHandle = resourceHandle;
 	{
 		NoAlignedMemory noMemory;
-		fiftyoneDegreesResourceReplace(
+		EXPECT_FALSE(fiftyoneDegreesResourceReplace(
 			&manager,
 			(void*)&newResource,
-			&newHandle);
+			&newHandle));
 	}
 	EXPECT_EQ(nullptr, (void*)newHandle) <<
 		"The new handle is NULL when it cannot be allocated.";

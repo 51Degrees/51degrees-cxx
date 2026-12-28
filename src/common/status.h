@@ -163,7 +163,8 @@ typedef enum e_fiftyone_degrees_status_code {
  * @param status code to get the message for
  * @param fileName the source file used for initialisation, or NULL if not
  * applicable to the status code
- * @return pointer to the newly allocated message string
+ * @return pointer to the newly allocated message string, or NULL if there was
+ * not enough memory for it
  */
 EXTERNAL const char* fiftyoneDegreesStatusGetMessage(
 	fiftyoneDegreesStatusCode status,
