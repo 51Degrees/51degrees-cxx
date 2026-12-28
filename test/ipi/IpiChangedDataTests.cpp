@@ -422,6 +422,24 @@ TEST_F(IpiChangedDataTests, ClusterStartWithoutAnException) {
 	expectNoProfile();
 }
 
+/** No clusters at all, which loads, although every node needs one. */
+TEST_F(IpiChangedDataTests, NoClusters) {
+	eachGraph([](fiftyoneDegreesIpiCgInfo *info) {
+		info->clusters.count = 0;
+	});
+	expectLookUps(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
+}
+
+/** Leaves for groups that aren't there, with no exception to set. */
+TEST_F(IpiChangedDataTests, GroupIndexWithoutAnException) {
+	eachGraph([](fiftyoneDegreesIpiCgInfo *info) {
+		info->profileCount = 0;
+		info->profileGroupCount = 0;
+	});
+	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, loadMemory(nullptr));
+	expectNoProfile();
+}
+
 /** Values whose text is after the end of the strings. */
 TEST_F(IpiChangedDataTests, ValueText) {
 	for (uint32_t i = 0; i < header().values.count; i++) {

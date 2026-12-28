@@ -388,6 +388,10 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
  * loaded into contiguous memory. When initialising the data, the configuration \
  * that manager was first created with is used. \
  * \
+ * If the configuration has freeData set, the memory is freed with the new data \
+ * set, or before this returns if the reload fails. Otherwise it stays with the \
+ * caller. \
+ * \
  * If the data passed in is successfully initialised, the current data set is \
  * replaced The old data will remain in memory until the last reference to it \
  * is released. \

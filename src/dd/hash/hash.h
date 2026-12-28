@@ -204,7 +204,8 @@ typedef struct fiftyone_degrees_config_hash_t {
 						considered invalid and values will not be returned. By
 						default this is 0. The search for a match with a
 						difference or a drift ends without one after a fixed
-						amount of work for each component. */
+						amount of work for each component. The component's
+						headers are only matched exactly after that. */
 	int32_t drift; /**< The maximum drift to allow when matching hashes. If the
 				   drift is exceeded, the result is considered invalid and
 				   values will not be returned. By default this is 0. The
@@ -1102,6 +1103,10 @@ fiftyoneDegreesHashReloadManagerFromFile(
  * Reload the data set being used by the resource manager using a data file
  * loaded into contiguous memory. When initialising the data, the configuration
  * that manager was first created with is used.
+ *
+ * If the configuration has freeData set, the memory is freed with the new data
+ * set, or before this returns if the reload fails. Otherwise it stays with the
+ * caller.
  *
  * If the data passed in is successfully initialised, the current data set is
  * replaced The old data will remain in memory until the last

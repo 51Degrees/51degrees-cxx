@@ -1154,6 +1154,7 @@ static fiftyoneDegreesIpiCgResult toResult(
 		}
 		else {
 			EXCEPTION_SET(CORRUPT_DATA);
+			return FIFTYONE_DEGREES_IPI_CG_RESULT_DEFAULT;
 		}
 	}
 	return result;
