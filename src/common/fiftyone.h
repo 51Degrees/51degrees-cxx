@@ -249,6 +249,8 @@ MAP_TYPE(WeightedItemList)
 #define StringCompare fiftyoneDegreesStringCompare /**< Synonym for #fiftyoneDegreesStringCompare function. */
 #define StringSubString fiftyoneDegreesStringSubString /**< Synonym for #fiftyoneDegreesSubString function. */
 #define OverridesExtractFromEvidence fiftyoneDegreesOverridesExtractFromEvidence /**< Synonym for #fiftyoneDegreesOverridesExtractFromEvidence function. */
+#define EvidenceTextLength fiftyoneDegreesEvidenceTextLength /**< Synonym for #fiftyoneDegreesEvidenceTextLength function. */
+#define EvidenceTextToInteger fiftyoneDegreesEvidenceTextToInteger /**< Synonym for #fiftyoneDegreesEvidenceTextToInteger function. */
 #define EvidenceIterate fiftyoneDegreesEvidenceIterate /**< Synonym for #fiftyoneDegreesEvidenceIterate function. */
 #define EvidenceIterateForHeaders fiftyoneDegreesEvidenceIterateForHeaders /**< Synonym for #fiftyoneDegreesEvidenceIterateForHeaders function. */
 #define CacheRelease fiftyoneDegreesCacheRelease /**< Synonym for #fiftyoneDegreesCacheRelease function. */

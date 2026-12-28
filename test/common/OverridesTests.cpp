@@ -473,3 +473,71 @@ TEST(OverridesExtractTests, EveryValueIsStoredWhenThereIsRoom) {
 	fiftyoneDegreesOverridePropertiesFree(properties);
 	fiftyoneDegreesPropertiesFree(available);
 }
+
+// Keys and values that end where their lengths say, with no null after them,
+// give the same overrides and profile ids as text that has one.
+TEST(OverridesExtractTests, KeysAndValuesAreReadUpToTheirLength) {
+	StringCollection strings(overrideTestPropertyNames, 3);
+	fiftyoneDegreesPropertiesRequired required;
+	required.string = "Red,Green,Blue";
+	required.array = NULL;
+	required.count = 0;
+	required.existing = NULL;
+	fiftyoneDegreesPropertiesAvailable *available =
+		fiftyoneDegreesPropertiesCreate(
+			&required,
+			strings.getState(),
+			getStringValue,
+			noEvidenceProperties);
+	ASSERT_TRUE(available != NULL);
+	fiftyoneDegreesOverridePropertyArray *properties =
+		fiftyoneDegreesOverridePropertiesCreate(
+			available,
+			true,
+			NULL,
+			everyPropertyOverridable);
+	ASSERT_TRUE(properties != NULL);
+	fiftyoneDegreesOverrideValueArray *values =
+		fiftyoneDegreesOverrideValuesCreate(3);
+
+	// Each is exactly as large as its text.
+	const char *sent[][2] = {
+		{ "51D_Red", "one" },
+		{ "Green", "two" },
+		{ "51D_Gree", "not a property" },
+		{ "51D_ProfileIds", "12-34" },
+		{ "ProfileIds", "56" } };
+	const uint32_t count = sizeof(sent) / sizeof(sent[0]);
+	std::vector<std::vector<char>> texts;
+	fiftyoneDegreesEvidenceKeyValuePairArray *evidence =
+		fiftyoneDegreesEvidenceCreate(count);
+	for (uint32_t i = 0; i < count; i++) {
+		for (int t = 0; t < 2; t++) {
+			texts.emplace_back(sent[i][t], sent[i][t] + strlen(sent[i][t]));
+			texts.back().shrink_to_fit();
+		}
+		const std::vector<char> &key = texts[texts.size() - 2];
+		const std::vector<char> &value = texts.back();
+		const fiftyoneDegreesKeyValuePair pair = {
+			key.data(), key.size(), value.data(), value.size() };
+		fiftyoneDegreesEvidenceAddPair(
+			evidence, FIFTYONE_DEGREES_EVIDENCE_QUERY, pair);
+	}
+
+	EXPECT_EQ(count, fiftyoneDegreesOverridesExtractFromEvidence(
+		properties, values, evidence));
+	ASSERT_EQ(2u, values->count);
+	EXPECT_STREQ(
+		"one", FIFTYONE_DEGREES_STRING(values->items[0].string.ptr));
+	EXPECT_STREQ(
+		"two", FIFTYONE_DEGREES_STRING(values->items[1].string.ptr));
+
+	std::vector<uint32_t> ids;
+	fiftyoneDegreesOverrideProfileIds(evidence, &ids, collectProfileId);
+	EXPECT_EQ(std::vector<uint32_t>({ 12, 34, 56 }), ids);
+
+	fiftyoneDegreesEvidenceFree(evidence);
+	fiftyoneDegreesOverrideValuesFree(values);
+	fiftyoneDegreesOverridePropertiesFree(properties);
+	fiftyoneDegreesPropertiesFree(available);
+}

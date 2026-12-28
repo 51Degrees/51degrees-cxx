@@ -2827,15 +2827,6 @@ void fiftyoneDegreesResultsIpiFromIpAddressString(
 	}
 }
 
-/**
- * Gets the number of characters before the first null, or the length if there
- * is no null, as evidence can be added with or without one.
- */
-static size_t textLength(const char* const text, const size_t length) {
-	const char* const end = (const char*)memchr(text, '\0', length);
-	return end == NULL ? length : (size_t)(end - text);
-}
-
 static bool setResultsFromEvidence(
 	void* state,
 	EvidenceKeyValuePair* pair) {
@@ -2861,7 +2852,7 @@ static bool setResultsFromEvidence(
 			if (ipAddressString != NULL &&
 				fiftyoneDegreesIpAddressParse(
 					ipAddressString,
-					ipAddressString + textLength(
+					ipAddressString + EvidenceTextLength(
 						ipAddressString,
 						pair->parsedLength),
 					&ipAddress)) {

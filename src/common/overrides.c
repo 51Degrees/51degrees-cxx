@@ -49,15 +49,6 @@ static void collectionRelease(Item *item) {
 /* Most characters an override value can have, without the null. */
 #define OVERRIDE_MAX_LENGTH (UINT16_MAX - 1)
 
-/**
- * Checks if the pair (p) have a field name that matches the target (t).
- * The last byte of t is null where as fieldLength is the length of printable
- * characters. Take 1 from the t to compare length.
- */
-#define IS_HEADER_MATCH(t,p) \
-	(StringCompareLength(\
-	skipPrefix(true, (char*)pair->item.key), t, sizeof(t)) == 0)
-
 static const Collection dummyCollection = { 
 	NULL, 
 	collectionRelease, 
@@ -101,48 +92,63 @@ static bool startsWith(String *string, String *prefix) {
  * property name and skip those characters if present.
  * @param prefix true if there is a prefix to be skipped
  * @param field the name of the field provided
+ * @param length of the name, which is reduced if the prefix is skipped
  * @return a pointer to the start of the field name for checking.
  */
-static const char* skipPrefix(bool prefixed, const char *field) {
-	char *result = (char*)field;
-	if (result && prefixed == true && strlen(result) > sizeof(OVERRIDE_PREFIX) &&
+static const char* skipPrefix(
+	bool prefixed,
+	const char *field,
+	size_t *length) {
+	const char *result = field;
+	if (result && prefixed == true && *length > sizeof(OVERRIDE_PREFIX) &&
 		StringCompareLength(
 			field,
 			OVERRIDE_PREFIX,
 			sizeof(OVERRIDE_PREFIX) - 1) == 0) {
 		result += sizeof(OVERRIDE_PREFIX) - 1;
+		*length -= sizeof(OVERRIDE_PREFIX) - 1;
 	}
 	return result;
 }
 
+/**
+ * Checks if the field name is the same as the null terminated name.
+ */
+static bool isName(const char *name, const char *field, size_t length) {
+	return field != NULL &&
+		strlen(name) == length &&
+		StringCompareLength(name, field, length) == 0;
+}
+
 static int getRequiredPropertyIndexFromName(
 	OverridePropertyArray *properties,
-	const char *name) {
+	const char *name,
+	size_t length) {
 	uint32_t i;
 	const char *current;
 	OverrideProperty *property;
 
 	// Skip the field name prefix.
-	name = (const char*)skipPrefix(properties->prefix, name);
+	name = skipPrefix(properties->prefix, name, &length);
 
 	// Search for the property name in the array of properties that can support
 	// being overridden.
 	for (i = 0; i < properties->count; i++) {
 		property = &properties->items[i];
 		current = STRING(property->available->name.data.ptr); // name is string
-		if (StringCompare((char*)current, (char*)name) == 0) {
+		if (isName(current, name, length)) {
 			return property->requiredPropertyIndex;
 		}
 	}
 	return -1;
 }
 
-bool fiftyoneDegreesOverridesAdd(
-	fiftyoneDegreesOverrideValueArray *values,
+static bool addOverride(
+	OverrideValueArray *values,
 	int requiredPropertyIndex,
-	const char *value) {
+	const char *value,
+	size_t length) {
 	uint32_t currentOverrideIndex = 0;
-	size_t length;
 	String *copy;
 	OverrideValue *override;
 	if (values == NULL || requiredPropertyIndex < 0 || value == NULL) {
@@ -151,7 +157,6 @@ bool fiftyoneDegreesOverridesAdd(
 
 	// The size of a string is 16 bits and counts the terminating null, so a
 	// longer value has no size that describes it.
-	length = strlen(value);
 	if (length > OVERRIDE_MAX_LENGTH) {
 		values->status = FIFTYONE_DEGREES_STATUS_INSUFFICIENT_CAPACITY;
 		return false;
@@ -208,12 +213,23 @@ bool fiftyoneDegreesOverridesAdd(
 
 	// Copy the string from the evidence pair to the override data
 	// item.
-	memcpy(&copy->value, value, length + 1);
+	memcpy(&copy->value, value, length);
+	(&copy->value)[length] = '\0';
 	copy->size = (uint16_t)(length + 1);
 
 	return true;
 }
 
+bool fiftyoneDegreesOverridesAdd(
+	fiftyoneDegreesOverrideValueArray *values,
+	int requiredPropertyIndex,
+	const char *value) {
+	return addOverride(
+		values,
+		requiredPropertyIndex,
+		value,
+		value == NULL ? 0 : strlen(value));
+}
 
 static bool addOverrideToResults(void *state, EvidenceKeyValuePair *pair) {
 	addState *add = (addState*)state;
@@ -221,12 +237,16 @@ static bool addOverrideToResults(void *state, EvidenceKeyValuePair *pair) {
 	// Find the required property index, if any for the field.
 	int requiredPropertyIndex = getRequiredPropertyIndexFromName(
 		add->properties,
-		pair->item.key);
+		pair->item.key,
+		EvidenceTextLength(pair->item.key, pair->item.keyLength));
 
-	fiftyoneDegreesOverridesAdd(
+	addOverride(
 		add->values,
 		requiredPropertyIndex,
-		(const char*)pair->parsedValue);
+		(const char*)pair->parsedValue,
+		EvidenceTextLength(
+			(const char*)pair->parsedValue,
+			pair->parsedLength));
 
 	// Keep reading the evidence whatever the add did. A value that could not
 	// be stored is recorded in the status of the values array, and an item
@@ -456,32 +476,44 @@ void fiftyoneDegreesOverrideValuesReset(
 	}
 }
 
-static void extractProfileId(char *value, overrideProfileIdsState *state) {
-	if (*value >= '0' && *value <= '9') {
-		int profileId = atoi(value);
+static void extractProfileId(
+	const char *value,
+	size_t length,
+	overrideProfileIdsState *state) {
+	if (length > 0 && *value >= '0' && *value <= '9') {
+		int profileId = EvidenceTextToInteger(value, length);
 		if (profileId >= 0) {
 			state->callback(state->state, profileId);
 		}
 	}
 }
 
-static void extractProfileIds(overrideProfileIdsState *state, char *value) {
-	char *current = value, *previous = value;
-	while (*current != '\0') {
+static void extractProfileIds(
+	overrideProfileIdsState *state,
+	const char *value,
+	size_t length) {
+	const char *current = value, *previous = value;
+	const char *const end = value + length;
+	while (current < end) {
 		if (*current < '0' || *current > '9') {
-			extractProfileId(previous, state);
+			extractProfileId(previous, (size_t)(current - previous), state);
 			previous = current + 1;
 		}
 		current++;
 	}
-	extractProfileId(previous, state);
+	extractProfileId(previous, (size_t)(current - previous), state);
 }
 
 static bool iteratorProfileId(void *state, EvidenceKeyValuePair *pair) {
-	if (IS_HEADER_MATCH("ProfileIds", pair)) {
+	size_t length = EvidenceTextLength(pair->item.key, pair->item.keyLength);
+	const char *name = skipPrefix(true, pair->item.key, &length);
+	if (pair->parsedValue != NULL && isName("ProfileIds", name, length)) {
 		extractProfileIds(
-			(overrideProfileIdsState*)state, 
-			(char*)pair->parsedValue);
+			(overrideProfileIdsState*)state,
+			(const char*)pair->parsedValue,
+			EvidenceTextLength(
+				(const char*)pair->parsedValue,
+				pair->parsedLength));
 	}
 	return true;
 }

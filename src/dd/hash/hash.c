@@ -312,11 +312,12 @@ COLLECTION_CREATE_FILE_WITH_CONFIG(t,f,&dataSet->config.t)
 /**
  * Checks if the pair (p) have a key name that matches the target (t).
  * The last byte of t is null where as keyLength is the length of printable 
- * characters. Take 1 from the t to compare length.
+ * characters. Take 1 from the t to compare length. The key might not have a
+ * null, so it isn't compared.
  */
 #define IS_HASH_HEADER_MATCH(t,p) \
 	(sizeof(t) - 1 == p->item.keyLength && \
-	StringCompareLength(p->item.key, t, sizeof(t)) == 0)
+	StringCompareLength(p->item.key, t, sizeof(t) - 1) == 0)
 
 /**
  * PRIVATE DATA STRUCTURES
@@ -4734,6 +4735,8 @@ static bool setSpecialHeadersFindCallback(
 static bool setSpecialHeadersCallback(void *state, KeyValuePair header) {
 	int uniqueHeaderIndex;
 	detectionComponentState* componentState = (detectionComponentState*)state;
+	Exception* const exception = componentState->exception;
+	(void)exception; // Not used when exceptions are disabled.
 	if (header.value == NULL && header.valueLength > 0) {
 		return true;
 	}
@@ -4753,6 +4756,10 @@ static bool setSpecialHeadersCallback(void *state, KeyValuePair header) {
 			componentState->evidence,
 			componentState->specialPrefix,
 			header);
+		if (findState.pair == NULL) {
+			EXCEPTION_SET(INSUFFICIENT_MEMORY);
+			return false;
+		}
 	}
 
 	// Update the parsed value and length.
@@ -4820,32 +4827,36 @@ static void setSpecialHeaderPrefix(detectionComponentState* state) {
 		FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING;
 }
 
-// Turns the value of the pair into headers if it is GHEV or SUA, and passes
-// each to the callback. True if there was at least one header, all of them
-// could be read, and there was room for them all. Otherwise false.
-static bool transformSpecialHeaders(
+// Copies the characters to the text, with a null terminator, and returns the
+// copy, or null if there were none to copy.
+static const char* copyEvidenceText(
+	char** next,
+	const char* characters,
+	size_t length) {
+	char* copy = *next;
+	if (characters == NULL) {
+		return NULL;
+	}
+	memcpy(copy, characters, length);
+	copy[length] = '\0';
+	*next += length + 1;
+	return copy;
+}
+
+// Turns the text into headers with the GHEV or SUA transform, and passes each
+// to the callback. True if there was at least one header, all of them could be
+// read, and there was room for them all. Otherwise false.
+static bool transformSpecialText(
 	ResultsHash* results,
-	EvidenceKeyValuePair* pair,
+	const char* text,
+	bool isGhev,
 	TransformCallback callback,
 	void* state) {
 	TransformIterateResult result;
 	EXCEPTION_CREATE
-	if (IS_HASH_HEADER_MATCH(
-		FIFTYONE_DEGREES_EVIDENCE_HIGH_ENTROPY_VALUES,
-		pair)) {
+	if (isGhev) {
 		result = TransformIterateGhevFromBase64(
-			pair->parsedValue,
-			results->b.bufferTransform,
-			results->b.bufferTransformLength,
-			callback,
-			state,
-			exception);
-	}
-	else if (IS_HASH_HEADER_MATCH(
-		FIFTYONE_DEGREES_EVIDENCE_STRUCTURED_USER_AGENT,
-		pair)) {
-		result = TransformIterateSua(
-			pair->parsedValue,
+			text,
 			results->b.bufferTransform,
 			results->b.bufferTransformLength,
 			callback,
@@ -4853,11 +4864,57 @@ static bool transformSpecialHeaders(
 			exception);
 	}
 	else {
-		return false;
+		result = TransformIterateSua(
+			text,
+			results->b.bufferTransform,
+			results->b.bufferTransformLength,
+			callback,
+			state,
+			exception);
 	}
 	return result.iterations > 0 &&
 		result.bufferTooSmall == false &&
 		(EXCEPTION_OKAY || EXCEPTION_CHECK(SUCCESS));
+}
+
+// Turns the value of the pair into headers if it is GHEV or SUA, and passes
+// each to the callback. The transforms read to a null, which the value might
+// not have, so they are given a copy. The headers point to the results' buffer
+// and not to the copy. True as transformSpecialText, and otherwise false.
+static bool transformSpecialHeaders(
+	ResultsHash* results,
+	EvidenceKeyValuePair* pair,
+	TransformCallback callback,
+	void* state,
+	Exception* exception) {
+	(void)exception; // Not used when exceptions are disabled.
+	const bool isGhev = IS_HASH_HEADER_MATCH(
+		FIFTYONE_DEGREES_EVIDENCE_HIGH_ENTROPY_VALUES,
+		pair);
+	if (pair->parsedValue == NULL || (isGhev == false &&
+		IS_HASH_HEADER_MATCH(
+			FIFTYONE_DEGREES_EVIDENCE_STRUCTURED_USER_AGENT,
+			pair) == false)) {
+		return false;
+	}
+	const size_t length = EvidenceTextLength(
+		(const char*)pair->parsedValue,
+		pair->parsedLength);
+	char* const text = (char*)Malloc(length + 1);
+	if (text == NULL) {
+		EXCEPTION_SET(INSUFFICIENT_MEMORY);
+		return false;
+	}
+	char* next = text;
+	copyEvidenceText(&next, (const char*)pair->parsedValue, length);
+	const bool whole = transformSpecialText(
+		results,
+		text,
+		isGhev,
+		callback,
+		state);
+	Free(text);
+	return whole;
 }
 
 // Keeps the header from the value being checked, and records if there is room
@@ -4887,7 +4944,8 @@ static bool findSpecialHeaders(
 		s->state->results,
 		pair,
 		checkSpecialHeadersCallback,
-		s);
+		s,
+		s->state->exception);
 	if (s->whole || (s->gives && s->pair == NULL)) {
 		s->pair = pair;
 	}
@@ -4920,7 +4978,7 @@ static bool setResultFromDeviceId(
 	lookupState->profilesFoundFromDeviceId += ResultsHashFromDeviceId(
 		results,
 		deviceId,
-		strlen(deviceId) + 1,
+		EvidenceTextLength(deviceId, pair->parsedLength),
 		exception);
 
 	// Keep going if not exception.
@@ -5235,6 +5293,8 @@ static void resultsHashFromEvidence_handleComponentEvidence(
 // the cookie is only considered when no query value can be used whole.
 static void resultsHashFromEvidence_setSpecialHeaders(
 	detectionComponentState* state) {
+	Exception* const exception = state->exception;
+	(void)exception; // Not used when exceptions are disabled.
 	specialHeadersState special;
 	special.state = state;
 	special.pair = NULL;
@@ -5251,14 +5311,16 @@ static void resultsHashFromEvidence_setSpecialHeaders(
 			&special,
 			findSpecialHeaders);
 	}
-	if (special.pair == NULL) {
+	if (EXCEPTION_FAILED || special.pair == NULL) {
 		return;
 	}
 	setSpecialHeaderPrefix(state);
 	if (special.whole && special.count <= SPECIAL_HEADERS_CAPACITY) {
 		// It was the last value checked, so the buffer still holds it.
 		for (int i = 0; i < special.count; i++) {
-			setSpecialHeadersCallback(state, special.headers[i]);
+			if (setSpecialHeadersCallback(state, special.headers[i]) == false) {
+				return;
+			}
 		}
 	}
 	else {
@@ -5266,7 +5328,8 @@ static void resultsHashFromEvidence_setSpecialHeaders(
 			state->results,
 			special.pair,
 			setSpecialHeadersCallback,
-			state);
+			state,
+			exception);
 	}
 }
 
@@ -5461,22 +5524,6 @@ static size_t evidenceTextBytes(EvidenceKeyValuePair* pair) {
 	return bytes;
 }
 
-// Copies the characters to the text, with a null terminator, and returns the
-// copy, or null if there were none to copy.
-static const char* copyEvidenceText(
-	char** next,
-	const char* characters,
-	size_t length) {
-	char* copy = *next;
-	if (characters == NULL) {
-		return NULL;
-	}
-	memcpy(copy, characters, length);
-	copy[length] = '\0';
-	*next += length + 1;
-	return copy;
-}
-
 // Copies the evidence into the results, so that the walks on first reads
 // have it after the caller has freed it. The pairs keep their prefixes and
 // headers, and their keys, values and parsed values are copied, including the
@@ -5658,6 +5705,7 @@ void fiftyoneDegreesResultsHashFromEvidence(
 			// transform these if present into additional headers.
 			if (dataSet->config.b.processSpecialEvidence) {
 				resultsHashFromEvidence_setSpecialHeaders(&state);
+				if (EXCEPTION_FAILED) { break; };
 			}
 
 			// Sets the index of the header in the data set to improve
@@ -5772,9 +5820,12 @@ void fiftyoneDegreesResultsHashFromUserAgent(
 // otherwise false.
 static bool setProfileFromProfileId(
 	ResultsHash *results,
-	char *value,
+	const char *value,
+	size_t length,
 	Exception *exception) {
-	const uint32_t profileId = (const uint32_t)atoi(value);
+	const uint32_t profileId = (const uint32_t)EvidenceTextToInteger(
+		value,
+		length);
 	return addProfileById(results, profileId, true, exception);
 }
 
@@ -5784,7 +5835,9 @@ int fiftyoneDegreesResultsHashFromDeviceId(
 	size_t deviceIdLength,
 	fiftyoneDegreesException *exception) {
 	int count = 0;
-	char *current = (char*)deviceId, *previous = (char*)deviceId;
+	const char *current = deviceId, *previous = deviceId;
+	const char *const end = deviceId +
+		EvidenceTextLength(deviceId, deviceIdLength);
 
 	// Walk any component still waiting from the last population, so that the
 	// device id's profiles replace what the walks set, as they do when every
@@ -5793,12 +5846,13 @@ int fiftyoneDegreesResultsHashFromDeviceId(
 	if (EXCEPTION_FAILED) {
 		return 0;
 	}
-	while (*current != '\0' &&
-		(size_t)(current - deviceId) < deviceIdLength &&
-		EXCEPTION_OKAY) {
+	while (current < end && EXCEPTION_OKAY) {
 		if (*current == '-') {
-			if (setProfileFromProfileId(results, previous, exception) &&
-				EXCEPTION_OKAY) {
+			if (setProfileFromProfileId(
+				results,
+				previous,
+				(size_t)(end - previous),
+				exception) && EXCEPTION_OKAY) {
 				count++;
 			}
 			previous = current + 1;
@@ -5806,8 +5860,11 @@ int fiftyoneDegreesResultsHashFromDeviceId(
 		current++;
 	}
 	if (EXCEPTION_OKAY &&
-		setProfileFromProfileId(results, previous, exception) &&
-		EXCEPTION_OKAY) {
+		setProfileFromProfileId(
+			results,
+			previous,
+			(size_t)(end - previous),
+			exception) && EXCEPTION_OKAY) {
 		count++;
 	}
 	return count;

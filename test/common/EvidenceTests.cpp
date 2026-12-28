@@ -859,3 +859,34 @@ TEST_F(Evidence, IterateForHeaders_PseudoHeader_LengthWithoutValue) {
     ASSERT_EQ(results.size(), 1u);
     EXPECT_EQ(results[0], "Big\x1F""Apple");
 }
+
+/** The text of a value ends at its first null, or at its length. */
+TEST(EvidenceTextTests, Length) {
+	std::vector<char> text = { '1', '2', '3' };
+	text.shrink_to_fit();
+	EXPECT_EQ(3u, fiftyoneDegreesEvidenceTextLength(text.data(), 3));
+	EXPECT_EQ(2u, fiftyoneDegreesEvidenceTextLength(text.data(), 2));
+	EXPECT_EQ(0u, fiftyoneDegreesEvidenceTextLength(text.data(), 0));
+	EXPECT_EQ(1u, fiftyoneDegreesEvidenceTextLength("1\0" "3", 3));
+	EXPECT_EQ(0u, fiftyoneDegreesEvidenceTextLength(nullptr, 3));
+}
+
+/** An integer is read as atoi reads it, and no further than the length. */
+TEST(EvidenceTextTests, ToInteger) {
+	std::vector<char> text = { '1', '2', '3' };
+	text.shrink_to_fit();
+	EXPECT_EQ(123, fiftyoneDegreesEvidenceTextToInteger(text.data(), 3));
+	EXPECT_EQ(12, fiftyoneDegreesEvidenceTextToInteger(text.data(), 2));
+	EXPECT_EQ(0, fiftyoneDegreesEvidenceTextToInteger(text.data(), 0));
+	EXPECT_EQ(0, fiftyoneDegreesEvidenceTextToInteger(nullptr, 3));
+	for (const char * const same : {
+		"", "0", "-5-6", " 7", "+8", "9x", "x9", "12-34", "2147483647" }) {
+		EXPECT_EQ(
+			atoi(same),
+			fiftyoneDegreesEvidenceTextToInteger(same, strlen(same))) << same;
+	}
+	const std::string many(100, '1');
+	EXPECT_EQ(
+		fiftyoneDegreesEvidenceTextToInteger(many.data(), many.size()),
+		atoi(many.substr(0, 31).c_str()));
+}

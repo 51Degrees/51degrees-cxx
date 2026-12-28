@@ -350,6 +350,30 @@ fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddString(
 	return EvidenceAddPair(evidence, prefix, pair);
 }
 
+size_t fiftyoneDegreesEvidenceTextLength(
+	const char* text,
+	size_t length) {
+	if (text == NULL) {
+		return 0;
+	}
+	const char* const end = (const char*)memchr(text, '\0', length);
+	return end == NULL ? length : (size_t)(end - text);
+}
+
+int fiftyoneDegreesEvidenceTextToInteger(const char* text, size_t length) {
+	char digits[32];
+	length = EvidenceTextLength(text, length);
+	if (length > sizeof(digits) - 1) {
+		length = sizeof(digits) - 1;
+	}
+	if (length == 0) {
+		return 0;
+	}
+	memcpy(digits, text, length);
+	digits[length] = '\0';
+	return atoi(digits);
+}
+
 uint32_t fiftyoneDegreesEvidenceIterate(
 	fiftyoneDegreesEvidenceKeyValuePairArray *evidence,
 	int prefixes,

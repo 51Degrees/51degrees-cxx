@@ -32,8 +32,21 @@
 #include <string>
 #include <vector>
 #include "../Constants.hpp"
+#include "../../common/Allocator.hpp"
 #include "../../common/Base.hpp"
 #include "../../../src/dd/hash/hash.h"
+
+/** The values getHighEntropyValues gives for a phone, in base 64. */
+static const char evidenceLengthGhev[] =
+	"eyJicmFuZHMiOlt7ImJyYW5kIjoiQ2hyb21pdW0iLCJ2ZXJzaW9uIjoiMTI0In1dLCJt"
+	"b2JpbGUiOnRydWUsIm1vZGVsIjoiUGl4ZWwgOCIsInBsYXRmb3JtIjoiQW5kcm9pZCIs"
+	"InBsYXRmb3JtVmVyc2lvbiI6IjE0LjAuMCJ9";
+
+/** The same phone as a structured User-Agent. */
+static const char evidenceLengthSua[] =
+	"{\"browsers\":[{\"brand\":\"Chromium\",\"version\":[\"124\",\"0\"]}],"
+	"\"platform\":{\"brand\":\"Android\",\"version\":[\"14\",\"0\"]},"
+	"\"mobile\":1,\"model\":\"Pixel 8\"}";
 
 /** More components than any data file has. */
 static const byte noComponent = 200;
@@ -275,5 +288,113 @@ TEST_F(HashChangedDataTests, ValueSize) {
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
 			loadFile(config, exception, "IsMobile"));
+	}
+}
+
+/** Evidence whose key and value end where their lengths say, with no null. */
+TEST_F(HashChangedDataTests, EvidenceLength) {
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, loadMemory(exception));
+	const std::string profileId = std::to_string(((fiftyoneDegreesProfile*)
+		(data.data() + header().profiles.startPosition))->profileId);
+	const std::pair<std::string, std::string> items[] = {
+		{ "51D_deviceId", profileId },
+		{ "51D_ProfileIds", profileId },
+		{ "ProfileIds", profileId },
+		{ "51D_GetHighEntropyValues", evidenceLengthGhev },
+		{ "51D_StructuredUserAgent", evidenceLengthSua } };
+
+	// The ids of what is found, with a null or exactly as large as the length.
+	const auto detected = [&](
+		const std::string &key, const std::string &value, const size_t nulls) {
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		std::vector<char> keyText(key.c_str(), key.c_str() + key.size() + nulls);
+		std::vector<char> text(
+			value.c_str(), value.c_str() + value.size() + nulls);
+		keyText.shrink_to_fit();
+		text.shrink_to_fit();
+		fiftyoneDegreesEvidenceKeyValuePairArray * const evidence =
+			fiftyoneDegreesEvidenceCreate(1);
+		fiftyoneDegreesKeyValuePair pair;
+		pair.key = keyText.data();
+		pair.keyLength = key.size();
+		pair.value = text.data();
+		pair.valueLength = value.size();
+		fiftyoneDegreesEvidenceAddPair(
+			evidence, FIFTYONE_DEGREES_EVIDENCE_QUERY, pair);
+		fiftyoneDegreesResultsHash * const results =
+			fiftyoneDegreesResultsHashCreate(&manager, 10, 10);
+		fiftyoneDegreesResultsHashFromEvidence(results, evidence, exception);
+		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) << key;
+		char deviceId[256] = "";
+		fiftyoneDegreesHashGetDeviceIdFromResults(
+			results, deviceId, sizeof(deviceId), exception);
+		fiftyoneDegreesResultsHashFree(results);
+		fiftyoneDegreesEvidenceFree(evidence);
+		return std::string(deviceId);
+	};
+	const std::string nothing = detected("other", "x", 1);
+	for (const auto &item : items) {
+		const std::string expected = detected(item.first, item.second, 1);
+		EXPECT_NE(nothing, expected) << item.first << " wasn't used.";
+		EXPECT_EQ(expected, detected(item.first, item.second, 0)) <<
+			item.first;
+	}
+}
+
+/** The device id is read up to the length given. */
+TEST_F(HashChangedDataTests, DeviceIdLength) {
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, loadMemory(exception));
+	const std::string id = std::to_string(((fiftyoneDegreesProfile*)
+		(data.data() + header().profiles.startPosition))->profileId);
+	std::vector<char> text(id.begin(), id.end());
+	text.shrink_to_fit();
+	fiftyoneDegreesResultsHash * const results =
+		fiftyoneDegreesResultsHashCreate(&manager, 0, 0);
+	EXPECT_EQ(1, fiftyoneDegreesResultsHashFromDeviceId(
+		results, text.data(), text.size(), exception));
+	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+	fiftyoneDegreesResultsHashFree(results);
+}
+
+/** Memory runs out at each allocation that special evidence makes. */
+TEST_F(HashChangedDataTests, EvidenceWithoutMemory) {
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, loadMemory(exception));
+	const std::pair<const char*, const char*> items[] = {
+		{ "51D_GetHighEntropyValues", evidenceLengthGhev },
+		{ "51D_StructuredUserAgent", evidenceLengthSua } };
+	for (const auto &item : items) {
+		int allocations = 0;
+		for (bool worked = false; worked == false; allocations++) {
+			ASSERT_GT(100, allocations) << item.first;
+			FIFTYONE_DEGREES_EXCEPTION_CREATE;
+			// There is room for one pair, so the headers need another array.
+			fiftyoneDegreesEvidenceKeyValuePairArray * const evidence =
+				fiftyoneDegreesEvidenceCreate(1);
+			fiftyoneDegreesEvidenceAddString(
+				evidence,
+				FIFTYONE_DEGREES_EVIDENCE_QUERY,
+				item.first,
+				item.second);
+			fiftyoneDegreesResultsHash * const results =
+				fiftyoneDegreesResultsHashCreate(&manager, 0, 0);
+			{
+				const LimitedAllocator limited(allocations);
+				fiftyoneDegreesResultsHashFromEvidence(
+					results, evidence, exception);
+			}
+			worked = FIFTYONE_DEGREES_EXCEPTION_OKAY;
+			if (worked == false) {
+				EXPECT_EQ(
+					FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+					exception->status) << item.first << " " << allocations;
+			}
+			fiftyoneDegreesResultsHashFree(results);
+			fiftyoneDegreesEvidenceFree(evidence);
+		}
+		// One for the copy of the value, and at least one for the headers.
+		EXPECT_LT(2, allocations) << item.first;
 	}
 }

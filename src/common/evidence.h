@@ -259,6 +259,29 @@ EXTERNAL fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddPair(
 	fiftyoneDegreesKeyValuePair pair);
 
 /**
+ * Gets the number of characters in the text of a key or value, which can be
+ * added to the evidence with or without a null terminator.
+ * @param text to measure, or NULL
+ * @param length number of characters that can be read
+ * @return the number of characters before the first null, or the length if
+ * there is no null
+ */
+EXTERNAL size_t fiftyoneDegreesEvidenceTextLength(
+	const char *text,
+	size_t length);
+
+/**
+ * Reads the integer at the start of the text as atoi does, without reading
+ * past the length.
+ * @param text to read, with or without a null terminator
+ * @param length number of characters that can be read
+ * @return the integer, or 0 if the text doesn't start with one
+ */
+EXTERNAL int fiftyoneDegreesEvidenceTextToInteger(
+	const char *text,
+	size_t length);
+
+/**
  * Determines the evidence map prefix from the key. Evidence keys are
  * case-insensitive, so the prefix is matched ignoring case.
  * @param key the evidence key including the evidence prefix .i.e. header
