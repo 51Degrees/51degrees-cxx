@@ -172,8 +172,10 @@ static const ItemSource itemSources[] = {
 #endif
 };
 
+#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 /** Bytes held by the source that holds only the start. */
 static const uint32_t heldFirstBytes = 4;
+#endif
 
 /** Most bytes at the start of an item that say how large it is. */
 static const size_t itemHeadBytes = 64;
