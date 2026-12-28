@@ -90,3 +90,21 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT BUILD_SHARED_LIBS)
 	set_tests_properties(TrackerRecordNoMemory PROPERTIES LABELS common)
 	add_dependencies(CommonTests TrackerNoMemory)
 endif()
+
+# A program that holds one thread inside the tracking malloc until another has
+# ended its measurement, in the same way and on the same systems.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT BUILD_SHARED_LIBS)
+	add_executable(TrackerLateThread
+		${CMAKE_CURRENT_LIST_DIR}/tracker/TrackerLateThread.c)
+	target_compile_options(TrackerLateThread PRIVATE ${COMPILE_OPTION_DEBUG}
+		"-Wall" "-Wextra" ${_51DEGREES_WERROR})
+	target_link_options(TrackerLateThread PRIVATE "-Wl,--wrap=malloc")
+	if (NOT _51DEGREES_WITH_TSAN)
+		target_link_options(TrackerLateThread PRIVATE "-fsanitize=address")
+	endif()
+	target_link_libraries(TrackerLateThread fiftyone-common-c)
+	set_target_properties(TrackerLateThread PROPERTIES FOLDER "Tests")
+	add_test(NAME TrackerLateThread COMMAND TrackerLateThread)
+	set_tests_properties(TrackerLateThread PROPERTIES LABELS common)
+	add_dependencies(CommonTests TrackerLateThread)
+endif()
