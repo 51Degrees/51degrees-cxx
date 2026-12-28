@@ -835,7 +835,7 @@ static StatusCode initInMemory(
 	return initWithMemory(dataSet, &reader, exception);
 }
 
-static void initDataSet(DataSetIpi* dataSet, ConfigIpi** config) {
+static StatusCode initDataSet(DataSetIpi* dataSet, ConfigIpi** config) {
 	// If no config has been provided then use the balanced configuration.
 	if (*config == NULL) {
 		*config = &IpiBalancedConfig;
@@ -861,6 +861,9 @@ static void initDataSet(DataSetIpi* dataSet, ConfigIpi** config) {
 	DEFAULT_CONCURRENCY(copy, profileOffsets);
 	DEFAULT_CONCURRENCY(copy, propertyTypes);
 	DEFAULT_CONCURRENCY(copy, graph);
+
+	// The names are copied as well, for the same reason.
+	return DataSetCopyTempDirs(&dataSet->b.b);
 }
 
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY
@@ -1927,7 +1930,10 @@ static StatusCode initDataSetFromFile(
 	StatusCode status = NOT_SET;
 
 	// Common data set initialisation actions.
-	initDataSet(dataSet, &config);
+	status = initDataSet(dataSet, &config);
+	if (status != SUCCESS) {
+		return status;
+	}
 
 	// Initialise the super data set with the filename and configuration
 	// provided.
@@ -2118,12 +2124,15 @@ static StatusCode initDataSetFromMemory(
 	ConfigIpi* config = (ConfigIpi*)configBase;
 
 	// Common data set initialisation actions.
-	initDataSet(dataSet, &config);
+	status = initDataSet(dataSet, &config);
 
 	// If memory is to be freed when the data set is freed then record the 
 	// pointer to the memory location for future reference.
 	if (dataSet->config.b.freeData == true) {
 		dataSet->b.b.memoryToFree = memory;
+	}
+	if (status != SUCCESS) {
+		return status;
 	}
 
 	// Missing memory cannot be read. Report it before the end of the memory

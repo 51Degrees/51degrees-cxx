@@ -3431,7 +3431,7 @@ static StatusCode initInMemory(
 	return status;
 }
 
-static void initDataSet(DataSetHash *dataSet, ConfigHash **config) {
+static StatusCode initDataSet(DataSetHash *dataSet, ConfigHash **config) {
 	// If no config has been provided then use the balanced configuration.
 	if (*config == NULL) {
 		*config = &HashBalancedConfig;
@@ -3455,6 +3455,9 @@ static void initDataSet(DataSetHash *dataSet, ConfigHash **config) {
 	DEFAULT_CONCURRENCY(copy, rootNodes);
 	DEFAULT_CONCURRENCY(copy, nodes);
 	DEFAULT_CONCURRENCY(copy, profileOffsets);
+
+	// The names are copied as well, for the same reason.
+	return DataSetCopyTempDirs(&dataSet->b.b);
 }
 
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY
@@ -3941,7 +3944,10 @@ static StatusCode initDataSetFromFileIndexing(
 #endif
 
 	// Common data set initialisation actions.
-	initDataSet(dataSet, &config);
+	status = initDataSet(dataSet, &config);
+	if (status != SUCCESS) {
+		return status;
+	}
 
 	// Initialise the super data set with the filename and configuration
 	// provided.
@@ -4199,12 +4205,15 @@ static StatusCode initDataSetFromMemoryIndexing(
 	ConfigHash *config = (ConfigHash*)configBase;
 
 	// Common data set initialisation actions.
-	initDataSet(dataSet, &config);
+	status = initDataSet(dataSet, &config);
 
 	// If memory is to be freed when the data set is freed then record the 
 	// pointer to the memory location for future reference.
 	if (dataSet->config.b.b.freeData == true) {
 		dataSet->b.b.memoryToFree = memory;
+	}
+	if (status != SUCCESS) {
+		return status;
 	}
 
 	// Missing memory cannot be read. Report it before the end of the memory

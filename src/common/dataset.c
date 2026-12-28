@@ -102,6 +102,38 @@ static StatusCode initWithTempFile(
 	return SUCCESS;
 }
 
+fiftyoneDegreesStatusCode fiftyoneDegreesDataSetCopyTempDirs(
+	fiftyoneDegreesDataSetBase *dataSet) {
+	ConfigBase *config = (ConfigBase*)CONFIG(dataSet);
+	const char **source = config->tempDirs;
+	const int count = source == NULL ? 0 : config->tempDirCount;
+	size_t size = count * sizeof(const char*);
+	config->tempDirs = NULL;
+	config->tempDirCount = 0;
+	if (count <= 0) {
+		return SUCCESS;
+	}
+
+	// The names follow the array in the same memory.
+	for (int i = 0; i < count; i++) {
+		size += strlen(source[i]) + 1;
+	}
+	const char **copy = (const char**)Malloc(size);
+	if (copy == NULL) {
+		return INSUFFICIENT_MEMORY;
+	}
+	char *name = (char*)(copy + count);
+	for (int i = 0; i < count; i++) {
+		const size_t length = strlen(source[i]) + 1;
+		memcpy(name, source[i], length);
+		copy[i] = name;
+		name += length;
+	}
+	config->tempDirs = copy;
+	config->tempDirCount = count;
+	return SUCCESS;
+}
+
 void fiftyoneDegreesDataSetFree(fiftyoneDegreesDataSetBase *dataSet) {
 
 	// Free the memory used for the index of property and profile values.
@@ -137,6 +169,14 @@ void fiftyoneDegreesDataSetFree(fiftyoneDegreesDataSetBase *dataSet) {
 	// Delete the temp file if one was used.
 	if (CONFIG(dataSet)->useTempFile == true) {
 		FileDelete(dataSet->fileName);
+	}
+
+	// Free the data set's copy of the temp directories.
+	if (CONFIG(dataSet)->tempDirs != NULL) {
+		ConfigBase *config = (ConfigBase*)CONFIG(dataSet);
+		Free((void*)config->tempDirs);
+		config->tempDirs = NULL;
+		config->tempDirCount = 0;
 	}
 }
 
@@ -318,6 +358,10 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 	// Allocate memory for the replacement dataset.
 	StatusCode status = allocate(&replacement, dataSetSize);
 	if (status != SUCCESS) {
+		// There is no data set to free the memory with, so free it here.
+		if (config != NULL && ((const ConfigBase*)config)->freeData) {
+			Free(source);
+		}
 		DataSetRelease(existing);
 		return status;
 	}

@@ -187,3 +187,114 @@ INSTANTIATE_TEST_SUITE_P(
 	Sources,
 	DataSetReloadTests,
 	::testing::Combine(::testing::Bool(), ::testing::Bool()));
+
+/** The memory of each data set freed, or null if it had none to free. */
+static std::vector<void*> memoryFreed;
+
+/** Has the data set own memory, as when a file is read into memory. */
+static fiftyoneDegreesStatusCode initWithMemory(ReloadDataSet *dataSet) {
+	fiftyoneDegreesDataSetReset(&dataSet->b);
+	dataSet->b.memoryToFree = fiftyoneDegreesMalloc(1);
+	return dataSet->b.memoryToFree == nullptr ?
+		FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY :
+		FIFTYONE_DEGREES_STATUS_SUCCESS;
+}
+
+static fiftyoneDegreesStatusCode initFileWithMemory(
+	void *dataSet,
+	const void*,
+	fiftyoneDegreesPropertiesRequired*,
+	const char*,
+	fiftyoneDegreesException*) {
+	return initWithMemory((ReloadDataSet*)dataSet);
+}
+
+/** Uses the memory passed and has it freed with the data set. */
+static fiftyoneDegreesStatusCode initWithMemoryPassed(
+	void *dataSet,
+	const void*,
+	fiftyoneDegreesPropertiesRequired*,
+	void *memory,
+	fiftyoneDegreesFileOffset,
+	fiftyoneDegreesException*) {
+	fiftyoneDegreesDataSetReset(&((ReloadDataSet*)dataSet)->b);
+	((ReloadDataSet*)dataSet)->b.memoryToFree = memory;
+	return FIFTYONE_DEGREES_STATUS_SUCCESS;
+}
+
+static void freeWithMemory(void *pointer) {
+	ReloadDataSet * const dataSet = (ReloadDataSet*)pointer;
+	memoryFreed.push_back(dataSet->b.memoryToFree);
+	if (dataSet->b.memoryToFree != nullptr) {
+		fiftyoneDegreesFree(dataSet->b.memoryToFree);
+	}
+	fiftyoneDegreesFree(dataSet);
+}
+
+static void* FIFTYONE_DEGREES_CALL_CONV noHandleMemory(int, size_t) {
+	return nullptr;
+}
+
+/** Leaves no memory for handles, which are the only aligned allocations. */
+class NoHandleMemory {
+public:
+	NoHandleMemory() : previous(fiftyoneDegreesMallocAligned) {
+		fiftyoneDegreesMallocAligned = noHandleMemory;
+	}
+	~NoHandleMemory() {
+		fiftyoneDegreesMallocAligned = previous;
+	}
+private:
+	const fiftyoneDegreesMallocAlignedFunction previous;
+};
+
+/**
+ * There is no memory for the handle of the data set that a reload made. The
+ * memory it has is freed with it, for a reload from a file and from memory.
+ */
+TEST(DataSetReloadFailureTests, NoMemoryForTheHandle) {
+	fiftyoneDegreesResourceManager manager;
+	ReloadDataSet * const first =
+		(ReloadDataSet*)fiftyoneDegreesMalloc(sizeof(ReloadDataSet));
+	ASSERT_NE(nullptr, first);
+	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, initWithMemory(first));
+	fiftyoneDegreesResourceManagerInit(
+		&manager, first, &first->b.handle, freeWithMemory);
+	ASSERT_NE(nullptr, first->b.handle);
+	void * const passed = fiftyoneDegreesMalloc(1);
+	ASSERT_NE(nullptr, passed);
+	memoryFreed.clear();
+	{
+		const NoHandleMemory none;
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+			fiftyoneDegreesDataSetReloadManagerFromFile(
+				&manager,
+				"",
+				sizeof(ReloadDataSet),
+				initFileWithMemory,
+				freeWithMemory,
+				exception));
+	}
+	ASSERT_EQ(1u, memoryFreed.size());
+	EXPECT_NE(nullptr, memoryFreed[0]) << "The file's memory wasn't freed.";
+	{
+		const NoHandleMemory none;
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+			fiftyoneDegreesDataSetReloadManagerFromMemory(
+				&manager,
+				passed,
+				1,
+				sizeof(ReloadDataSet),
+				initWithMemoryPassed,
+				freeWithMemory,
+				exception));
+	}
+	ASSERT_EQ(2u, memoryFreed.size());
+	EXPECT_EQ(passed, memoryFreed[1]) << "The memory passed wasn't freed.";
+	fiftyoneDegreesResourceManagerFree(&manager);
+	std::vector<void*>().swap(memoryFreed);
+}
