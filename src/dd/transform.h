@@ -168,8 +168,9 @@ fiftyoneDegreesTransformIterateGhevFromJson
  * upon routine exit. `exception.status` will be `FIFTYONE_DEGREES_STATUS_SUCCESS`
  * if the conversion was successful, or will indicate error otherwise, s.a.
  * - `FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY` if provided buffer was of
- * insufficient size, in that case the callback will still be called, but value
- * will be NULL and valueLength will indicate the length necessary to store the
+ * insufficient size. If the decoded JSON doesn't fit, the callback isn't called.
+ * If it does, the callback is called for each header, and for one that doesn't
+ * fit value will be NULL and valueLength will indicate the length to store the
  * value in the buffer - this info can be then used by the caller to allocate
  * the buffer of sufficient size and execute another call - essentially
  * resulting in a dry run before allocation...
@@ -278,8 +279,9 @@ fiftyoneDegreesTransformGhevFromJson
  * upon routine exit. `exception.status` will be `FIFTYONE_DEGREES_STATUS_SUCCESS`
  * if the conversion was successful, or will indicate error otherwise, s.a.
  * - `FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY` if provided buffer was of
- * insufficient size, in that case the callback will still be called, but value
- * will be NULL and valueLength will indicate the length necessary to store the
+ * insufficient size. If the decoded JSON doesn't fit, the callback isn't called.
+ * If it does, the callback is called for each header, and for one that doesn't
+ * fit value will be NULL and valueLength will indicate the length to store the
  * value in the buffer - this info can be then used by the caller to allocate
  * the buffer of sufficient size and execute another call - essentially
  * resulting in a dry run before allocation...
