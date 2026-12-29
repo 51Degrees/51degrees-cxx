@@ -105,13 +105,9 @@ typedef struct fiftyone_degrees_string_t {
  * @param initial pointer to string "head"
  * @return full (with tail) struct size
  */
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 EXTERNAL uint32_t fiftyoneDegreesStringGetFinalSize(
 	const void *initial,
 	fiftyoneDegreesException *exception);
-#else
-#define fiftyoneDegreesStringGetFinalSize NULL
-#endif
 
 
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY

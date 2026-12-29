@@ -40,9 +40,12 @@ static StatusCode replace(
 
 	// Switch the active data set for the new one. If there is not enough
 	// memory to do so, the data set in use stays, and the replacement is
-	// freed with the engine's free method, which frees all it holds.
-	ResourceReplace(manager, replacement, &replacement->handle);
-	if (replacement->handle == NULL) {
+	// freed with the engine's free method, which frees all it holds. The
+	// value returned says which of them is in use.
+	if (ResourceReplace(
+		manager,
+		replacement,
+		&replacement->handle) == false) {
 		freeDataSet(replacement);
 		return INSUFFICIENT_MEMORY;
 	}
@@ -99,6 +102,38 @@ static StatusCode initWithTempFile(
 	return SUCCESS;
 }
 
+fiftyoneDegreesStatusCode fiftyoneDegreesDataSetCopyTempDirs(
+	fiftyoneDegreesDataSetBase *dataSet) {
+	ConfigBase *config = (ConfigBase*)CONFIG(dataSet);
+	const char **source = config->tempDirs;
+	const int count = source == NULL ? 0 : config->tempDirCount;
+	size_t size = count * sizeof(const char*);
+	config->tempDirs = NULL;
+	config->tempDirCount = 0;
+	if (count <= 0) {
+		return SUCCESS;
+	}
+
+	// The names follow the array in the same memory.
+	for (int i = 0; i < count; i++) {
+		size += strlen(source[i]) + 1;
+	}
+	const char **copy = (const char**)Malloc(size);
+	if (copy == NULL) {
+		return INSUFFICIENT_MEMORY;
+	}
+	char *name = (char*)(copy + count);
+	for (int i = 0; i < count; i++) {
+		const size_t length = strlen(source[i]) + 1;
+		memcpy(name, source[i], length);
+		copy[i] = name;
+		name += length;
+	}
+	config->tempDirs = copy;
+	config->tempDirCount = count;
+	return SUCCESS;
+}
+
 void fiftyoneDegreesDataSetFree(fiftyoneDegreesDataSetBase *dataSet) {
 
 	// Free the memory used for the index of property and profile values.
@@ -134,6 +169,14 @@ void fiftyoneDegreesDataSetFree(fiftyoneDegreesDataSetBase *dataSet) {
 	// Delete the temp file if one was used.
 	if (CONFIG(dataSet)->useTempFile == true) {
 		FileDelete(dataSet->fileName);
+	}
+
+	// Free the data set's copy of the temp directories.
+	if (CONFIG(dataSet)->tempDirs != NULL) {
+		ConfigBase *config = (ConfigBase*)CONFIG(dataSet);
+		Free((void*)config->tempDirs);
+		config->tempDirs = NULL;
+		config->tempDirCount = 0;
 	}
 }
 
@@ -315,13 +358,16 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 	// Allocate memory for the replacement dataset.
 	StatusCode status = allocate(&replacement, dataSetSize);
 	if (status != SUCCESS) {
+		// There is no data set to free the memory with, so free it here.
+		if (config != NULL && ((const ConfigBase*)config)->freeData) {
+			Free(source);
+		}
 		DataSetRelease(existing);
 		return status;
 	}
 
-	// Set the memory to free pointer to NULL to indicate that when this
-	// new data set is released the memory shouldn't be freed by 51Degrees but
-	// by the consumer of the service.
+	// There is no memory to free with the data set until initDataSet sets it,
+	// which it does where the configuration has freeData set.
 	replacement->memoryToFree = NULL;
 
 	// Initialise the new data set with the data pointed to by source.

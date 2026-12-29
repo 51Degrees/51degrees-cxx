@@ -177,6 +177,9 @@
     <ClCompile Include="..\..\..\test\ipi\IpiAnyAlignmentTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\test\ipi\IpiChangedDataTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\test\ipi\IpiMetaDataTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

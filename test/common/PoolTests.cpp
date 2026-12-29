@@ -328,9 +328,6 @@ TEST_F(Pool, PoolHeadChangesAfterManyGetsAndReleases) {
 		freeResource,
 		exception);
 	ASSERT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
-	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
-		GTEST_SKIP() << "Without threading no get can be paused by another.";
-	}
 	fiftyoneDegreesPoolItem* x = fiftyoneDegreesPoolItemGet(&pool, exception);
 
 	// The head as a get that pauses would read it.
@@ -354,9 +351,13 @@ TEST_F(Pool, PoolHeadChangesAfterManyGetsAndReleases) {
 	// Assert
 	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
 	EXPECT_EQ(65536, changes);
-	EXPECT_NE(before, (long long)pool.head.exchange) <<
-		"The head is the same as before the stack changed, so a get that "
-		"read it before would take B, which is in use, as the next head.";
+	// Without threads nothing else can change the stack, so its changes aren't
+	// counted.
+	if (fiftyoneDegreesThreadingGetIsThreadSafe()) {
+		EXPECT_NE(before, (long long)pool.head.exchange) <<
+			"The head is the same as before the stack changed, so a get that "
+			"read it before would take B, which is in use, as the next head.";
+	}
 
 	// The stack is A then X, so the next two gets return those and not B.
 	fiftyoneDegreesPoolItem* first =
@@ -462,7 +463,7 @@ TEST_F(Pool, PoolGetMoreThreadsThanItems) {
 		exception);
 	ASSERT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
 	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
-		GTEST_SKIP() << "Built without threading.";
+		return;
 	}
 	std::atomic<int> holding(0);
 	std::atomic<int> mostHolding(0);

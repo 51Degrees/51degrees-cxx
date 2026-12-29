@@ -402,7 +402,7 @@ IpIntelligence::ResultsIpi *EngineIpi::process(
 	ResultsIpiFromIpAddress(
 		results.get(),
 		ipAddress,
-		length,
+		length < 0 ? 0 : (size_t)length,
 		type,
 		exception);
 	throwUnlessIncorrectFormat(exception);

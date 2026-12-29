@@ -66,7 +66,8 @@ typedef struct fiftyone_degrees_memory_reader_t {
  * Used to read continuous memory checking for buffer over or under runs.
  * @param reader structure used to check for last byte
  * @param advanceBy number of bytes to advance current by
- * @return true if the advance succeeded, otherwise false
+ * @return true if the advance succeeded, otherwise false and the reader stays
+ * where it was
  */
 bool fiftyoneDegreesMemoryAdvance(
 	fiftyoneDegreesMemoryReader *reader,

@@ -304,25 +304,21 @@ static const char* skipValue(const char* json) {
 	return skipToNextChar(json + 1, '"');
 }
 
-static inline void initKeys(StringBuilder *builder,
-							KeyValuePair* cache,
-							StatusCode* const status) {
+static inline void initKeys(KeyValuePair* cache) {
 	for (size_t k = 0; k < KEY_UNDEFINED; ++k) {
-		cache[k].key = builder->current;
+		// The names are constants, so they take no room in the buffer.
+		cache[k].key = key_map[k].key;
 		cache[k].keyLength = key_map[k].len;
-		
-		for (size_t i = 0; i < key_map[k].len; ++i) {
-			safeWriteToBuffer(builder, key_map[k].key[i], status);
-		}
+		cache[k].value = NULL;
+		cache[k].valueLength = 0;
 	}
 }
 
 static const char* initParsing(const char* json,
-							   StringBuilder *builder,
 							   KeyValuePair* cache,
 							   StatusCode* const status) {
 	
-	initKeys(builder, cache, status);
+	initKeys(cache);
 	
 	json = skipWhitespaces(json);
 	ExpectSymbol(json, '{', return json);
@@ -819,6 +815,7 @@ static char* readBrandsGhevValue(const char** json, StringBuilder *builder,
 								 KeyValuePair* cache, Key key,
 								 StatusCode* const status) {
 	char *begin = builder->current;
+	size_t before = builder->added;
 	*json = skipToNextChar(*json, '[');
 	ExpectSymbol(*json, '[', return begin);
 	
@@ -892,9 +889,9 @@ static char* readBrandsGhevValue(const char** json, StringBuilder *builder,
 		
 		switch (**json) {
 			case ']': {
-				if (ptr != begin) {
+				if (builder->added != before) {
 					cache[key].value = ValuePtr;
-					cache[key].valueLength = ptr - begin;
+					cache[key].valueLength = builder->added - before;
 					return ptr;
 				} else {
 					return NULL;
@@ -922,6 +919,7 @@ static char* readBrandsSuaValue(const char** json, StringBuilder *builder,
 								StatusCode* const status) {
 	*json = skipToNextChar(*json, '[');
 	char *begin = builder->current;
+	size_t before = builder->added;
 	ExpectSymbol(*json, '[', return begin);
 	
 	for (char* ptr = begin;; ++*json) {
@@ -982,9 +980,9 @@ static char* readBrandsSuaValue(const char** json, StringBuilder *builder,
 		
 		switch (**json) {
 			case ']': {
-				if (ptr != begin) {
+				if (builder->added != before) {
 					cache[key].value = ValuePtr;
-					cache[key].valueLength = ptr - begin;
+					cache[key].valueLength = builder->added - before;
 					return ptr;
 				} else {
 					return NULL;
@@ -992,7 +990,7 @@ static char* readBrandsSuaValue(const char** json, StringBuilder *builder,
 			} break;
 				
 			case ',': {
-				if (ptr != begin) {
+				if (builder->added != before) {
 					ptr = safeWriteToBuffer(builder, ',', status);
 					ptr = safeWriteToBuffer(builder, ' ', status);
 				}
@@ -1010,11 +1008,12 @@ static char* readPureStringValue(const char** json, StringBuilder *builder,
 								 KeyValuePair* cache, Key key,
 								 StatusCode* const status) {
 	char *begin = builder->current;
+	size_t before = builder->added;
 	char* ptr = readStringValue(json, builder, status);
 	
 	if (ptr != NULL) {
 		cache[key].value = ValuePtr;
-		cache[key].valueLength = ptr - begin;
+		cache[key].valueLength = builder->added - before;
 	}
 	
 	return ptr;
@@ -1025,6 +1024,7 @@ static char* readPlatformSuaValue(
 								  KeyValuePair* cache, Key key,
 								  StatusCode* const status) {
 	char *begin = builder->current;
+	size_t before = builder->added;
 	*json = skipToNextChar(*json, '{');
 	ExpectSymbol(*json, '{', return begin);
 	
@@ -1048,12 +1048,13 @@ static char* readPlatformSuaValue(
 	}
 	
 	cache[key].value = ValuePtr;
-	cache[key].valueLength = ptr - begin;
+	cache[key].valueLength = builder->added - before;
 	
 	cache[PLATFORMVERSION].value = NULL;
 	cache[PLATFORMVERSION].valueLength = 0;
 	
 	begin = ptr;
+	before = builder->added;
 	
 	*json = skipWhitespaces(*json);
 	
@@ -1085,7 +1086,7 @@ static char* readPlatformSuaValue(
 	ptr = readVersionSua(json, builder, status);
 	
 	cache[PLATFORMVERSION].value = ValuePtr;
-	cache[PLATFORMVERSION].valueLength = ptr - begin;
+	cache[PLATFORMVERSION].valueLength = builder->added - before;
 	
 	return ptr;
 }
@@ -1160,8 +1161,8 @@ static uint32_t mainParsingBody(const char* json,
     }
 	KeyValuePair cache[KEY_UNDEFINED];
 
-	// write keys to buffer, init cache and skip to the first key
-	json = initParsing(json, builder, cache, status);
+	// init cache and skip to the first key
+	json = initParsing(json, cache, status);
 	if (*status == INVALID_INPUT) {
 		return 0;
 	}
@@ -1251,12 +1252,14 @@ fiftyoneDegreesTransformIterateGhevFromBase64
 	StringBuilder builder = {buffer, length, NULL, 0, 0, false};
 	StringBuilderInit(&builder);
 	base64Decode(base64, &builder, &status);
-	fiftyoneDegreesTransformIterateResult result = {0, builder.added,
-		builder.added > builder.length};
 	if (status == INVALID_INPUT || status == INSUFFICIENT_MEMORY) {
+		StringBuilderComplete(&builder);
 		EXCEPTION_SET(status);
-		return result;
+		fiftyoneDegreesTransformIterateResult failed = {0, builder.added,
+			builder.added > builder.length};
+		return failed;
 	}
+	fiftyoneDegreesTransformIterateResult result = {0, 0, false};
 	char *json = builder.ptr;
 	//note we are calling a private function to reuse the initialized stringbuilder
 	uint32_t iterations = TransformIterateGhevFromJsonPrivate(json, &builder, callback, ctx, exception);

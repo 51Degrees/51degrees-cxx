@@ -23,8 +23,9 @@
 /**
  * @file CollectionExtentTests.cpp
  * @brief Tests that a collection the file or the memory is too short to hold
- * is not created, however the collection is configured, and that a header is
- * not read past the end of the memory.
+ * is not created, however the collection is configured, nor is one whose count
+ * doesn't match its length, and that a header is not read past the end of the
+ * memory.
  */
 
 #include "pch.h"
@@ -159,4 +160,138 @@ TEST_F(CollectionExtentTests, HeaderFromMemory_PastTheEnd_IsEmpty) {
 	EXPECT_EQ((uint32_t)0, header.count);
 	EXPECT_EQ((fiftyoneDegreesFileOffsetUnsigned)0, header.startPosition);
 	EXPECT_EQ(reader.startByte, reader.current);
+}
+
+/** The status of a header and the collection it can create. */
+struct HeaderCase {
+	uint32_t length;
+	uint32_t count;
+	bool created;
+};
+
+/**
+ * Lengths and counts for sixteen bytes. A count of zero is a collection whose
+ * items each have their own size.
+ */
+static const HeaderCase headerCases[] = {
+	{ 16, 4, true },
+	{ 16, 1, true },
+	{ 16, 16, true },
+	{ 12, 3, true },
+	{ 16, 0, true },
+	{ 0, 0, true },
+	{ 16, 5, false },
+	{ 16, 3, false },
+	{ 16, 17, false },
+	{ 16, 1048576, false },
+	{ 16, UINT32_MAX, false },
+	{ 0, 1, false },
+	{ 17, 0, false },
+	{ UINT32_MAX, 0, false },
+	{ UINT32_MAX, 1, false },
+};
+
+/**
+ * Test that a collection is created only when its length is a whole number of
+ * the items its count says it has, from memory.
+ */
+TEST_F(CollectionExtentTests, FromMemory_CountMustMatchTheLength) {
+	std::vector<unsigned char> bytes(declaredBytes, 1);
+	for (const HeaderCase &c : headerCases) {
+		fiftyoneDegreesMemoryReader reader;
+		reader.startByte = reader.current = bytes.data();
+		reader.length = (fiftyoneDegreesFileOffset)bytes.size();
+		reader.lastByte = reader.startByte + reader.length;
+		fiftyoneDegreesCollectionHeader header;
+		header.startPosition = 0;
+		header.length = c.length;
+		header.count = c.count;
+		fiftyoneDegreesCollection *collection =
+			fiftyoneDegreesCollectionCreateFromMemory(&reader, header);
+		EXPECT_EQ(c.created, collection != nullptr) <<
+			"Length " << c.length << " count " << c.count;
+		if (collection != nullptr) {
+			EXPECT_EQ(c.length, collection->size);
+			EXPECT_EQ(c.count, collection->count);
+			EXPECT_EQ(reader.startByte + c.length, reader.current);
+			collection->freeCollection(collection);
+		}
+	}
+}
+
+/**
+ * Test that a collection is created only when its length is a whole number of
+ * the items its count says it has, from a file in each configuration.
+ */
+TEST_F(CollectionExtentTests, FromFile_CountMustMatchTheLength) {
+	std::vector<unsigned char> bytes(declaredBytes, 1);
+	FileHandle file("collection-count-test", bytes.data(), bytes.size(), 1);
+	ASSERT_TRUE(file.isOpen());
+	for (const fiftyoneDegreesCollectionConfig &config : configs) {
+		for (const HeaderCase &c : headerCases) {
+			if (c.length == 0 && c.created) {
+				// Whether no bytes can be allocated depends on the platform.
+				continue;
+			}
+			fiftyoneDegreesCollectionHeader header;
+			header.startPosition = 0;
+			header.length = c.length;
+			header.count = c.count;
+			fiftyoneDegreesCollection *collection =
+				fiftyoneDegreesCollectionCreateFromFile(
+					file.getFile(),
+					file.getFilePool(),
+					&config,
+					header,
+					fiftyoneDegreesCollectionReadFileFixed);
+			EXPECT_EQ(c.created, collection != nullptr) <<
+				"Loaded " << config.loaded << ", capacity " <<
+				config.capacity << ", length " << c.length << ", count " <<
+				c.count;
+			if (collection != nullptr) {
+				collection->freeCollection(collection);
+			}
+		}
+	}
+}
+
+/**
+ * Test that a header with more items than its length can store has the
+ * longest length, rather than a short one, from a file and from memory.
+ */
+TEST_F(CollectionExtentTests, Header_LengthOfTheItemsIsNotCutShort) {
+	const struct {
+		uint32_t count;
+		uint32_t length;
+	} cases[] = {
+		{ 4, 16 },
+		{ 0x3FFFFFFF, 0xFFFFFFFC },
+		{ 0x40000000, UINT32_MAX },
+		{ 0x40000001, UINT32_MAX },
+		{ UINT32_MAX, UINT32_MAX },
+	};
+	for (const auto &c : cases) {
+		unsigned char bytes[2 * sizeof(uint32_t)] = { 0 };
+		memcpy(bytes, &c.count, sizeof(c.count));
+		fiftyoneDegreesMemoryReader reader;
+		reader.startByte = reader.current = bytes;
+		reader.length = (fiftyoneDegreesFileOffset)sizeof(bytes);
+		reader.lastByte = reader.startByte + reader.length;
+		fiftyoneDegreesCollectionHeader header =
+			fiftyoneDegreesCollectionHeaderFromMemory(
+				&reader,
+				sizeof(uint32_t),
+				true);
+		EXPECT_EQ(c.count, header.count);
+		EXPECT_EQ(c.length, header.length);
+		FileHandle file("collection-header-test", bytes, sizeof(bytes), 1);
+		ASSERT_TRUE(file.isOpen());
+		fseek(file.getFile(), 0, SEEK_SET);
+		header = fiftyoneDegreesCollectionHeaderFromFile(
+			file.getFile(),
+			sizeof(uint32_t),
+			true);
+		EXPECT_EQ(c.count, header.count);
+		EXPECT_EQ(c.length, header.length);
+	}
 }

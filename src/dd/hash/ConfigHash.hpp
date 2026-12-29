@@ -136,7 +136,9 @@ namespace FiftyoneDegrees {
 				 * finding hashes during the processing of HTTP headers.
 				 * If the difference is exceeded, the result is considered
 				 * invalid and values will not be returned. By default
-				 * this is 0.
+				 * this is 0. The search for a match with a difference or a
+				 * drift ends without one after a fixed amount of work for
+				 * each component.
 				 * @param difference to set
 				 */
 				void setDifference(int32_t difference);
@@ -144,7 +146,8 @@ namespace FiftyoneDegrees {
 				/**
 				 * Set the maximum drift to allow when matching hashes. If the
 				 * drift is exceeded, the result is considered invalid and
-				 * values will not be returned. By default this is 0.
+				 * values will not be returned. By default this is 0. The
+				 * search ends as it does for the difference.
 				 * @param drift to set
 				 */
 				void setDrift(int32_t drift);

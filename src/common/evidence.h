@@ -231,7 +231,8 @@ EXTERNAL void fiftyoneDegreesEvidenceFree(
  * @param prefix enum indicating the category the entry belongs to
  * @param key string with null terminator
  * @param value string with null terminator
- * @returns the new evidence key value pair instance
+ * @returns the new evidence key value pair instance, or NULL if there was not
+ * enough memory for another array
  */
 EXTERNAL fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddString(
 	fiftyoneDegreesEvidenceKeyValuePairArray *evidence,
@@ -248,13 +249,37 @@ EXTERNAL fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddString(
  * array passed.
  * @param evidence pointer to the evidence array to add the entry to
  * @param prefix enum indicating the category the entry belongs to
- * @param pair used as the key and value for the new entry
- * @returns the new evidence key value pair instance
+ * @param pair used as the key and value for the new entry. Each is read up to
+ * its length.
+ * @returns the new evidence key value pair instance, or NULL if there was not
+ * enough memory for another array
  */
 EXTERNAL fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddPair(
 	fiftyoneDegreesEvidenceKeyValuePairArray* evidence,
 	fiftyoneDegreesEvidencePrefix prefix,
 	fiftyoneDegreesKeyValuePair pair);
+
+/**
+ * Gets the number of characters in the text of a key or value.
+ * @param text to measure, or NULL
+ * @param length number of characters that can be read
+ * @return the number of characters before the first null, or the length if
+ * there is no null
+ */
+EXTERNAL size_t fiftyoneDegreesEvidenceTextLength(
+	const char *text,
+	size_t length);
+
+/**
+ * Reads the integer at the start of the text as atoi does, up to
+ * the length.
+ * @param text to read, or NULL
+ * @param length number of characters that can be read
+ * @return the integer, or 0 if the text doesn't start with one
+ */
+EXTERNAL int fiftyoneDegreesEvidenceTextToInteger(
+	const char *text,
+	size_t length);
 
 /**
  * Determines the evidence map prefix from the key. Evidence keys are

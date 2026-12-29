@@ -22,6 +22,7 @@
 
 #include "stringBuilder.h"
 #include "fiftyone.h"
+#include <math.h>
 
 /**
  * Add IPv4 address (raw bytes) to string builder (as text)
@@ -163,6 +164,39 @@ static const uint32_t doublePlacesScale[] = {
 	1, 10, 100, 1000, 10000, 100000, 1000000 };
 
 /**
+ * Values must be inside this for their integer part to be an int64_t, being
+ * two to the power 63.
+ */
+#define STRING_BUILDER_DOUBLE_INT64_LIMIT 9223372036854775808.0
+
+/**
+ * The most characters in a double with no decimal places, being a sign, the
+ * 309 digits of the largest double, and the terminating null.
+ */
+#define STRING_BUILDER_DOUBLE_MAX_CHARS 311
+
+/**
+ * Adds a value whose integer part is not an int64_t. Such a value has no
+ * decimal places. Those that are not numbers have the same text whatever the
+ * platform.
+ */
+static StringBuilder* addDoubleOutsideInt64(
+	fiftyoneDegreesStringBuilder * const builder,
+	const double value) {
+	char text[STRING_BUILDER_DOUBLE_MAX_CHARS];
+	if (isnan(value)) {
+		return StringBuilderAddChars(builder, "NaN", strlen("NaN"));
+	}
+	if (isinf(value)) {
+		const char * const infinity = value < 0 ? "-Infinity" : "Infinity";
+		return StringBuilderAddChars(builder, infinity, strlen(infinity));
+	}
+	const int length = snprintf(text, sizeof(text), "%.0f", value);
+	return length > 0 && (size_t)length < sizeof(text) ?
+		StringBuilderAddChars(builder, text, (size_t)length) : builder;
+}
+
+/**
  * Adds the value one decimal place at a time, rounding the last place half
  * away from zero and leaving out trailing zeros.
  */
@@ -175,8 +209,14 @@ static StringBuilder* addDoubleByPlace(
 		? MAX_DOUBLE_DECIMAL_PLACES : decimalPlaces;
 	int remDigits = digitPlaces;
 
-	int intPart = (int)value;
-	double fracPart = value - intPart;
+	// Written so that a value that is not a number is also outside.
+	if (!(value > -STRING_BUILDER_DOUBLE_INT64_LIMIT &&
+		value < STRING_BUILDER_DOUBLE_INT64_LIMIT)) {
+		return addDoubleOutsideInt64(builder, value);
+	}
+
+	int64_t intPart = (int64_t)value;
+	double fracPart = value - (double)intPart;
 
 	if (fracPart < 0) {
 		if (intPart == 0) {
@@ -371,8 +411,9 @@ StringBuilder* fiftyoneDegreesStringBuilderAddStringValue(
 			break;
 		}
 		case FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB: {
-			fiftyoneDegreesWriteWkbAsWktToStringBuilder(
+			WriteWkbOfSizeAsWktToStringBuilder(
 				&value->byteArrayValue.firstByte,
+				value->byteArrayValue.size,
 				FIFTYONE_DEGREES_WKBToT_REDUCTION_NONE,
 				decimalPlaces,
 				builder,
@@ -380,8 +421,9 @@ StringBuilder* fiftyoneDegreesStringBuilderAddStringValue(
 			break;
 		}
 		case FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB_R: {
-			fiftyoneDegreesWriteWkbAsWktToStringBuilder(
+			WriteWkbOfSizeAsWktToStringBuilder(
 				&value->byteArrayValue.firstByte,
+				value->byteArrayValue.size,
 				FIFTYONE_DEGREES_WKBToT_REDUCTION_SHORT,
 				decimalPlaces,
 				builder,
