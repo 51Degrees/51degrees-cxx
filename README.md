@@ -231,7 +231,8 @@ in the Test Explorer, install the
 ### Code coverage
 
 A `Debug` build with gcc or clang adds copies of the libraries ending `-cov`
-that are built for coverage, and links the tests to them. After running the
+that are built for coverage, and links the tests to them. On Linux and macOS, a
+build with `_51DEGREES_WITH_ASAN` leaves them out. After running the
 tests, install [gcovr](https://gcovr.com/) 7.2 or later (`pip3 install gcovr`)
 and generate a report from the build folder:
 

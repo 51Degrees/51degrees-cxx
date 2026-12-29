@@ -24,7 +24,9 @@
  * Checks that an allocation the memory tracker has no memory to record gives
  * no memory, as the size functions expect, rather than ending the program.
  * The program is linked with --wrap=malloc, so each call to malloc from the
- * library comes here, and one of them can be made to give no memory.
+ * library comes here, and one of them can be made to give no memory. It also
+ * checks that a thread with no memory for a count of its own measures with the
+ * shared one.
  */
 
 #include <stdio.h>

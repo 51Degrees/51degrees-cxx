@@ -189,7 +189,7 @@ EXTERNAL size_t fiftyoneDegreesUnsetMemoryTracking();
  * #fiftyoneDegreesMemoryTrackingGetAllocated give to that thread. While only
  * one thread measures, any thread can read, reset, and stop its count. With
  * more than one, each thread has to do so for its own. A thread whose
- * measurement another thread stopped ends nothing with its next stop. With no
+ * measurement another thread stopped ends no other with its next stop. With no
  * memory for its own count, a thread uses one that counts every thread, and
  * only while no other thread measures or stops. Setting tracking up, or
  * unsetting it, also resets the count while only one thread measures. A thread

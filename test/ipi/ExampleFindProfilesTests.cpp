@@ -47,8 +47,8 @@ EXAMPLE_TESTS(ExampleTestFindProfiles)
 
 /**
  * Country codes whose profiles are counted. Each one walks every profile in
- * the data set, so the list is kept short. It holds the country with the most
- * profiles, one with few and one between them.
+ * the data set, so the list is kept short. In the Enterprise data file it holds
+ * the country with the most profiles, one with few, and one between them.
  */
 static const char * const countryCodes[] = { "US", "GB", "JP" };
 
@@ -112,4 +112,7 @@ TEST_F(ExampleTestFindProfiles, LowMemoryFindsTheSameProfilesAsInMemory) {
 		dataFilePath.c_str(),
 		fiftyoneDegreesIpiLowMemoryConfig);
 	EXPECT_EQ(inMemory, lowMemory);
+	for (size_t i = 0; i < inMemory.size(); i++) {
+		EXPECT_GT(inMemory[i], 0U) << countryCodes[i];
+	}
 }
