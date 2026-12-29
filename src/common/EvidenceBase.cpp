@@ -26,6 +26,37 @@
 
 using namespace FiftyoneDegrees::Common;
 
+/** The most items that are compared one by one to find a key. */
+static const size_t mostToCompare = 32;
+
+/** The character in lower case if it is one of the letters A to Z. */
+static char toLower(char character) {
+	return character >= 'A' && character <= 'Z' ?
+		(char)(character + ('a' - 'A')) :
+		character;
+}
+
+static string toLower(const string &key) {
+	string lower(key);
+	for (char &character : lower) {
+		character = toLower(character);
+	}
+	return lower;
+}
+
+static bool isSameKey(const string &a, const string &b) {
+	if (a.size() != b.size()) {
+		return false;
+	}
+	// The ends are compared first, as most keys start with the same prefix.
+	for (size_t i = a.size(); i > 0; i--) {
+		if (toLower(a[i - 1]) != toLower(b[i - 1])) {
+			return false;
+		}
+	}
+	return true;
+}
+
 EvidenceBase::EvidenceBase() {
 	evidence = NULL;
 }
@@ -83,18 +114,103 @@ bool EvidenceBase::isRelevant(
 
 void EvidenceBase::clear() {
 	map<string, string>::clear();
+	forgetKeys();
 	EvidenceFree(evidence);
 	evidence = NULL;
 }
 
 void EvidenceBase::erase(iterator position) {
 	map<string, string>::erase(position);
+	forgetKeys();
 	EvidenceFree(evidence);
 	evidence = NULL;
 }
 
 void EvidenceBase::erase(iterator first, iterator last) {
 	map<string, string>::erase(first, last);
+	forgetKeys();
 	EvidenceFree(evidence);
 	evidence = NULL;
+}
+
+EvidenceBase::const_iterator EvidenceBase::find(const string &key) const {
+	const const_iterator exact = map<string, string>::find(key);
+	if (exact != end()) {
+		return exact;
+	}
+	if (size() <= mostToCompare) {
+		// Items added from here on are not listed.
+		if (heldCount > 0) {
+			forgetKeys();
+		}
+		const_iterator item = begin();
+		while (item != end() && isSameKey(item->first, key) == false) {
+			++item;
+		}
+		return item;
+	}
+
+	// Items can also be added and removed with the map's own methods, so the
+	// keys are listed again when the number of items isn't the one expected.
+	if (heldCount != size()) {
+		heldKeys.clear();
+		for (const value_type &item : *this) {
+			heldKeys.emplace(toLower(item.first), item.first);
+		}
+		heldCount = size();
+	}
+	const map<string, string>::const_iterator held =
+		heldKeys.find(toLower(key));
+	return held == heldKeys.end() ?
+		end() :
+		map<string, string>::find(held->second);
+}
+
+EvidenceBase::iterator EvidenceBase::find(const string &key) {
+	const const_iterator held =
+		static_cast<const EvidenceBase*>(this)->find(key);
+	// Removing nothing gives the same position to change the item at.
+	return map<string, string>::erase(held, held);
+}
+
+std::pair<EvidenceBase::iterator, bool> EvidenceBase::insert(
+	const value_type &item) {
+	const iterator held = find(item.first);
+	if (held != end()) {
+		return std::pair<iterator, bool>(held, false);
+	}
+	const std::pair<iterator, bool> added = map<string, string>::insert(item);
+	listKey(item.first);
+	return added;
+}
+
+void EvidenceBase::listKey(const string &key) {
+	if (heldCount > 0 && heldCount == size() - 1) {
+		heldKeys[toLower(key)] = key;
+		heldCount = size();
+	}
+}
+
+string& EvidenceBase::operator[](const string &key) {
+	const iterator held = find(key);
+	if (held != end()) {
+		return held->second;
+	}
+	string &value = map<string, string>::operator[](key);
+	listKey(key);
+	return value;
+}
+
+EvidenceBase::size_type EvidenceBase::count(const string &key) const {
+	return find(key) == end() ? 0 : 1;
+}
+
+string& EvidenceBase::at(const string &key) {
+	const iterator held = find(key);
+	return held == end() ? map<string, string>::at(key) : held->second;
+}
+
+const string& EvidenceBase::at(const string &key) const {
+	const const_iterator held = find(key);
+	return held == end() ? map<string, string>::at(key) : held->second;
 }
