@@ -540,7 +540,9 @@ void fiftyoneDegreesMemoryTrackingStartMeasuring() {
 	own = *findMeasurement();
 	if (own == NULL) {
 		// With no memory for its own count the thread uses the shared one,
-		// which counts every thread, and only while no other measures.
+		// which counts every thread, and only while no other measures. It then
+		// has nothing to say it measures, so another thread that stops, or
+		// that unsets the tracking, resets the count and ends the tracking.
 		threadMeasurement = ++state.lastId;
 		own = (measurement*)malloc(sizeof(measurement));
 		if (own != NULL) {

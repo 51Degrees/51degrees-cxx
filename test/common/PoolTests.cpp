@@ -74,6 +74,8 @@ protected:
 		for (int i = 0; i < maxConcurrency; i++) {
 			resources[i].isSet = false;
 		}
+		// The clean-up frees the pool even if a test ends before setting it up.
+		fiftyoneDegreesPoolReset(&pool);
 		Base::SetUp();
 	}
 
@@ -313,6 +315,9 @@ TEST_F(Pool, PoolGetMultiple) {
  * releases take A and B, release X and A, and leave the head as A, then X,
  * with B in use. 65536 changes in all are made, which is when a 16 bit count
  * of changes comes back to the value it started at.
+ *
+ * A build without threads keeps no count of changes, so there the head is only
+ * checked to give the right items.
  */
 TEST_F(Pool, PoolHeadChangesAfterManyGetsAndReleases) {
 	// Arrange
