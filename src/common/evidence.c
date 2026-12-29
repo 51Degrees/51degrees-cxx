@@ -22,6 +22,7 @@
 
 #include "evidence.h"
 #include "fiftyone.h"
+#include <limits.h>
 
 typedef struct evidence_iterate_state_t {
 	EvidenceKeyValuePairArray *evidence;
@@ -373,11 +374,14 @@ int fiftyoneDegreesEvidenceTextToInteger(const char* text, size_t length) {
 		negative = text[i] == '-';
 		i++;
 	}
+	// Stops at the end of the range of an int, which more digits can't change.
+	const int64_t limit = negative ? -(int64_t)INT_MIN : (int64_t)INT_MAX;
 	for (; i < length && text[i] >= '0' && text[i] <= '9'; i++) {
-		const int digit = text[i] - '0';
-		value = value > (INT64_MAX - digit) / 10 ?
-			INT64_MAX :
-			value * 10 + digit;
+		value = value * 10 + (text[i] - '0');
+		if (value >= limit) {
+			value = limit;
+			break;
+		}
 	}
 	return (int)(negative ? -value : value);
 }
