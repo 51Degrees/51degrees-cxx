@@ -74,11 +74,15 @@ requires.
 | Name | Defined by | Read by |
 | --- | --- | --- |
 | `CI` | GitHub Actions | The IP Intelligence tests, which skip the temporary file tests there |
+| `GATEWAY_INTERFACE` | A web server that runs a CGI program | The IP Intelligence Getting Started Web example, which has a request to answer where it is set |
 | `GITHUB_ACTIONS` | GitHub Actions | The examples, which leave the source out of a data file download there |
 | `GITHUB_ENV` | GitHub Actions | `ci/fetch-assets.ps1`, which adds the data file paths to it for the steps after it |
 | `HOME` | The operating system | `cmake/FindGccAtomic.cmake`, to find a locally installed `libatomic` |
+| `HTTP_X_FORWARDED_FOR` | A web server that runs a CGI program | The IP Intelligence Getting Started Web example, to find the client's IP address |
 | `LC_ALL` | The operating system | Set, not read, by the single file build workflow |
 | `ProgramFiles(x86)` | The operating system | `ci/cxx/run-unit-tests.ps1` and `ci/check-common-symbols.ps1`, to find the debugger and Visual Studio on Windows |
+| `REMOTE_ADDR` | A web server that runs a CGI program | The IP Intelligence Getting Started Web example, to find the client's IP address |
+| `REQUEST_METHOD` | A web server that runs a CGI program | The IP Intelligence Getting Started Web example, which has a request to answer where it is set |
 | `TSAN_OPTIONS` | ThreadSanitizer | Set, not read, by the thread sanitizer workflow, so that every report is written before the job fails |
 | `RUNNER_TEMP` | GitHub Actions | `ci/cxx/run-unit-tests.ps1`, the folder a crash dump is written to and deleted from |
 | `gtest_force_shared_crt` | GoogleTest | The GoogleTest build, set in `CMakeLists.txt` |
