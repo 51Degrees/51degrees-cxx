@@ -27,6 +27,10 @@
 class ExampleTestFindProfiles : public ExampleIpIntelligenceTest {
 public:
 	void run(fiftyoneDegreesConfigIpi config) {
+		if (config.b.allInMemory == false && config.profiles.loaded == false) {
+			useLiteDataFileWithAsan();
+		}
+
 		// Capture stdout for the test.
 		testing::internal::CaptureStdout();
 
@@ -100,6 +104,7 @@ TEST_F(ExampleTestFindProfiles, LowMemoryFindsTheSameProfilesAsInMemory) {
 	if (fiftyoneDegreesCollectionGetIsMemoryOnly()) {
 		GTEST_SKIP() << "Reading from a file is not built.";
 	}
+	useLiteDataFileWithAsan();
 	const std::vector<uint32_t> inMemory = countProfilesForEachCountry(
 		dataFilePath.c_str(),
 		fiftyoneDegreesIpiInMemoryConfig);

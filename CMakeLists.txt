@@ -139,9 +139,11 @@ if (NOT CMAKE_BUILD_TYPE AND NOT MSVC)
 	set(CMAKE_BUILD_TYPE "Release")
 endif()
 
-# Compute is test coverage enabled
+# Compute is test coverage enabled. The counters take most of the time of a
+# build with AddressSanitizer, so only the other Debug builds have them.
 string(TOLOWER "${CMAKE_BUILD_TYPE}" lower_CMAKE_BUILD_TYPE)
-if (NOT MSVC AND "${lower_CMAKE_BUILD_TYPE}" STREQUAL "debug")
+if (NOT MSVC AND NOT _51DEGREES_WITH_ASAN AND
+	"${lower_CMAKE_BUILD_TYPE}" STREQUAL "debug")
 	set(TESTCOVERAGE_ENABLED TRUE)
 else()
 	set(TESTCOVERAGE_ENABLED FALSE)

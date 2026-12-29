@@ -92,6 +92,12 @@ protected:
 	virtual void verifyProfileMetaData(MetaData *metaData);
 	virtual void verifyValueMetaData(MetaData *metaData);
 	void verifyMetaDataReload(EngineBase *engine);
+private:
+	/**
+	 * The names of the properties of the results being validated, or NULL when
+	 * none are. Asking the results for them builds the whole list again.
+	 */
+	const vector<string> *availableNames = nullptr;
 };
 
 #endif
