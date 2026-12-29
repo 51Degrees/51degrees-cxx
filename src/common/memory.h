@@ -183,7 +183,14 @@ EXTERNAL size_t fiftyoneDegreesUnsetMemoryTracking();
  * functions do. Resets the counts and points the allocation and free functions
  * at the tracking ones. Until #fiftyoneDegreesMemoryTrackingStopMeasuring is
  * called, memory that any other thread allocates is neither counted nor
- * recorded, and memory another thread frees is not taken from the count.
+ * recorded, and memory another thread frees is not taken from the count. More
+ * than one thread can measure at the same time, each with its own count, which
+ * #fiftyoneDegreesMemoryTrackingGetMax and
+ * #fiftyoneDegreesMemoryTrackingGetAllocated give to that thread. While only
+ * one thread measures, any thread can read, reset, and stop its count. With
+ * more than one, each thread has to do so for its own. Setting tracking up, or
+ * unsetting it, also resets the count while only one thread measures. A thread
+ * that ends without stopping leaves its measurement running, so stop it first.
  */
 EXTERNAL void fiftyoneDegreesMemoryTrackingStartMeasuring();
 
@@ -198,8 +205,8 @@ EXTERNAL_VAR void (FIFTYONE_DEGREES_CALL_CONV
 
 /**
  * Stops the measurement #fiftyoneDegreesMemoryTrackingStartMeasuring started.
- * Points the allocation and free functions at the standard ones and resets
- * the counts, so read them first.
+ * Points the allocation and free functions at the standard ones, unless another
+ * thread still measures, and resets the counts, so read them first.
  */
 EXTERNAL void fiftyoneDegreesMemoryTrackingStopMeasuring();
 
