@@ -140,7 +140,9 @@ if (NOT CMAKE_BUILD_TYPE AND NOT MSVC)
 endif()
 
 # Compute is test coverage enabled. The counters take most of the time of a
-# build with AddressSanitizer, so only the other Debug builds have them.
+# build with AddressSanitizer, so only the other Debug builds have them. A GCC
+# or Clang build on a Windows host has them even when it asks for that
+# sanitizer, as it isn't turned on there. MSVC never has them.
 string(TOLOWER "${CMAKE_BUILD_TYPE}" lower_CMAKE_BUILD_TYPE)
 if (NOT MSVC AND
 	(CMAKE_HOST_WIN32 OR NOT _51DEGREES_WITH_ASAN) AND
