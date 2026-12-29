@@ -183,6 +183,11 @@ TEST_P(DataSetReloadTests, ReloadWithinAReload_FreesEachOnce) {
 	}
 }
 
+// The googletest that Visual Studio has only has the older name.
+#if !defined(INSTANTIATE_TEST_SUITE_P) && defined(INSTANTIATE_TEST_CASE_P)
+#	define INSTANTIATE_TEST_SUITE_P INSTANTIATE_TEST_CASE_P
+#endif
+
 INSTANTIATE_TEST_SUITE_P(
 	Sources,
 	DataSetReloadTests,

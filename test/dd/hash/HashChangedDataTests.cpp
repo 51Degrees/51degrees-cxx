@@ -309,7 +309,9 @@ TEST_F(HashChangedDataTests, NodeSize) {
  * loads when only what the required properties read is held.
  */
 TEST_F(HashChangedDataTests, ValueSize) {
-	const_cast<uint32_t&>(header().values.length) = header().values.count;
+	// The header's members aren't all aligned in the data.
+	const uint32_t length = header().values.count;
+	memcpy((void*)&header().values.length, &length, sizeof(length));
 	for (fiftyoneDegreesConfigHash config : {
 		fiftyoneDegreesHashDefaultConfig,
 		fiftyoneDegreesHashBalancedConfig }) {

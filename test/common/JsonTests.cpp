@@ -237,7 +237,8 @@ TEST_F(JsonTests, everyCharacterIsEscapedWhereItMustBe) {
 
 // A string with no characters is written as an empty value.
 TEST_F(JsonTests, emptyStringsWriteNothing) {
-    for (const uint16_t size : { 0, 1 }) {
+    const uint16_t sizes[] = { 0, 1 };
+    for (const uint16_t size : sizes) {
         FIFTYONE_DEGREES_EXCEPTION_CREATE;
         std::vector<char> buffer(BUFFER_SIZE);
         // The string has a block of its own.

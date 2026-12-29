@@ -258,7 +258,7 @@ TEST_F(IpiChangedDataTests, ValueSize) {
 TEST_F(IpiChangedDataTests, ComponentIds) {
 	fiftyoneDegreesCollectionHeader * const components =
 		(fiftyoneDegreesCollectionHeader*)&header().components;
-	ASSERT_EQ(1u, components->count);
+	ASSERT_EQ(1u, (uint32_t)components->count);
 	const std::vector<byte> component(
 		data.begin() + (size_t)components->startPosition,
 		data.begin() + (size_t)components->startPosition +
@@ -275,7 +275,7 @@ TEST_F(IpiChangedDataTests, ComponentIds) {
 	// named, so a third is added with the name of another string.
 	fiftyoneDegreesCollectionHeader * const properties =
 		(fiftyoneDegreesCollectionHeader*)&header().properties;
-	ASSERT_EQ(2u, properties->count);
+	ASSERT_EQ(2u, (uint32_t)properties->count);
 	const size_t size = properties->length / properties->count;
 	std::vector<byte> records(
 		data.begin() + (size_t)properties->startPosition,
@@ -284,8 +284,12 @@ TEST_F(IpiChangedDataTests, ComponentIds) {
 	records.resize(size * 3);
 	memcpy(records.data() + size * 2, records.data() + size, size);
 	records[size] = 1;
-	*(uint32_t*)&((fiftyoneDegreesProperty*)
-		(records.data() + size * 2))->nameOffset = header().copyrightOffset;
+	const uint32_t nameOffset = header().copyrightOffset;
+	memcpy(
+		(void*)&((fiftyoneDegreesProperty*)
+			(records.data() + size * 2))->nameOffset,
+		&nameOffset,
+		sizeof(nameOffset));
 	fiftyoneDegreesCollectionHeader three;
 	three.startPosition = data.size();
 	three.count = 3;
@@ -340,7 +344,8 @@ TEST_F(IpiChangedDataTests, NodeShift) {
 
 /** Nodes with no bits, and with more than can be read. */
 TEST_F(IpiChangedDataTests, NodeSize) {
-	for (const uint16_t size : { 0, 65, UINT16_MAX }) {
+	const uint16_t sizes[] = { 0, 65, UINT16_MAX };
+	for (const uint16_t size : sizes) {
 		eachGraph([size](fiftyoneDegreesIpiCgInfo *info) {
 			info->nodes.recordSize = size;
 		});
@@ -445,7 +450,9 @@ TEST_F(IpiChangedDataTests, ValueText) {
 	for (uint32_t i = 0; i < header().values.count; i++) {
 		fiftyoneDegreesValue * const value =
 			item<fiftyoneDegreesValue>(header().values, i);
-		*(int32_t*)&value->nameOffset = INT32_MAX;
+		// A value isn't aligned in the data.
+		const int32_t nameOffset = INT32_MAX;
+		memcpy((void*)&value->nameOffset, &nameOffset, sizeof(nameOffset));
 	}
 	FIFTYONE_DEGREES_EXCEPTION_CREATE;
 	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, loadMemory(exception));
