@@ -500,9 +500,10 @@ static void* FIFTYONE_DEGREES_CALL_CONV recordMalloc(size_t size) {
 TEST_F(CacheTest, CapacityMoreThanACacheCanHold) {
 	const uint32_t mostItems = INT32_MAX;
 	const uint32_t tooMany[] = { mostItems + 1, UINT32_MAX - 1, UINT32_MAX };
+	const uint16_t concurrencies[] = { 1, 3, UINT16_MAX };
 	Allocator allocator(recordMalloc, fiftyoneDegreesFree);
 	for (uint32_t capacity : tooMany) {
-		for (uint16_t concurrency : { 1, 3, UINT16_MAX }) {
+		for (uint16_t concurrency : concurrencies) {
 			bytesAsked = 0;
 			EXPECT_EQ(nullptr, fiftyoneDegreesCacheCreate(
 				capacity,
@@ -515,7 +516,7 @@ TEST_F(CacheTest, CapacityMoreThanACacheCanHold) {
 	}
 
 	// The most that fits is asked for in full.
-	const uint32_t fits = (uint32_t)std::min(
+	const uint32_t fits = (uint32_t)(std::min)(
 		(size_t)mostItems,
 		SIZE_MAX / sizeof(fiftyoneDegreesCacheNode) - 1000);
 	EXPECT_EQ(nullptr, fiftyoneDegreesCacheCreate(
