@@ -533,34 +533,35 @@ size_t fiftyoneDegreesUnsetMemoryTracking() {
 void (FIFTYONE_DEGREES_CALL_CONV
 	*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void) = NULL;
 
-void fiftyoneDegreesMemoryTrackingStartMeasuring() {
+bool fiftyoneDegreesMemoryTrackingStartMeasuring() {
 	measurement *own;
 	ensureSetUp();
 	STATE_LOCK();
 	own = *findMeasurement();
 	if (own == NULL) {
-		// With no memory for its own count the thread uses the shared one,
-		// which counts every thread, and only while no other measures. It then
-		// has nothing that tells other threads it measures, so another that
-		// stops, or that unsets the tracking, resets the count and ends the
-		// tracking.
+		// The thread takes a new id even with no memory for its own count, so
+		// that a stop it calls next finds no measurement and ends no other
+		// thread's.
 		threadMeasurement = ++state.lastId;
 		own = (measurement*)malloc(sizeof(measurement));
-		if (own != NULL) {
-			own->id = threadMeasurement;
-			own->next = state.measurements;
-			state.measurements = own;
+		if (own == NULL) {
+			// Nothing starts. The counts and the allocation functions are as
+			// they were, so any other thread's measurement goes on.
+			STATE_UNLOCK();
+			return false;
 		}
+		own->id = threadMeasurement;
+		own->next = state.measurements;
+		state.measurements = own;
 	}
-	if (own != NULL) {
-		startCount(&own->count);
-	}
+	startCount(&own->count);
 	startCount(&state.shared);
 	WRITE_TRACKING_FUNCTIONS();
 	STATE_UNLOCK();
 	if (fiftyoneDegreesMemoryTrackingMeasuringStarted != NULL) {
 		fiftyoneDegreesMemoryTrackingMeasuringStarted();
 	}
+	return true;
 }
 
 void fiftyoneDegreesMemoryTrackingStopMeasuring() {

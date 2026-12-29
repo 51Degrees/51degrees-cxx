@@ -190,12 +190,14 @@ EXTERNAL size_t fiftyoneDegreesUnsetMemoryTracking();
  * one thread measures, any thread can read, reset, and stop its count. With
  * more than one, each thread has to do so for its own. A thread whose
  * measurement another thread stopped ends no other with its next stop. With no
- * memory for its own count, a thread uses one that counts every thread, and
- * only while no other thread measures or stops. Setting tracking up, or
- * unsetting it, also resets the count while only one thread measures. A thread
- * that ends without stopping leaves its measurement running, so stop it first.
+ * memory for its own count, nothing starts, and the counts and the allocation
+ * functions are left as they were. Setting tracking up, or unsetting it, also
+ * resets the count while only one thread measures. A thread that ends without
+ * stopping leaves its measurement running, so stop it first.
+ * @return true if the measurement started, or false if there was no memory
+ * for the calling thread's count
  */
-EXTERNAL void fiftyoneDegreesMemoryTrackingStartMeasuring();
+EXTERNAL bool fiftyoneDegreesMemoryTrackingStartMeasuring();
 
 /**
  * Called by the measuring thread as soon as each measurement has started, or

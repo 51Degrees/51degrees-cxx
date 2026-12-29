@@ -4,8 +4,10 @@ name: Thread sanitizer
 # the resource manager tests and the Hash reload tests, some of which replace
 # a resource while other threads read it. A missing barrier there passes the
 # other builds, as x86 orders the loads anyway, and only ThreadSanitizer
-# reports it. Any report, and any warning from CMake or the compilers, fails
-# the job.
+# reports it. It also runs the tests where more than one thread measures
+# memory at once, as the size functions do, which share the memory tracker's
+# counts and locks. Any report, and any warning from CMake or the compilers,
+# fails the job.
 on:
   pull_request:
     branches: [rc, main]
@@ -64,10 +66,10 @@ jobs:
 
       # ThreadSanitizer can't map its shadow memory with the address space
       # randomization of recent kernels, so the tests run with it turned off.
-      - name: Run the resource manager and reload tests
+      - name: Run the resource manager, reload, and memory measuring tests
         env:
           TSAN_OPTIONS: halt_on_error=0:second_deadlock_stack=1
         run: |
           setarch "$(uname -m)" -R ctest --test-dir build --output-on-failure \
             --parallel 4 --no-tests=error \
-            -R '^(ResourceManager\.|HashReloadTests\.|HashCTests\.Reload|HashFirstReadRuleTests\..*Reload)'
+            -R '^(ResourceManager\.|HashReloadTests\.|HashCTests\.Reload|HashFirstReadRuleTests\..*Reload|MemoryLeak\.Measuring_|HashCTests\.HashSizeManagerFrom.*OtherThread|TrackerLateThread$|TrackerRecordNoMemory$)'

@@ -25,13 +25,14 @@
  * no memory, as the size functions expect, rather than ending the program.
  * The program is linked with --wrap=malloc, so each call to malloc from the
  * library comes here, and one of them can be made to give no memory. It also
- * checks that a thread with no memory for a count of its own measures with the
- * shared one.
+ * checks that a thread with no memory for a count of its own starts no
+ * measurement, and leaves the one another thread has running as it was.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include "../../../src/common/memory.h"
+#include "../../../src/common/threading.h"
 
 void *__real_malloc(size_t size);
 void *__wrap_malloc(size_t size);
@@ -61,8 +62,28 @@ static int check(int passed, const char *message) {
 	return 0;
 }
 
+#ifndef FIFTYONE_DEGREES_NO_THREADING
+
+/* What the other thread's start returned. */
+static bool otherStarted = true;
+
+/* Starts a measurement with no memory for its count, and stops as a caller
+   that doesn't check the start would. The main thread waits for this one, so
+   only one of them uses the counter of calls at a time. */
+static void *startWithNoMemory(void *unused) {
+	(void)unused;
+	failCall(1);
+	otherStarted = fiftyoneDegreesMemoryTrackingStartMeasuring();
+	failCall(0);
+	fiftyoneDegreesMemoryTrackingStopMeasuring();
+	return NULL;
+}
+
+#endif
+
 int main(void) {
 	void *memory;
+	bool started;
 	int failed = 0;
 
 	fiftyoneDegreesMemoryTrackingStartMeasuring();
@@ -104,27 +125,60 @@ int main(void) {
 
 	fiftyoneDegreesMemoryTrackingStopMeasuring();
 
-	/* The first call to malloc gives the thread its own count. Without one, a
-	   thread that measures alone still has its memory counted. */
+	/* The first call to malloc gives the thread its own count. Without one,
+	   nothing starts, and the standard functions stay in use. */
 	failCall(1);
-	fiftyoneDegreesMemoryTrackingStartMeasuring();
+	started = fiftyoneDegreesMemoryTrackingStartMeasuring();
 	failed += check(calls == 1, "Starting did not ask for memory once.");
 	failCall(0);
+	failed += check(started == false,
+		"A start with no memory for its count did not fail.");
+	failed += check(fiftyoneDegreesMalloc == fiftyoneDegreesMemoryStandardMalloc,
+		"A start with no memory for its count changed the allocation "
+		"functions.");
 	memory = fiftyoneDegreesMalloc(64);
 	failed += check(memory != NULL,
 		"An allocation gave no memory after a start with none for its count.");
-	failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 64,
-		"An allocation was not counted after a start with no memory for its "
+	failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 0,
+		"An allocation was counted after a start with no memory for its "
 		"count.");
 	fiftyoneDegreesFree(memory);
-	failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 0,
-		"A freed allocation is still counted after a start with no memory for "
-		"its count.");
-	failed += check(fiftyoneDegreesMemoryTrackingGetMax() == 64,
-		"The maximum is wrong after a start with no memory for its count.");
 	fiftyoneDegreesMemoryTrackingStopMeasuring();
 	failed += check(fiftyoneDegreesMalloc == fiftyoneDegreesMemoryStandardMalloc,
-		"Stopping did not put the standard functions back after a start with "
-		"no memory for its count.");
+		"Stopping changed the allocation functions after a start with no "
+		"memory for its count.");
+
+	/* With memory again, the same thread measures. */
+	started = fiftyoneDegreesMemoryTrackingStartMeasuring();
+	failed += check(started, "A start with memory for its count failed.");
+	fiftyoneDegreesMemoryTrackingStopMeasuring();
+
+#ifndef FIFTYONE_DEGREES_NO_THREADING
+	{
+		/* Another thread with no memory for its count leaves this thread's
+		   measurement running, with what it has counted. */
+		FIFTYONE_DEGREES_THREAD thread;
+		started = fiftyoneDegreesMemoryTrackingStartMeasuring();
+		failed += check(started, "A start with memory for its count failed.");
+		memory = fiftyoneDegreesMalloc(64);
+		FIFTYONE_DEGREES_THREAD_CREATE(thread, startWithNoMemory, NULL);
+		FIFTYONE_DEGREES_THREAD_JOIN(thread);
+		failed += check(otherStarted == false,
+			"Another thread's start with no memory for its count did not "
+			"fail.");
+		failed += check(
+			fiftyoneDegreesMalloc == fiftyoneDegreesMemoryTrackingMalloc,
+			"Another thread's failed start ended the tracking.");
+		failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 64,
+			"Another thread's failed start changed this thread's count.");
+		fiftyoneDegreesFree(memory);
+		failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 0,
+			"A freed allocation is still counted after another thread's "
+			"failed start.");
+		failed += check(fiftyoneDegreesMemoryTrackingGetMax() == 64,
+			"The maximum is wrong after another thread's failed start.");
+		fiftyoneDegreesMemoryTrackingStopMeasuring();
+	}
+#endif
 	return failed;
 }

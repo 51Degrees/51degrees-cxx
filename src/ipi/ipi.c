@@ -2092,8 +2092,12 @@ size_t fiftyoneDegreesIpiSizeManagerFromFile(
 	ResourceManager manager;
 	StatusCode status;
 
-	// Count the memory this thread allocates, and no other thread's.
-	MemoryTrackingStartMeasuring();
+	// Count the memory this thread allocates, and no other thread's. With no
+	// memory for the count there is no size to give.
+	if (MemoryTrackingStartMeasuring() == false) {
+		EXCEPTION_SET(INSUFFICIENT_MEMORY);
+		return 0;
+	}
 
 	// Initialise the manager with the tracking methods in use to determine
 	// the amount of memory that is allocated. The init method has freed its
@@ -2239,8 +2243,12 @@ size_t fiftyoneDegreesIpiSizeManagerFromMemory(
 	ResourceManager manager;
 	StatusCode status;
 
-	// Count the memory this thread allocates, and no other thread's.
-	MemoryTrackingStartMeasuring();
+	// Count the memory this thread allocates, and no other thread's. With no
+	// memory for the count there is no size to give.
+	if (MemoryTrackingStartMeasuring() == false) {
+		EXCEPTION_SET(INSUFFICIENT_MEMORY);
+		return 0;
+	}
 
 	// Ensure that the memory used is not freed with the data set. A null
 	// configuration means the balanced one, as it does in initDataSet.
