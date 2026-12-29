@@ -101,5 +101,28 @@ int main(void) {
 		"A freed allocation is still counted.");
 
 	fiftyoneDegreesMemoryTrackingStopMeasuring();
+
+	/* The first call to malloc gives the thread its own count. Without one, a
+	   thread that measures alone still has its memory counted. */
+	failCall(1);
+	fiftyoneDegreesMemoryTrackingStartMeasuring();
+	failed += check(calls == 1, "Starting did not ask for memory once.");
+	failCall(0);
+	memory = fiftyoneDegreesMalloc(64);
+	failed += check(memory != NULL,
+		"An allocation gave no memory after a start with none for its count.");
+	failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 64,
+		"An allocation was not counted after a start with no memory for its "
+		"count.");
+	fiftyoneDegreesFree(memory);
+	failed += check(fiftyoneDegreesMemoryTrackingGetAllocated() == 0,
+		"A freed allocation is still counted after a start with no memory for "
+		"its count.");
+	failed += check(fiftyoneDegreesMemoryTrackingGetMax() == 64,
+		"The maximum is wrong after a start with no memory for its count.");
+	fiftyoneDegreesMemoryTrackingStopMeasuring();
+	failed += check(fiftyoneDegreesMalloc == fiftyoneDegreesMemoryStandardMalloc,
+		"Stopping did not put the standard functions back after a start with "
+		"no memory for its count.");
 	return failed;
 }

@@ -54,8 +54,9 @@ namespace FiftyoneDegrees {
 		 * does every method called through a reference to the map. One of those
 		 * can add a second item whose key differs only in case. An engine is
 		 * then given both, in the order of the map.
-		 * If the map's own methods replace items without changing how many there
-		 * are, the new ones might be found only in the case they were added in.
+		 * If those methods replace items without changing how many there are,
+		 * the new ones might be found only in the case they were added in. A
+		 * call to extract and then try_emplace can do that, and so can swap.
 		 *
 		 * An instance is for one thread at a time, reads included, as finding a
 		 * key can list the keys held.
