@@ -35,6 +35,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 #include "Constants.hpp"
 #include "../common/Base.hpp"
@@ -66,6 +67,12 @@ static const Sample enterpriseKeys = { 10, 20, 16 };
 
 // Failures reported in full for each graph. The rest are counted.
 static const uint64_t reportedFailures = 10;
+
+// Threads that share the lookups, as many as the CI machines have cores.
+static const size_t lookupThreads = 4;
+
+// Lookups held before the threads do them.
+static const size_t lookupsHeld = 1 << 18;
 
 // An address with the most significant byte first. IPv4 uses the first four.
 typedef array<uint8_t, FIFTYONE_DEGREES_IPV6_LENGTH> Key;
@@ -205,10 +212,15 @@ private:
 		const vector<uint8_t>& source,
 		uint64_t from,
 		uint32_t count) {
-		for (uint32_t i = 0; i < count; i++) {
-			if (bitsAt(source, from + i, 1) != 0) {
-				key[(to + i) / 8] |= (uint8_t)(0x80 >> ((to + i) % 8));
-			}
+		while (count > 0) {
+			// As many bits as are left in this byte of the key.
+			const uint32_t space = 8 - to % 8;
+			const uint32_t take = space < count ? space : count;
+			key[to / 8] |= (uint8_t)(
+				bitsAt(source, from, take) << (space - take));
+			to += take;
+			from += take;
+			count -= take;
 		}
 	}
 
@@ -378,6 +390,53 @@ private:
 		return result.rawOffset;
 	}
 
+	// An address, the leaf it should reach, and the leaf it does.
+	struct Lookup {
+		Key key;
+		uint32_t expected;
+		uint32_t found;
+	};
+
+	// Looks up every address, sharing them between the threads.
+	static void evaluateAll(
+		const fiftyoneDegreesIpiCgArray* graphs,
+		const fiftyoneDegreesIpiCgInfo& info,
+		vector<Lookup>& lookups) {
+		array<string, lookupThreads> errors;
+		vector<thread> threads;
+		for (size_t t = 0; t < lookupThreads; t++) {
+			const auto evaluatePart = [&, t]() {
+				// Nothing outside the thread can catch what is thrown in it.
+				try {
+					const size_t end = lookups.size() * (t + 1) / lookupThreads;
+					for (size_t i = lookups.size() * t / lookupThreads;
+						i < end;
+						i++) {
+						lookups[i].found =
+							evaluate(graphs, info, lookups[i].key);
+					}
+				}
+				catch (const exception& e) {
+					errors[t] = string("Lookup failed: ") + e.what();
+				}
+			};
+			if (fiftyoneDegreesThreadingGetIsThreadSafe()) {
+				threads.emplace_back(evaluatePart);
+			}
+			else {
+				evaluatePart();
+			}
+		}
+		for (thread& started : threads) {
+			started.join();
+		}
+		for (const string& error : errors) {
+			if (error.empty() == false) {
+				throw runtime_error(error);
+			}
+		}
+	}
+
 	// The key with every bit from bits to width set.
 	static Key lastOf(Key key, uint32_t bits, uint32_t width) {
 		for (uint32_t i = bits; i < width; i++) {
@@ -434,6 +493,19 @@ private:
 				ADD_FAILURE() << name << ": " << message;
 			}
 		};
+		vector<Lookup> lookups;
+		lookups.reserve(lookupsHeld);
+		auto lookUp = [&]() {
+			evaluateAll(graphs, info, lookups);
+			for (const Lookup& lookup : lookups) {
+				if (lookup.found != lookup.expected) {
+					fail(text(lookup.key, bytes) + " reaches leaf " +
+						to_string(lookup.found) + " rather than " +
+						to_string(lookup.expected));
+				}
+			}
+			lookups.clear();
+		};
 		auto keep = [&](const Key& key, uint32_t bits) {
 			return finished == false && (skipping == false ||
 				(lastOf(key, bits, width) < target) == false);
@@ -455,20 +527,13 @@ private:
 				fail(text(key, bytes) + " has leaf " + to_string(leaf) +
 					", which names no profile or group");
 			}
-			const uint32_t found = evaluate(graphs, info, key);
-			if (found != leaf) {
-				fail(text(key, bytes) + " reaches leaf " + to_string(found) +
-					" rather than " + to_string(leaf));
-			}
+			lookups.push_back({ key, leaf, 0 });
 			// The address just below a key is in the previous range.
 			if (adjacent) {
-				const Key below = before(key, bytes);
-				const uint32_t belowFound = evaluate(graphs, info, below);
-				if (belowFound != previousLeaf) {
-					fail(text(below, bytes) + " reaches leaf " +
-						to_string(belowFound) + " rather than " +
-						to_string(previousLeaf));
-				}
+				lookups.push_back({ before(key, bytes), previousLeaf, 0 });
+			}
+			if (lookups.size() + 1 >= lookupsHeld) {
+				lookUp();
 			}
 			previous = key;
 			previousLeaf = leaf;
@@ -481,6 +546,7 @@ private:
 				skipping = true;
 			}
 		});
+		lookUp();
 		EXPECT_GT(checked, 0u) << name;
 		EXPECT_EQ(0u, failures) << name << ": " << failures <<
 			" failures in " << checked << " leaves";

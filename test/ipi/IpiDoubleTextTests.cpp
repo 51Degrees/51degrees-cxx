@@ -32,8 +32,12 @@
  * and the collection must give the same text with and without a buffer.
  */
 
+#include <algorithm>
+#include <atomic>
 #include <cstring>
+#include <exception>
 #include <string>
+#include <thread>
 #include <vector>
 #include "Constants.hpp"
 #include "../common/Base.hpp"
@@ -52,6 +56,35 @@ static const uint8_t doubleTextMaxPlaces = 6;
 /** Bytes for the text of a polygon to start with, enlarged when needed. */
 static const size_t doubleTextBufferBytes = 1024 * 1024;
 
+/** Threads that share the polygons, as many as the CI machines have cores. */
+static const uint32_t doubleTextThreads = 4;
+
+/**
+ * The text of each coordinate of reduced well known binary, which is a 16 bit
+ * integer. There are far fewer of them than there are coordinates, so the text
+ * of each is worked out once, the first time it is needed.
+ */
+class DoubleTextReduced {
+public:
+	explicit DoubleTextReduced(const uint8_t decimalPlaces) :
+		places(decimalPlaces), texts(2 * ((size_t)UINT16_MAX + 1)) {}
+
+	const string& get(const int16_t value, const bool isLongitude) {
+		string& text = texts[
+			(uint16_t)value + (isLongitude ? 0 : (size_t)UINT16_MAX + 1)];
+		if (text.empty()) {
+			const double angle = isLongitude ? 180.0 : 90.0;
+			text = doubleTextByPlace((value * angle) / INT16_MAX, places);
+		}
+		return text;
+	}
+
+	const uint8_t places;
+
+private:
+	vector<string> texts;
+};
+
 /**
  * Writes the text of well known binary as the library does, with the numbers
  * worked out one decimal place at a time. Only the byte order of the machine
@@ -62,8 +95,8 @@ public:
 	DoubleTextWkt(
 		const unsigned char* wkb,
 		const bool isReduced,
-		const uint8_t decimalPlaces) :
-		next(wkb), reduced(isReduced), places(decimalPlaces) {}
+		DoubleTextReduced& reducedTexts) :
+		next(wkb), reduced(isReduced), texts(reducedTexts) {}
 
 	/** Writes the geometry, returning false if it cannot be read. */
 	bool write() {
@@ -76,7 +109,7 @@ public:
 private:
 	const unsigned char* next;
 	const bool reduced;
-	const uint8_t places;
+	DoubleTextReduced& texts;
 	bool separated = true;
 	uint32_t dimensions = 2;
 
@@ -95,12 +128,13 @@ private:
 		return reduced ? read<uint16_t>() : read<uint32_t>();
 	}
 
-	double readCoordinate(const uint32_t index) {
-		if (reduced == false) {
-			return read<double>();
+	void coordinate(const uint32_t index) {
+		if (reduced) {
+			text += texts.get(read<int16_t>(), index % 2 == 0);
 		}
-		const double angle = index % 2 == 0 ? 180.0 : 90.0;
-		return (read<int16_t>() * angle) / INT16_MAX;
+		else {
+			text += doubleTextByPlace(read<double>(), texts.places);
+		}
 	}
 
 	void empty() {
@@ -116,7 +150,7 @@ private:
 			if (i > 0) {
 				text += ' ';
 			}
-			text += doubleTextByPlace(readCoordinate(i), places);
+			coordinate(i);
 			coordinates++;
 			separated = false;
 		}
@@ -259,13 +293,16 @@ protected:
 
 	/**
 	 * Calls the method with each value of each property stored as one of the
-	 * types, returning the number of values.
+	 * types, returning the number of values. With more than one part, only
+	 * the values of that part are read, so that each can have its own thread.
 	 */
 	template <typename Method>
 	uint32_t forEachValue(
 		const fiftyoneDegreesPropertyValueType* types,
 		const size_t typesCount,
-		Method method) {
+		Method method,
+		const uint32_t part = 0,
+		const uint32_t parts = 1) {
 		uint32_t values = 0;
 		fiftyoneDegreesDataSetIpi* dataSet =
 			fiftyoneDegreesDataSetIpiGet(&manager);
@@ -300,6 +337,9 @@ protected:
 				dataSet->properties,
 				&propertyItem);
 			for (uint32_t v = first; v <= last && first <= last; v++) {
+				if (v % parts != part) {
+					continue;
+				}
 				fiftyoneDegreesCollectionItem valueItem;
 				fiftyoneDegreesDataReset(&valueItem.data);
 				const fiftyoneDegreesValue* value = fiftyoneDegreesValueGet(
@@ -332,23 +372,30 @@ protected:
 	}
 };
 
+/**
+ * Every geometry has the text expected, and that text fits the bytes the
+ * values collection expects. The Enterprise data file has so many that they
+ * are shared between threads.
+ */
 TEST_F(IpiDoubleTextTests, EveryGeometryIsUnchanged) {
 	const fiftyoneDegreesPropertyValueType types[] = {
 		FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB,
 		FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB_R };
-	vector<char> buffer(doubleTextBufferBytes);
-	uint64_t coordinates = 0;
-	uint32_t failures = 0;
-	const uint32_t values = forEachValue(
-		types,
-		sizeof(types) / sizeof(types[0]),
-		[&](const fiftyoneDegreesStoredBinaryValue* stored,
+	std::atomic<uint32_t> values(0);
+	std::atomic<uint64_t> coordinates(0);
+	std::atomic<uint32_t> failures(0);
+	vector<double> mostOfPart(doubleTextThreads, 0);
+	const auto checkPart = [&](const uint32_t part) {
+		vector<char> buffer(doubleTextBufferBytes);
+		DoubleTextReduced texts(doubleTextLookupPlaces);
+		const auto check = [&](
+			const fiftyoneDegreesStoredBinaryValue* stored,
 			fiftyoneDegreesPropertyValueType type,
 			uint32_t index) {
 			const bool reduced =
 				type == FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB_R;
 			const unsigned char* wkb = &stored->byteArrayValue.firstByte;
-			DoubleTextWkt expected(wkb, reduced, doubleTextLookupPlaces);
+			DoubleTextWkt expected(wkb, reduced, texts);
 			if (expected.write() == false) {
 				if (failures++ < 10) {
 					ADD_FAILURE() << "Value " << index << " could not be read.";
@@ -356,6 +403,20 @@ TEST_F(IpiDoubleTextTests, EveryGeometryIsUnchanged) {
 				return;
 			}
 			coordinates += expected.coordinates;
+
+			const size_t bytes = stored->byteArrayValue.size;
+			const double perByte = (double)expected.text.size() / bytes;
+			if (perByte > mostOfPart[part]) {
+				mostOfPart[part] = perByte;
+			}
+			if (expected.text.size() >
+				bytes * FIFTYONE_DEGREES_TEXT_PER_GEOMETRY_BYTE &&
+				failures++ < 10) {
+				ADD_FAILURE() << "Value " << index << " of " << bytes <<
+					" bytes has " << expected.text.size() <<
+					" characters of text.";
+			}
+
 			// Writes the text into the buffer, returning the bytes it needs
 			// if the buffer is too small.
 			const auto writeText = [&]() {
@@ -381,59 +442,45 @@ TEST_F(IpiDoubleTextTests, EveryGeometryIsUnchanged) {
 				buffer.resize(needed);
 				writeText();
 			}
-			if (expected.text != buffer.data()) {
-				if (failures++ < 10) {
-					ADD_FAILURE() << "Value " << index << " gave '" <<
-						string(buffer.data()).substr(0, 200) <<
-						"' rather than '" << expected.text.substr(0, 200) <<
-						"'";
-				}
+			if (expected.text != buffer.data() && failures++ < 10) {
+				ADD_FAILURE() << "Value " << index << " gave '" <<
+					string(buffer.data()).substr(0, 200) <<
+					"' rather than '" << expected.text.substr(0, 200) << "'";
 			}
-		});
-	if (values == 0) {
+		};
+		// Nothing outside the thread can catch what is thrown in it.
+		try {
+			values += forEachValue(
+				types,
+				sizeof(types) / sizeof(types[0]),
+				check,
+				part,
+				doubleTextThreads);
+		}
+		catch (const std::exception& e) {
+			failures++;
+			ADD_FAILURE() << "Part " << part << " stopped: " << e.what();
+		}
+	};
+	vector<std::thread> threads;
+	for (uint32_t part = 0; part < doubleTextThreads; part++) {
+		if (fiftyoneDegreesThreadingGetIsThreadSafe()) {
+			threads.emplace_back(checkPart, part);
+		}
+		else {
+			checkPart(part);
+		}
+	}
+	for (std::thread& thread : threads) {
+		thread.join();
+	}
+	EXPECT_EQ(0u, failures.load());
+	if (values == 0 && failures == 0) {
 		GTEST_SKIP() << "The data file has no geometries.";
 	}
-	EXPECT_EQ(0u, failures);
 	std::cout << "Compared " << values << " geometries holding " <<
-		coordinates << " coordinates.\n";
-}
-
-TEST_F(IpiDoubleTextTests, EveryGeometryFitsTheTextExpected) {
-	const fiftyoneDegreesPropertyValueType types[] = {
-		FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB,
-		FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB_R };
-	uint32_t failures = 0;
-	double most = 0;
-	const uint32_t values = forEachValue(
-		types,
-		sizeof(types) / sizeof(types[0]),
-		[&](const fiftyoneDegreesStoredBinaryValue* stored,
-			fiftyoneDegreesPropertyValueType type,
-			uint32_t index) {
-			DoubleTextWkt expected(
-				&stored->byteArrayValue.firstByte,
-				type == FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB_R,
-				doubleTextLookupPlaces);
-			if (expected.write() == false) {
-				// EveryGeometryIsUnchanged reports a value it cannot read.
-				return;
-			}
-			const size_t bytes = stored->byteArrayValue.size;
-			const double perByte = (double)expected.text.size() / bytes;
-			most = perByte > most ? perByte : most;
-			if (expected.text.size() >
-				bytes * FIFTYONE_DEGREES_TEXT_PER_GEOMETRY_BYTE &&
-				failures++ < 10) {
-				ADD_FAILURE() << "Value " << index << " of " << bytes <<
-					" bytes has " << expected.text.size() <<
-					" characters of text.";
-			}
-		});
-	if (values == 0) {
-		GTEST_SKIP() << "The data file has no geometries.";
-	}
-	EXPECT_EQ(0u, failures);
-	std::cout << "The most text for a byte of geometry was " << most <<
+		coordinates << " coordinates. The most text for a byte of geometry "
+		"was " << *std::max_element(mostOfPart.begin(), mostOfPart.end()) <<
 		" characters.\n";
 }
 
