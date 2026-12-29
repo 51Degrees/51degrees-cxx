@@ -25,6 +25,7 @@
 #include "memory.h"
 #include "../../src/common/EvidenceBase.hpp"
 #include "../../src/common/fiftyone.h"
+#include <climits>
 #if defined(__has_include) && __has_include(<string_view>)
 #include <string_view>
 #endif
@@ -1096,6 +1097,23 @@ TEST(EvidenceTextTests, ToInteger) {
 			atoi(same),
 			fiftyoneDegreesEvidenceTextToInteger(same, strlen(same))) << same;
 	}
+	// A number outside the range of an int is read as the end of the range.
+	for (const char * const above : {
+		"2147483648", "3000000000", "99999999999999999999999999" }) {
+		EXPECT_EQ(INT_MAX, fiftyoneDegreesEvidenceTextToInteger(
+			above, strlen(above))) << above;
+	}
+	for (const char * const below : {
+		"-2147483649", "-3000000000", "-99999999999999999999999999" }) {
+		EXPECT_EQ(INT_MIN, fiftyoneDegreesEvidenceTextToInteger(
+			below, strlen(below))) << below;
+	}
+	EXPECT_EQ(INT_MAX - 1, fiftyoneDegreesEvidenceTextToInteger(
+		"2147483646", 10));
+	EXPECT_EQ(INT_MIN + 1, fiftyoneDegreesEvidenceTextToInteger(
+		"-2147483647", 11));
+	EXPECT_EQ(INT_MIN, fiftyoneDegreesEvidenceTextToInteger(
+		"-2147483648", 11));
 	// Zeros and spaces before the integer don't count towards a limit.
 	for (const char before : { '0', ' ' }) {
 		const std::string many = std::string(100, before) + "12";

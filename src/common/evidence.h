@@ -272,7 +272,8 @@ EXTERNAL size_t fiftyoneDegreesEvidenceTextLength(
 
 /**
  * Reads the integer at the start of the text as atoi does, up to
- * the length.
+ * the length. A number outside the range of an int is read as INT_MAX, or as
+ * INT_MIN if it's negative.
  * @param text to read, or NULL
  * @param length number of characters that can be read
  * @return the integer, or 0 if the text doesn't start with one
