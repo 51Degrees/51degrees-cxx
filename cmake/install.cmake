@@ -49,15 +49,14 @@ endforeach()
 
 # _51DEGREES_MEMORY_ONLY, _51DEGREES_NO_THREADING and
 # _51DEGREES_EXCEPTIONS_DISABLED set compiler flags, which an
-# installed target does not carry, so their definitions are added to it. As in
-# this build, _51DEGREES_NO_THREADING applies to C only.
+# installed target does not carry, so their definitions are added to it. They
+# change the size of structures in the headers, so C and C++ both need them.
 set(definitions "")
 if (_51DEGREES_MEMORY_ONLY)
 	list(APPEND definitions FIFTYONE_DEGREES_MEMORY_ONLY)
 endif()
 if (_51DEGREES_NO_THREADING)
-	list(APPEND definitions
-		"$<$<COMPILE_LANGUAGE:C>:FIFTYONE_DEGREES_NO_THREADING>")
+	list(APPEND definitions FIFTYONE_DEGREES_NO_THREADING)
 endif()
 if (_51DEGREES_EXCEPTIONS_DISABLED)
 	list(APPEND definitions FIFTYONE_DEGREES_EXCEPTIONS_DISABLED)

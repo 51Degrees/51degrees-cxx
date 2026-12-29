@@ -1319,6 +1319,9 @@ TEST_F(IpiFirstReadRuleTests, Reload_NamedPropertyMissing_ProcessSkipsIt) {
  * neither fail a read nor crash, with no properties named.
  */
 TEST_F(IpiFirstReadRuleTests, NoneNamed_ReloadWhileReading_IsSafe) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	expectReloadsWhileReadingSafe(false);
 }
 
@@ -1326,5 +1329,8 @@ TEST_F(IpiFirstReadRuleTests, NoneNamed_ReloadWhileReading_IsSafe) {
  * The same with properties named.
  */
 TEST_F(IpiFirstReadRuleTests, Named_ReloadWhileReading_IsSafe) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	expectReloadsWhileReadingSafe(true);
 }

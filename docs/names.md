@@ -49,7 +49,7 @@ workflow of this repository reads a secret by name.
 | `_51DEGREES_VERSION` | The nearest version tag in a Git clone, otherwise `0.0.0` | The version the installed package reports |
 | `_51DEGREES_32BIT` | `OFF` | Builds 32 bit libraries and programs |
 | `_51DEGREES_MEMORY_ONLY` | `OFF` | Defines `FIFTYONE_DEGREES_MEMORY_ONLY` |
-| `_51DEGREES_NO_THREADING` | `OFF` | Defines `FIFTYONE_DEGREES_NO_THREADING` for C |
+| `_51DEGREES_NO_THREADING` | `OFF` | Defines `FIFTYONE_DEGREES_NO_THREADING` |
 | `_51DEGREES_EXCEPTIONS_DISABLED` | `OFF` | Defines `FIFTYONE_DEGREES_EXCEPTIONS_DISABLED` |
 | `_51DEGREES_LARGE_DATA_FILE_SUPPORT` | `OFF` | Defines `FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT` for the copy of common that Device Detection uses |
 | `_51DEGREES_REDUCED_FILE` | `OFF` | Defines `FIFTYONE_DEGREES_REDUCED_FILE` for the copy of common that Device Detection uses |

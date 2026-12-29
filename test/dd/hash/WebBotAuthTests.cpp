@@ -1160,12 +1160,14 @@ TEST(WebBotAuth, AnyHeaderContentGivesAnAnswer) {
 	}
 }
 
-#ifndef FIFTYONE_DEGREES_NO_THREADING
 /*
  * Any number of threads evaluate at once, and each gets the answer for its own
  * request.
  */
 TEST(WebBotAuth, ManyThreads) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "This build has no threading.";
+	}
 	const vector<WebBotAuthCase> cases = readCorpus();
 	vector<int> wrong(8, 0);
 	vector<std::thread> threads;
@@ -1190,7 +1192,6 @@ TEST(WebBotAuth, ManyThreads) {
 	}
 	EXPECT_EQ(vector<int>(wrong.size(), 0), wrong);
 }
-#endif
 
 /*
  * In C++ an empty header is present, and a missing one is not. The two headers

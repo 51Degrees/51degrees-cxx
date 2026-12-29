@@ -1383,6 +1383,9 @@ TEST_F(HashFirstReadRuleTests, Reload_NamedPropertyMissing_ProcessSkipsIt) {
  * neither fail a read nor crash, with no properties named.
  */
 TEST_F(HashFirstReadRuleTests, NoneNamed_ReloadWhileReading_IsSafe) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}
@@ -1393,6 +1396,9 @@ TEST_F(HashFirstReadRuleTests, NoneNamed_ReloadWhileReading_IsSafe) {
  * The same with properties named.
  */
 TEST_F(HashFirstReadRuleTests, Named_ReloadWhileReading_IsSafe) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}
