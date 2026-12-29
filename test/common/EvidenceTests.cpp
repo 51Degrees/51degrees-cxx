@@ -314,10 +314,10 @@ TEST_F(Evidence, EvidenceBase_KeysAreFoundInAnyCase) {
 
 // The ways of adding that keep a value already held still do.
 TEST_F(Evidence, EvidenceBase_InsertKeepsTheValueHeld) {
-    typedef std::pair<const std::string, std::string> Item;
+    typedef std::pair<const std::string, std::string> EvidencePair;
     EvidenceBase given;
     EXPECT_TRUE(given.insert({"query.a", "1"}).second);
-    const Item item("Query.A", "2");
+    const EvidencePair item("Query.A", "2");
     EXPECT_FALSE(given.insert(item).second);
     EXPECT_FALSE(given.insert({"QUERY.A", "3"}).second);
     EXPECT_FALSE(given.insert(std::make_pair("QUERY.a", "4")).second);
@@ -326,7 +326,7 @@ TEST_F(Evidence, EvidenceBase_InsertKeepsTheValueHeld) {
     const std::map<std::string, std::string> more = {
         {"QUERY.A", "6"}, {"query.b", "1"}, {"query.B", "2"} };
     given.insert(more.begin(), more.end());
-    given.insert({ Item("query.B", "3"), Item("query.c", "1") });
+    given.insert({ EvidencePair("query.B", "3"), EvidencePair("query.c", "1") });
     EXPECT_EQ(given.size(), 3u);
     EXPECT_EQ(given["query.a"], "1");
     // In the order of the map the items came from, capitals are first.
