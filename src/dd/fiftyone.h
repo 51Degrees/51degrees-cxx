@@ -25,7 +25,7 @@
 #define FIFTYONE_DEGREES_SYNONYM_DEVICE_DETECTION_INCLUDED
 
 /**
- * @defgroup FiftyOneDegreesDeviceDetection Device Detection
+ * @defgroup FiftyOneDegreesDeviceDetection Device Detection C API
  *
  * Device detection specific methods, types and macros.
  */

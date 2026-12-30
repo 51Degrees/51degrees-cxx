@@ -31,6 +31,15 @@
 #include "../../src/ipi/ipi.h"
 #include "Constants.hpp"
 
+// Defined in a build with AddressSanitizer. Clang says so in another way.
+#if defined(__SANITIZE_ADDRESS__)
+#define TEST_HAS_ASAN
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TEST_HAS_ASAN
+#endif
+#endif
+
 // Helper to skip temp file tests on CI
 inline bool shouldSkipTempFileTestOnCI(fiftyoneDegreesConfigIpi config) {
     return isRunningOnCI() && config.b.useTempFile;
@@ -68,6 +77,40 @@ protected:
      */
     void useAsnDataFile() {
         const string path = getAsnDataFilePath();
+        dataFilePath = path;
+    }
+
+    /**
+     * Points the test at the Lite data file in a build with AddressSanitizer,
+     * leaving the path as it is in any other build and when that file is not
+     * present. For a test that reads every profile from the file one by one,
+     * which is slow with the Enterprise file in that build. The path is
+     * copied for the reason useAsnDataFile gives.
+     */
+    void useLiteDataFileWithAsan() {
+#ifdef TEST_HAS_ASAN
+        const string path = GetFilePath(
+            _dataFolderName,
+            "51Degrees-LiteV41.ipi");
+        if (path.empty() == false) {
+            dataFilePath = path;
+        }
+#endif
+    }
+
+    /**
+     * Points the test at the first of _IpiTwoCopiesFileNames that is present,
+     * which off Windows is the Lite file, leaving the path empty when none
+     * is. For a test that holds two copies of the whole file in memory. The
+     * path is copied for the reason useAsnDataFile gives.
+     */
+    void useTwoCopiesDataFile() {
+        string path;
+        for (int i = 0;
+            i < _IpiTwoCopiesFileNamesLength && path.empty();
+            i++) {
+            path = GetFilePath(_dataFolderName, _IpiTwoCopiesFileNames[i]);
+        }
         dataFilePath = path;
     }
 };

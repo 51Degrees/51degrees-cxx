@@ -481,3 +481,33 @@ TEST(YamlFileDocumentTests, CrlfWithSmallBuffer) {
 		ASSERT_EQ((size_t)1, s[1].size()) << "buffer size " << bs;
 	}
 }
+
+/**
+ * Test that a value that is only an opening quote is empty.
+ */
+TEST(YamlFileTests, ValueThatIsOnlyAQuoteIsEmpty) {
+	const string filePath = getFileWithPath("quotefile");
+	createTestFile(filePath, { "---", "key: '", "---" }, true);
+	char key[16] = { 0 };
+	char value[17];
+	memset(value, '\'', sizeof(value));
+	KeyValuePair pairs[] = { { key, sizeof(key), value + 1, sizeof(value) - 1 } };
+	char buffer[64];
+	TestState state;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_SUCCESS,
+		fiftyoneDegreesYamlFileIterate(
+			filePath.c_str(),
+			buffer,
+			sizeof(buffer),
+			pairs,
+			1,
+			&state,
+			testCallBack));
+	ASSERT_EQ((size_t)1, state.size());
+	ASSERT_EQ((size_t)1, state[0].size());
+	EXPECT_EQ("key", state[0][0].key);
+	EXPECT_EQ("", state[0][0].value);
+	EXPECT_EQ('\'', value[0]);
+	deleteTestFile(filePath);
+}

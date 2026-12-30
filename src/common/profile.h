@@ -175,15 +175,12 @@ typedef bool(*fiftyoneDegreesProfileIterateValueIndexesMethod)(
 /**
  * Gets size of Profile with trailing values.
  * @param initial pointer to profile "head"
- * @return full (with tail) struct size
+ * @return full (with tail) struct size, or the largest uint32_t when the size
+ * is more
  */
-#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 EXTERNAL uint32_t fiftyoneDegreesProfileGetFinalSize(
 	const void *initial,
 	fiftyoneDegreesException * const exception);
-#else
-#define fiftyoneDegreesProfileGetFinalSize NULL
-#endif
 
 /**
  * Gets the profile associated with the profileId or NULL if there is no
@@ -331,7 +328,11 @@ EXTERNAL uint32_t fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndVal
  * @param profiles collection containing the profiles referenced by the profile
  * offsets
  * @param profileOffsets collection containing all profile offsets (any form)
- * @param offsetValueExtractor converts `profileOffsets` value to "pure" offset
+ * @param offsetValueExtractor converts `profileOffsets` value to "pure" offset.
+ * #fiftyoneDegreesProfileOffsetToPureOffset needs values that are at least the
+ * size of a #fiftyoneDegreesProfileOffset, and smaller ones are corrupt data.
+ * Any other extractor needs at least 4 bytes, and must read only the first 4 of
+ * a value that is smaller than a #fiftyoneDegreesProfileOffset
  * @param propertyName name of the property the value relates to
  * @param valueName name of the value to iterate the profiles for
  * @param state pointer to data needed by the callback method

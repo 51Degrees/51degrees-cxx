@@ -223,6 +223,52 @@ TEST_F(Strings, StringBuilder_AddDouble_TripleZero) {
     EXPECT_STREQ(builder->ptr, "-101");
 }
 
+// Every double can be written, whatever its integer part.
+TEST_F(Strings, StringBuilder_AddDouble_LargeValues) {
+    const struct {
+        double value;
+        uint8_t decimalPlaces;
+        const char *expected;
+    } cases[] = {
+        { 2147483647.0, 3, "2147483647" },
+        { 2147483647.5, 0, "2147483648" },
+        { 2147483647.25, 2, "2147483647.25" },
+        { 2147483648.0, 3, "2147483648" },
+        { -2147483648.5, 0, "-2147483649" },
+        { -2147483649.75, 2, "-2147483649.75" },
+        { 3000000000.0, 0, "3000000000" },
+        { 3000000000.125, 15, "3000000000.125" },
+        { 9007199254740992.0, 3, "9007199254740992" },
+        { 9223372036854774784.0, 3, "9223372036854774784" },
+        { 9223372036854775808.0, 3, "9223372036854775808" },
+        { -9223372036854775808.0, 3, "-9223372036854775808" },
+        { 1e20, 3, "100000000000000000000" },
+        { INFINITY, 3, "Infinity" },
+        { -INFINITY, 0, "-Infinity" },
+        { NAN, 3, "NaN" },
+    };
+    for (const auto &c : cases) {
+        char buffer[512];
+        fiftyoneDegreesStringBuilder text = {
+            buffer, sizeof(buffer), NULL, 0, 0, false };
+        fiftyoneDegreesStringBuilderInit(&text);
+        fiftyoneDegreesStringBuilderAddDouble(
+            &text, c.value, c.decimalPlaces);
+        fiftyoneDegreesStringBuilderComplete(&text);
+        EXPECT_STREQ(c.expected, buffer);
+    }
+    for (const double value : { 1.7976931348623157e308, -1.7976931348623157e308 }) {
+        char buffer[512];
+        fiftyoneDegreesStringBuilder text = {
+            buffer, sizeof(buffer), NULL, 0, 0, false };
+        fiftyoneDegreesStringBuilderInit(&text);
+        fiftyoneDegreesStringBuilderAddDouble(&text, value, 3);
+        fiftyoneDegreesStringBuilderComplete(&text);
+        EXPECT_EQ(value, strtod(buffer, NULL));
+        EXPECT_EQ((size_t)(value < 0 ? 310 : 309), strlen(buffer));
+    }
+}
+
 TEST_F(Strings, StringBuilder_AddDouble_NegativeRoundUp6) {
     StringBuilderInit(builder);
     StringBuilderAddDouble(builder, -101.6, 0);

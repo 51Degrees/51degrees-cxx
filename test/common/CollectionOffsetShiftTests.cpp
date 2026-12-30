@@ -115,7 +115,7 @@ TEST(CollectionOffsetShift, RejectsShiftBeyondConversion) {
 // A shift of zero is the existing behaviour and stays available to fixed
 // width collections.
 TEST(CollectionOffsetShift, AllowsCountWithoutShift) {
-	ShiftedCollection c(0, recordCount);
+	ShiftedCollection c(0, 1);
 	ASSERT_NE(nullptr, c.collection);
 }
 

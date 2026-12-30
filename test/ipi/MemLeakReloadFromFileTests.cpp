@@ -168,6 +168,7 @@ static void run(
 	MemoryReader *reader,
 	bool fromFile) {
 	StatusCode status;
+	int numberOfReloads = 0;
 	int numberOfReloadFails = 0;
 	sharedState state;
 	state.manager = manager;
@@ -177,11 +178,10 @@ static void run(
 
 	if (ThreadingGetIsThreadSafe()) {
 		startThreads(&state);
-		// The threads increment the count as it is read here, so it is
-		// read atomically: compare and exchange 0 for 0 returns the
-		// count and leaves it as it is.
-		while (INTERLOCK_EXCHANGE(state.threadsFinished, 0, 0) <
-			THREAD_COUNT) {
+		// Reload before looking at the count, so there is always at least
+		// one reload, even if the threads finish first.
+		do {
+			numberOfReloads++;
 			status = reload(manager, reader, fromFile, exception);
 			if (status != SUCCESS) {
 				numberOfReloadFails++;
@@ -191,17 +191,24 @@ static void run(
 #else
 			usleep(500000); // microseconds
 #endif
-		}
+			// The threads increment the count as it is read here, so it is
+			// read atomically: compare and exchange 0 for 0 returns the
+			// count and leaves it as it is.
+		} while (INTERLOCK_EXCHANGE(state.threadsFinished, 0, 0) <
+			THREAD_COUNT);
 		joinThreads(&state);
 	}
 	else {
 		runRequestsSingle(&state);
+		numberOfReloads++;
 		status = reload(manager, reader, fromFile, exception);
 		if (status != SUCCESS) {
 			numberOfReloadFails++;
 		}
 		runRequestsSingle(&state);
 	}
+	EXPECT_GT(numberOfReloads, 0) <<
+		"The data should be reloaded at least once.";
 	EXPECT_EQ(0, numberOfReloadFails) <<
 		"Every reload of the data should succeed.";
 }
@@ -266,6 +273,8 @@ void memReloadRun(
 		free((void*)reqProps.string);
 	}
 
+	EXPECT_EQ(SUCCESS, status) << "The data set could not be loaded from '" <<
+		dataFilePath << "'";
 	if (status == SUCCESS) {
 
 		// Run the performance tests.
@@ -281,6 +290,22 @@ void memReloadRun(
 	}
 }
 
+/**
+ * Whether the test uses the ASN data file. A reload from the file with a
+ * config that holds the whole file in memory holds two copies of the data,
+ * and off Windows two copies of the Enterprise file need more memory than a
+ * 16 GB runner has.
+ */
+static bool useAsnForReload(bool fromFile, fiftyoneDegreesConfigIpi config) {
+#ifdef _WIN32
+	(void)fromFile;
+	(void)config;
+	return false;
+#else
+	return fromFile && config.b.allInMemory;
+#endif
+}
+
 /*
  * Reload template class test
  */
@@ -288,6 +313,13 @@ void memReloadRun(
 class MemLeakTestReloadFrom##t : public ExampleIpIntelligenceTest {	\
 public:	\
 	void run(fiftyoneDegreesConfigIpi config) {	\
+		if (useAsnForReload(f, config)) {	\
+			useAsnDataFile();	\
+			if (dataFilePath.empty()) {	\
+				GTEST_SKIP() << "The free ASN data file is not present.";	\
+			}	\
+			requiredProperties = "RegisteredName,AsnName";	\
+		}	\
 		MemoryTrackingReset();	\
 		Malloc = MemoryTrackingMalloc;	\
 		MallocAligned = MemoryTrackingMallocAligned;	\

@@ -192,12 +192,14 @@ describes.
   build with it on before pushing.
 - **Memory.** `GettingStartedC` loads the whole IP Intelligence data file into
   memory (`IpiInMemoryConfig`), so it needs about 0.5 GB free.
-- **What CI does not test.** CI builds IP Intelligence on Windows and Linux,
-  not macOS (`ci/options.json`). The builds that run the tests call each
-  example's code and never run the example programs, and for IP Intelligence
-  they link a paid data file under the Lite file's name
-  (`ci/fetch-assets.ps1`). Only the examples workflow, described under
-  [CI](#ci), runs the example programs and uses the Lite IP Intelligence file.
+- **What CI does not test.** On macOS, CI builds and tests IP Intelligence on
+  pull requests only, with the free data files
+  (`.github/workflows/macos.yml`). The entries in `ci/options.json` build it
+  on Windows and Linux. The builds that run the tests call each
+  example's code and never run the example programs. For IP Intelligence
+  they use the paid data file, apart from the tests that hold two copies of
+  the data, which use the Lite file off Windows (`ci/fetch-assets.ps1`). Only
+  the examples workflow, described under [CI](#ci), runs the example programs.
 
 ## Names
 
@@ -304,15 +306,20 @@ docs and tools counts as touching every product.
 set builds the products a change touches with GCC and MSVC, without the IP
 Intelligence tests unless an IP Intelligence file changed in more than its
 comments. A change to a product's source adds that product's other entries.
-The repeated Debug builds and macOS run only when `rc` itself or the release
-pull request is built, which `.github/workflows/release-pull-request.yml`
+The repeated Debug builds and the macOS entry run only when `rc` itself or the
+release pull request is built, which `.github/workflows/release-pull-request.yml`
 does on every entry.
 
-Each build and test job gets 225 minutes, set by `build-test-timeout-minutes`
+Each build and test job gets 300 minutes, set by `build-test-timeout-minutes`
 in the workflows that build pull requests, `rc` and the release pull request,
 because the sanitizer build, with the address and undefined behaviour
-sanitizers, takes about 176 minutes and common-ci gives 120 unless told
-otherwise.
+sanitizers, takes up to 212 minutes on the hosted runners when every test runs,
+and common-ci gives 120 unless told otherwise. The hosted runners stop any job
+at 360 minutes. The scheduled Nightly Pipeline runs the workflow file on the
+default branch, `main`, so a change to its limit reaches the scheduled run
+only once it is released into `main`. A Pull Requests run started by hand on
+`rc` uses `rc`'s file. Never start the Nightly Pipeline by hand on `rc`, as
+its Publish job can tag the branch it runs on with the next version.
 
 An entry with `InstallCheck` also runs `ci/check-install.ps1` after its build.
 It builds an archive of the commit with the tests and examples off, offline on
@@ -334,7 +341,15 @@ fresh clone does, as the other builds give the tests the Enterprise files. It
 runs on a pull request that changes the examples, the sources, the CMake files
 or the data pin. The Nightly Pipeline, the release pull request into `main`
 and a manual run also run it, and add macOS with the Device Detection examples
-only, as CI builds only Device Detection there.
+only.
+
+`.github/workflows/macos.yml` builds both products with Apple Clang on a pull
+request that changes the code, the tests, the examples, the tools, the CMake
+files or the data pin. It runs the tests on the free data files from
+common-ci's shared copy, so the tests that need a paid file are skipped. It is
+the only run of the IP Intelligence tests on macOS, and the Nightly Pipeline
+does not call it. Few macOS jobs run at once across the organization, so it is
+one job, and a new push cancels the one before it.
 
 Pull requests target `rc`, not `main`, because every language takes
 each commit on `main` at its next nightly. The README's "Making changes" says

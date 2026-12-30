@@ -6,6 +6,8 @@
 
 The 51Degrees IP intelligence API is built on the 51Degrees [common API](../../src/common/README.md).
 
+An alternative to MaxMind, IP2Location, IPinfo, DB-IP and Digital Element.
+
 ## Pre-requisites
 
 ### Data file

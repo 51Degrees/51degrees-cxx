@@ -160,6 +160,7 @@ static void run(
 	MemoryReader *reader,
 	bool fromFile) {
 	StatusCode status;
+	int numberOfReloads = 0;
 	int numberOfReloadFails = 0;
 	sharedState state;
 	state.manager = manager;
@@ -169,11 +170,10 @@ static void run(
 
 	if (ThreadingGetIsThreadSafe()) {
 		startThreads(&state);
-		// The threads increment the count as it is read here, so it is
-		// read atomically: compare and exchange 0 for 0 returns the
-		// count and leaves it as it is.
-		while (INTERLOCK_EXCHANGE(state.threadsFinished, 0, 0) <
-			THREAD_COUNT) {
+		// Reload before looking at the count, so there is always at least
+		// one reload, even if the threads finish first.
+		do {
+			numberOfReloads++;
 			status = reload(manager, reader, fromFile, exception);
 			if (status != SUCCESS) {
 				numberOfReloadFails++;
@@ -183,17 +183,24 @@ static void run(
 #else
 			usleep(500000); // microseconds
 #endif
-		}
+			// The threads increment the count as it is read here, so it is
+			// read atomically: compare and exchange 0 for 0 returns the
+			// count and leaves it as it is.
+		} while (INTERLOCK_EXCHANGE(state.threadsFinished, 0, 0) <
+			THREAD_COUNT);
 		joinThreads(&state);
 	}
 	else {
 		runRequestsSingle(&state);
+		numberOfReloads++;
 		status = reload(manager, reader, fromFile, exception);
 		if (status != SUCCESS) {
 			numberOfReloadFails++;
 		}
 		runRequestsSingle(&state);
 	}
+	EXPECT_GT(numberOfReloads, 0) <<
+		"The data should be reloaded at least once.";
 	EXPECT_EQ(0, numberOfReloadFails) <<
 		"Every reload of the data should succeed.";
 }

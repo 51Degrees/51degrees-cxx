@@ -111,10 +111,11 @@ if ($Products -contains 'ipi' -and $Depth -eq 'standard') {
     Write-Output "The standard set leaves out the IP Intelligence tests"
 } elseif ($Products -contains 'ipi') {
     $exclude = @('.*Example.*')
-    # Every ctest entry is a separate process that reads the 2.3GB data file
+    # Every ctest entry is a separate process that reads the data file
     # before the test body runs, and that read, not the test bodies, is what
-    # makes these jobs slow: an EngineIpiTestsMemory test costs ~16s whether
-    # it asserts one property or all of them.
+    # makes these jobs slow: an EngineIpiTestsMemory test on Windows, which
+    # reads the 8.3 GB Enterprise file, costs about the same whether it
+    # asserts one property or all of them.
     if ($IsWindows -or $Depth -eq 'deep') {
         # Memory suites that only vary the required-properties filter. The
         # two Null ones are kept and exercise the same init-from-memory path.
@@ -125,9 +126,8 @@ if ($Products -contains 'ipi' -and $Depth -eq 'standard') {
     if ($IsWindows) {
         # Windows pays roughly twice what Linux does for the read, so it also
         # leaves out the reload, metadata reload and size tests, which every
-        # Ubuntu job runs. EngineIpiTestsMemory*.Reload is the exception: it
-        # is skipped on Linux (see EngineIpiTestsMemory.cpp), so Windows is
-        # its only coverage. Keep it for the NullNull suite.
+        # Ubuntu job runs. It keeps EngineIpiTestsMemoryNullNull.Reload, which
+        # reloads the Lite file on every OS.
         $exclude += @(
             'EngineIpiTestsMemoryInMemoryNull\.Reload'
             'EngineIpiTestsMemory.*\.(MetaDataReload|Size)'

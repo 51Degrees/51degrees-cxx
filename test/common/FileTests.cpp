@@ -21,8 +21,11 @@
  * ********************************************************************* */
  
 #include "pch.h"
+#include "Allocator.hpp"
 #include "Base.hpp"
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <stdio.h>
 #include <string>
 #include <sys/stat.h>
@@ -564,6 +567,63 @@ TEST_F(File, FileCopy) {
 	fclose(orig);
 	removeFile(copiedFileName);
 }
+
+#ifndef _WIN32
+/** Sets the umask of the process until it goes out of scope. */
+class Umask {
+public:
+	Umask(mode_t mask) : original(umask(mask)) {}
+	~Umask() { umask(original); }
+private:
+	mode_t original;
+};
+
+/** Gets the permissions of a file. */
+static int permissionsOf(const char *path) {
+	struct stat details;
+	EXPECT_EQ(0, stat(path, &details)) << path;
+	return details.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO);
+}
+
+/**
+ * Check that a written file has the permissions the umask gives, that only
+ * the owner can write to a copy or a temp file, and that the umask is kept.
+ */
+TEST_F(File, Permissions_FollowUmask) {
+	struct {
+		mode_t mask;
+		int written;
+		int copied;
+	} testData[] = {
+		{ 0, 0666, 0644 },
+		{ 0002, 0664, 0644 },
+		{ 0022, 0644, 0644 },
+		{ 0027, 0640, 0640 },
+		{ 0077, 0600, 0600 }
+	};
+	const std::string written = testProcessName("permissions-written");
+	const std::string copied = testProcessName("permissions-copied");
+	char temp[FIFTYONE_DEGREES_FILE_MAX_PATH];
+	for (const auto &data : testData) {
+		Umask mask(data.mask);
+		createFile(written.c_str());
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_SUCCESS,
+			fiftyoneDegreesFileCopy(fileName, copied.c_str()));
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_SUCCESS,
+			fiftyoneDegreesFileNewTempFile(
+				fileName, NULL, 0, temp, sizeof(temp)));
+		EXPECT_EQ(data.written, permissionsOf(written.c_str())) << data.mask;
+		EXPECT_EQ(data.copied, permissionsOf(copied.c_str())) << data.mask;
+		EXPECT_EQ(data.copied, permissionsOf(temp)) << data.mask;
+		EXPECT_EQ(data.mask, umask(data.mask));
+		removeFile(written.c_str());
+		removeFile(copied.c_str());
+		removeFile(temp);
+	}
+}
+#endif
 
 /**
  * Check that a file which is already open elsewhere with write access can
@@ -1341,6 +1401,61 @@ TEST_F(File, GetBaseName) {
 }
 
 /**
+ * Check that the file name is all that follows the last separator, and the
+ * whole path where there is none.
+ */
+TEST_F(File, GetFileName) {
+	struct { const char *path; const char *name; } testData[] = {
+		{ "dir/name.dat", "name.dat" },
+		{ "a/b\\name.dat", "name.dat" },
+		{ "/name.dat", "name.dat" },
+		{ "name.dat", "name.dat" },
+		{ "n", "n" },
+		{ "dir/", "" },
+		{ "", "" }
+	};
+	for (const auto &data : testData) {
+		const std::string path = data.path;
+		EXPECT_STREQ(
+			data.name,
+			fiftyoneDegreesFileGetFileName(path.c_str())) << path;
+	}
+	const char *empty = "";
+	EXPECT_EQ(empty, fiftyoneDegreesFileGetFileName(empty));
+}
+
+/** Bytes a block starts after the memory it was allocated from. */
+static const size_t blockOffset = 64;
+
+static void* FIFTYONE_DEGREES_CALL_CONV offsetMalloc(size_t size) {
+	char *memory = (char*)malloc(blockOffset + size);
+	return memory == NULL ? NULL : memory + blockOffset;
+}
+
+static void FIFTYONE_DEGREES_CALL_CONV offsetFree(void *block) {
+	free((char*)block - blockOffset);
+}
+
+/**
+ * Check that a file with nothing to read gives its memory back to the
+ * allocator the library was given.
+ */
+TEST_F(File, ReadToByteArray_EmptyFileUsesTheAllocator) {
+	const std::string empty = testProcessName("empty");
+	std::ofstream(empty).close();
+	fiftyoneDegreesMemoryReader reader;
+	{
+		Allocator allocator(offsetMalloc, offsetFree);
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_FILE_FAILURE,
+			fiftyoneDegreesFileReadToByteArray(empty.c_str(), &reader));
+	}
+	EXPECT_EQ(nullptr, reader.startByte);
+	EXPECT_EQ(0, reader.length);
+	removeFile(empty.c_str());
+}
+
+/**
  * Checks a file opens through the path, both directly and through a file pool
  * as an engine opens a data file it reads from.
  */
@@ -1422,3 +1537,31 @@ TEST_F(File, OpenNetworkPathWithEachSeparator) {
 	expectOpens(back.c_str());
 }
 #endif
+
+/**
+ * A copy of a read-only file can be changed, and a second copy replaces the
+ * first even where that has been made read-only.
+ */
+TEST(CopyDataFile, ReadOnlyFile) {
+	const std::string from = testProcessName("copy-data-file-from");
+	const std::string to = testProcessName("copy-data-file-to");
+	const auto write = std::filesystem::perms::owner_write |
+		std::filesystem::perms::group_write |
+		std::filesystem::perms::others_write;
+	std::ofstream(from) << "data";
+	ASSERT_TRUE(std::filesystem::exists(from)) << from;
+	std::filesystem::permissions(
+		from, write, std::filesystem::perm_options::remove);
+	for (int i = 0; i < 2; i++) {
+		ASSERT_NO_THROW(copyDataFile(from, to)) << "Copy " << i;
+		EXPECT_EQ(4u, std::filesystem::file_size(to)) << "Copy " << i;
+		EXPECT_NO_THROW(std::filesystem::resize_file(to, 1)) << "Copy " << i;
+		std::filesystem::permissions(
+			to, write, std::filesystem::perm_options::remove);
+	}
+	for (const std::string &path : { from, to }) {
+		std::filesystem::permissions(
+			path, write, std::filesystem::perm_options::add);
+		EXPECT_TRUE(std::filesystem::remove(path)) << path;
+	}
+}

@@ -29,6 +29,28 @@ static const char* const _IpiFileNames[] = {"51Degrees-EnterpriseIpiV41.ipi", "5
 
 const static int _IpiFileNamesLength = 2;
 
+/**
+ * The data files of a test that holds two copies of the data at once with a
+ * config that holds the whole file in memory. Off Windows, two copies of the
+ * Enterprise file need more memory than a 16 GB runner has, so such a test
+ * loads the Lite file, and a property it does not have is left out.
+ */
+#ifdef _WIN32
+static const char* const _IpiTwoCopiesFileNames[] = {"51Degrees-EnterpriseIpiV41.ipi", "51Degrees-LiteV41.ipi"};
+const static int _IpiTwoCopiesFileNamesLength = 2;
+#else
+static const char* const _IpiTwoCopiesFileNames[] = {"51Degrees-LiteV41.ipi"};
+const static int _IpiTwoCopiesFileNamesLength = 1;
+#endif
+
+/**
+ * The data file a reload from memory loads, on every OS. The reload holds the
+ * test's buffer and the engine's copy of it, and then the same again for the
+ * new data. Four copies of the Enterprise file need about 31 GB, nearly twice
+ * what a 16 GB runner has.
+ */
+static const char _IpiReloadFromMemoryFileName[] = "51Degrees-LiteV41.ipi";
+
 const static char _IpiProduct[] = "IPIV41";
 
 const static char _evidenceFileName[] = "evidence.yml";

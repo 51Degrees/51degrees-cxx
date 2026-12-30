@@ -22,10 +22,10 @@
 
 #include "pch.h"
 #include "Base.hpp"
+#include "PoolWaits.hpp"
 #include <stdio.h>
 #include <sys/stat.h>
 #include <atomic>
-#include <chrono>
 #include <thread>
 #include <vector>
 
@@ -34,9 +34,6 @@
 #include "../../src/common/threading.h"
 
 // Note: fiftyone.h short names can't be used as conflicts with Pool class.
-
-// Time the only item stays in use while another thread waits for it.
-static const int waitMilliseconds = 100;
 
 // Items shared by more threads than there are items, and the gets each
 // thread makes.
@@ -77,6 +74,8 @@ protected:
 		for (int i = 0; i < maxConcurrency; i++) {
 			resources[i].isSet = false;
 		}
+		// The clean-up frees the pool even if a test ends before setting it up.
+		fiftyoneDegreesPoolReset(&pool);
 		Base::SetUp();
 	}
 
@@ -316,6 +315,9 @@ TEST_F(Pool, PoolGetMultiple) {
  * releases take A and B, release X and A, and leave the head as A, then X,
  * with B in use. 65536 changes in all are made, which is when a 16 bit count
  * of changes comes back to the value it started at.
+ *
+ * A build without threads keeps no count of changes, so there the head is only
+ * checked to give the right items.
  */
 TEST_F(Pool, PoolHeadChangesAfterManyGetsAndReleases) {
 	// Arrange
@@ -354,9 +356,13 @@ TEST_F(Pool, PoolHeadChangesAfterManyGetsAndReleases) {
 	// Assert
 	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
 	EXPECT_EQ(65536, changes);
-	EXPECT_NE(before, (long long)pool.head.exchange) <<
-		"The head is the same as before the stack changed, so a get that "
-		"read it before would take B, which is in use, as the next head.";
+	// Without threads nothing else can change the stack, so its changes aren't
+	// counted.
+	if (fiftyoneDegreesThreadingGetIsThreadSafe()) {
+		EXPECT_NE(before, (long long)pool.head.exchange) <<
+			"The head is the same as before the stack changed, so a get that "
+			"read it before would take B, which is in use, as the next head.";
+	}
 
 	// The stack is A then X, so the next two gets return those and not B.
 	fiftyoneDegreesPoolItem* first =
@@ -412,7 +418,8 @@ TEST_F(Pool, PoolGetWaitsForRelease) {
 	// Act
 	std::atomic<void*> taken(nullptr);
 	std::atomic<bool> failed(false);
-	std::thread waiter([this, &taken, &failed]() {
+	std::atomic<int> ended(0);
+	std::thread waiter([this, &taken, &failed, &ended]() {
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
 		fiftyoneDegreesPoolItem* waited = fiftyoneDegreesPoolItemGet(
 			&pool,
@@ -422,8 +429,12 @@ TEST_F(Pool, PoolGetWaitsForRelease) {
 			taken = waited->resource;
 			fiftyoneDegreesPoolItemRelease(waited);
 		}
+		ended++;
 	});
-	std::this_thread::sleep_for(std::chrono::milliseconds(waitMilliseconds));
+	// The item is held until the thread waits for it, or ends without waiting,
+	// which the checks below then fail.
+	EXPECT_TRUE(untilPoolWait(&pool, 0, ended, 1)) <<
+		"The pool didn't count a thread that waits.";
 	const bool takenWhileInUse = taken.load() != nullptr;
 	void* const released = item->resource;
 	fiftyoneDegreesPoolItemRelease(item);
@@ -443,10 +454,6 @@ TEST_F(Pool, PoolGetWaitsForRelease) {
  * report a failure.
  */
 TEST_F(Pool, PoolGetMoreThreadsThanItems) {
-	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
-		return;
-	}
-
 	// Arrange
 	testResourceCounter counter;
 	counter.count = 0;
@@ -460,6 +467,9 @@ TEST_F(Pool, PoolGetMoreThreadsThanItems) {
 		freeResource,
 		exception);
 	ASSERT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		return;
+	}
 	std::atomic<int> holding(0);
 	std::atomic<int> mostHolding(0);
 	std::atomic<int> failures(0);

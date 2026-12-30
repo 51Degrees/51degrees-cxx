@@ -267,8 +267,11 @@ StatusCode fiftyoneDegreesYamlFileIterateWithLimit(
 					// If the value opened with a single quote and the last
 					// character is also a single quote then remove the
 					// trailing quote (the opening one was skipped while
-					// reading).
+					// reading). A value that is only the opening quote is
+					// empty, and has no last character.
 					if (fileState.quote > 0 &&
+						pairState.current >
+							(char*)getCurrentPair(&pairState)->value &&
 						*(pairState.current - 1) == '\'') {
 						pairState.current--;
 					}

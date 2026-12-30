@@ -591,10 +591,7 @@ protected:
 		copyPath = std::string("ipi-first-read-rule-") +
 			::testing::UnitTest::GetInstance()->current_test_info()->name() +
 			".ipi";
-		std::filesystem::copy_file(
-			smallFilePath,
-			copyPath,
-			std::filesystem::copy_options::overwrite_existing);
+		copyDataFile(smallFilePath, copyPath);
 		fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiLowMemoryConfig;
 		config.properties.loaded = true;
 		config.values.loaded = true;
@@ -754,7 +751,11 @@ protected:
 				}
 			});
 		}
-		for (int r = 0; r < reloadsWhileReading; r++) {
+		// Reloads until a lookup has ended too, however long the threads take
+		// to start.
+		for (int r = 0;
+			r < reloadsWhileReading || (detections == 0 && failures == 0);
+			r++) {
 			reload(m, r % 2 == 0 ? renamed : good);
 			std::this_thread::sleep_for(
 				std::chrono::milliseconds(reloadPauseMilliseconds));
@@ -1318,6 +1319,9 @@ TEST_F(IpiFirstReadRuleTests, Reload_NamedPropertyMissing_ProcessSkipsIt) {
  * neither fail a read nor crash, with no properties named.
  */
 TEST_F(IpiFirstReadRuleTests, NoneNamed_ReloadWhileReading_IsSafe) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	expectReloadsWhileReadingSafe(false);
 }
 
@@ -1325,5 +1329,8 @@ TEST_F(IpiFirstReadRuleTests, NoneNamed_ReloadWhileReading_IsSafe) {
  * The same with properties named.
  */
 TEST_F(IpiFirstReadRuleTests, Named_ReloadWhileReading_IsSafe) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	expectReloadsWhileReadingSafe(true);
 }

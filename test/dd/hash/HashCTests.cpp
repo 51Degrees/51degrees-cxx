@@ -1297,12 +1297,8 @@ TEST_F(HashCOverridesTests, OverrideListIsSizedFromTheDataSet) {
 	EXCEPTION_CREATE;
 	uint32_t overridableCount = (uint32_t)getOverridableNames().size();
 	if (overridableCount < 2) {
-		// The Visual Studio test project builds against a googletest that
-		// has no skip, so the test reports why it checked nothing and
-		// returns.
-		SUCCEED() << "The data file offers fewer than two properties that "
-			"evidence can override, so there is nothing to check.\n";
-		return;
+		GTEST_SKIP() << "The data file offers fewer than two properties that "
+			"evidence can override, so there is nothing to check.";
 	}
 
 	// One item of evidence, fewer than the properties the data set lets
@@ -1390,10 +1386,9 @@ TEST_F(HashCOverridesTests, EveryValueTheEvidenceCarriesIsApplied) {
 	EXCEPTION_CREATE;
 	vector<string> names = getOverridableNamesNotEmptied();
 	if (names.empty()) {
-		SUCCEED() << "The data file offers no properties that evidence can "
+		GTEST_SKIP() << "The data file offers no properties that evidence can "
 			"override without the engine emptying them again, so there is "
-			"nothing to check.\n";
-		return;
+			"nothing to check.";
 	}
 
 	// One item of evidence for the User-Agent and one for each property the
@@ -1897,6 +1892,101 @@ TEST_F(HashSpecialEvidencePrecedenceTests, QueryGhevBeatsCookieSua) {
 		"51D_StructuredUserAgent", windows10Sua);
 }
 
+// The high entropy values of a device with a model of the length given, encoded
+// in base64. The platform version, 15.0.0, is after the model.
+static string ghevWithModel(size_t modelLength) {
+	const string json =
+		"{\"brands\":[{\"brand\":\"Chromium\",\"version\":\"152\"},"
+		"{\"brand\":\"Google Chrome\",\"version\":\"152\"}],"
+		"\"fullVersionList\":[{\"brand\":\"Chromium\",\"version\":"
+		"\"152.0.7258.66\"},{\"brand\":\"Google Chrome\",\"version\":"
+		"\"152.0.7258.66\"}],\"mobile\":false,\"model\":\"" +
+		string(modelLength, 'M') +
+		"\",\"platform\":\"Windows\",\"platformVersion\":\"15.0.0\"}";
+	const char *digits =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	string encoded;
+	for (size_t i = 0; i < json.size(); i += 3) {
+		const size_t left = json.size() - i;
+		const uint32_t bytes =
+			((uint32_t)(unsigned char)json[i] << 16) |
+			(left > 1 ? (uint32_t)(unsigned char)json[i + 1] << 8 : 0) |
+			(left > 2 ? (uint32_t)(unsigned char)json[i + 2] : 0);
+		encoded += digits[bytes >> 18];
+		encoded += digits[(bytes >> 12) & 63];
+		encoded += left > 1 ? digits[(bytes >> 6) & 63] : '=';
+		encoded += left > 2 ? digits[bytes & 63] : '=';
+	}
+	return encoded;
+}
+
+// The headers that high entropy values are turned into are used as far as the
+// working memory has room for them. The platform version comes last, so it's
+// left out of every value from the first that is too long.
+TEST_F(HashSpecialEvidencePrecedenceTests, GhevOfAnyLength) {
+	ASSERT_NE(windows11Version, platformVersion({}));
+	int used = 0;
+	int leftOut = 0;
+	for (size_t length = 0; length <= 900; length++) {
+		const string ghev = ghevWithModel(length);
+		for (EvidencePrefix prefix : {
+			FIFTYONE_DEGREES_EVIDENCE_QUERY,
+			FIFTYONE_DEGREES_EVIDENCE_COOKIE }) {
+			const string version = platformVersion({ {
+				prefix, "51D_GetHighEntropyValues", ghev.c_str() } });
+			// Once one length is too long, so is every longer one.
+			if (version == windows11Version) {
+				ASSERT_EQ(0, leftOut) <<
+					"Model of " << length << " characters";
+				used++;
+			}
+			else {
+				leftOut++;
+			}
+		}
+	}
+	EXPECT_GT(used, 0);
+	EXPECT_GT(leftOut, 0);
+}
+
+// A header that the request sent is used where the one from the high entropy
+// values is left out.
+TEST_F(HashSpecialEvidencePrecedenceTests, LongGhevLeavesTheHeaders) {
+	const string ghev = ghevWithModel(400);
+	const Item item = {
+		FIFTYONE_DEGREES_EVIDENCE_QUERY,
+		"51D_GetHighEntropyValues",
+		ghev.c_str() };
+	const vector<Item> sent = {
+		{ FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+			"Sec-CH-UA-Platform", "\"Windows\"" },
+		{ FIFTYONE_DEGREES_EVIDENCE_HTTP_HEADER_STRING,
+			"Sec-CH-UA-Platform-Version", "\"15.0.0\"" } };
+	ASSERT_NE(windows11Version, platformVersion({ item })) <<
+		"The high entropy values should be too long for this test to show "
+		"anything.";
+	ASSERT_EQ(windows11Version, platformVersion(sent));
+	EXPECT_EQ(windows11Version, platformVersion({ sent[0], sent[1], item }));
+	EXPECT_EQ(windows11Version, platformVersion({ item, sent[0], sent[1] }));
+}
+
+// A value can repeat a header any number of times, and the last is used.
+TEST_F(HashSpecialEvidencePrecedenceTests, SuaThatRepeatsAHeader) {
+	for (int repeats : { 1, 13, 14, 15, 16, 17, 40 }) {
+		string sua = "{";
+		for (int i = 0; i < repeats; i++) {
+			sua += "\"mobile\":0,";
+		}
+		sua += "\"platform\":{\"brand\":\"Windows\",\"version\":[\"10\","
+			"\"0\",\"0\"]},\"platform\":{\"brand\":\"Windows\","
+			"\"version\":[\"14\",\"0\",\"0\"]}}";
+		EXPECT_EQ(windows11Version, platformVersion({ {
+			FIFTYONE_DEGREES_EVIDENCE_QUERY,
+			"51D_StructuredUserAgent",
+			sua.c_str() } })) << repeats << " repeats";
+	}
+}
+
 TEST_F(HashSpecialEvidencePrecedenceTests, CookieGhevUsedAlone) {
 	EXPECT_EQ(windows11Version, platformVersion({ {
 		FIFTYONE_DEGREES_EVIDENCE_COOKIE,
@@ -1929,6 +2019,70 @@ TEST_F(HashSpecialEvidencePrecedenceTests, InvalidQueryGhevLeavesTheCookie) {
 		"Invalid query added before the cookie, the cookie should be used.\n";
 	EXPECT_EQ(windows11Version, platformVersion({ cookie, query })) <<
 		"Cookie added before the invalid query, the cookie should be used.\n";
+}
+
+// A query value that is too long to use whole leaves a cookie value that isn't,
+// whichever order the two were added in.
+TEST_F(HashSpecialEvidencePrecedenceTests, LongQueryGhevLeavesTheCookie) {
+	const string ghev = ghevWithModel(400);
+	const Item query = {
+		FIFTYONE_DEGREES_EVIDENCE_QUERY,
+		"51D_GetHighEntropyValues",
+		ghev.c_str() };
+	const Item cookie = {
+		FIFTYONE_DEGREES_EVIDENCE_COOKIE,
+		"51D_GetHighEntropyValues",
+		windows11Ghev };
+	ASSERT_NE(windows11Version, platformVersion({ query }));
+	ASSERT_EQ(windows11Version, platformVersion({ cookie }));
+	EXPECT_EQ(windows11Version, platformVersion({ query, cookie }));
+	EXPECT_EQ(windows11Version, platformVersion({ cookie, query }));
+}
+
+// The same for a query value that can only be read in part. It's used if no
+// other value can be read whole, and nothing of the other is used with it.
+TEST_F(HashSpecialEvidencePrecedenceTests, PartQuerySuaLeavesTheCookie) {
+	const Item query = {
+		FIFTYONE_DEGREES_EVIDENCE_QUERY,
+		"51D_StructuredUserAgent",
+		"{\"platform\":{\"brand\":\"Windows\",\"version\":[\"14\",\"0\","
+		"\"0\"]},\"mobile\":x" };
+	const Item whole = {
+		FIFTYONE_DEGREES_EVIDENCE_COOKIE,
+		"51D_StructuredUserAgent",
+		windows10Sua };
+	const Item part = {
+		FIFTYONE_DEGREES_EVIDENCE_COOKIE,
+		"51D_StructuredUserAgent",
+		"{\"platform\":{\"brand\":\"Windows\",\"version\":[\"10\",\"0\","
+		"\"0\"]},\"mobile\":x" };
+	const string cookieVersion = platformVersion({ whole });
+	ASSERT_EQ(windows11Version, platformVersion({ query }));
+	ASSERT_NE(windows11Version, cookieVersion);
+	ASSERT_NE(windows11Version, platformVersion({ part }));
+	EXPECT_EQ(cookieVersion, platformVersion({ query, whole }));
+	EXPECT_EQ(cookieVersion, platformVersion({ whole, query }));
+	EXPECT_EQ(windows11Version, platformVersion({ query, part }));
+	EXPECT_EQ(windows11Version, platformVersion({ part, query }));
+}
+
+// A query value with no room for any of its headers leaves a cookie value that
+// gives one, even though that can only be read in part.
+TEST_F(HashSpecialEvidencePrecedenceTests, QueryWithNoRoomLeavesAPartCookie) {
+	const string sua = "{\"model\":\"" + string(2000, 'A') + "\"}";
+	const Item query = {
+		FIFTYONE_DEGREES_EVIDENCE_QUERY,
+		"51D_StructuredUserAgent",
+		sua.c_str() };
+	const Item part = {
+		FIFTYONE_DEGREES_EVIDENCE_COOKIE,
+		"51D_StructuredUserAgent",
+		"{\"platform\":{\"brand\":\"Windows\",\"version\":[\"14\",\"0\","
+		"\"0\"]},\"mobile\":x" };
+	ASSERT_NE(windows11Version, platformVersion({ query }));
+	ASSERT_EQ(windows11Version, platformVersion({ part }));
+	EXPECT_EQ(windows11Version, platformVersion({ query, part }));
+	EXPECT_EQ(windows11Version, platformVersion({ part, query }));
 }
 
 TEST_F(HashSpecialEvidencePrecedenceTests, InvalidQuerySuaLeavesTheCookie) {

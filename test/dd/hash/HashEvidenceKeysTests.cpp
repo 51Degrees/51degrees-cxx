@@ -693,9 +693,10 @@ TEST_F(HashEvidenceKeysTests, Refresh_WhileKeysAreRead_LeavesEachListValid) {
 	EngineHash engine(lite, &config, &properties);
 	std::atomic<bool> refreshing(true);
 	std::atomic<size_t> totalLength(0);
+	std::atomic<int> listsRead(0);
 	vector<std::thread> readers;
 	for (int i = 0; i < readerCount; i++) {
-		readers.emplace_back([&engine, &refreshing, &totalLength]() {
+		readers.emplace_back([&engine, &refreshing, &totalLength, &listsRead]() {
 			size_t length = 0;
 			while (refreshing.load()) {
 				const vector<string> *keys = engine.getKeys();
@@ -705,11 +706,14 @@ TEST_F(HashEvidenceKeysTests, Refresh_WhileKeysAreRead_LeavesEachListValid) {
 						length += (size_t)key[c];
 					}
 				}
+				listsRead++;
 			}
 			totalLength += length;
 		});
 	}
-	for (int i = 0; i < refreshCount; i++) {
+	// Refreshes until a list has been read too, however long the threads take
+	// to start, and ends on the Lite file.
+	for (int i = 0; i < refreshCount || listsRead == 0 || i % 2 != 0; i++) {
 		engine.refreshData(((i % 2) == 0 ? tac : lite).c_str());
 	}
 	refreshing.store(false);

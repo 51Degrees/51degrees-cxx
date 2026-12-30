@@ -171,6 +171,8 @@ public:
 	IpIntelligence::ConfigIpi *config;
 protected:
 	vector<string> ipAddresses;
+	/** The name of the file they are read from. */
+	const string evidenceFile;
 	void compareResults(IpIntelligence::ResultsIpi *a, IpIntelligence::ResultsIpi *b);
 	void compareResultsAfterFailedReload(
 		IpIntelligence::ResultsIpi *a,

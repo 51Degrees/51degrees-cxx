@@ -24,14 +24,8 @@ endif()
 # Opt-in AddressSanitizer. When ON, applied to compile + link of every target
 # so library code is instrumented, not only the test binary runtime, which
 # ASAN needs to report use-after-free instead of a bare SEGV. Default OFF so
-# production package builds stay ASAN-free. Gated on CMAKE_HOST_WIN32 rather
-# than MSVC/MINGW because this runs before project() and the compiler
-# variables are not yet set.
+# production package builds stay ASAN-free.
 option(_51DEGREES_WITH_ASAN "Build with AddressSanitizer (compile + link)" OFF)
-if (_51DEGREES_WITH_ASAN AND NOT CMAKE_HOST_WIN32)
-	add_compile_options(-fsanitize=address)
-	add_link_options(-fsanitize=address)
-endif()
 
 # Opt-in ThreadSanitizer, applied in the same way. It can't be combined with
 # AddressSanitizer in one build. Debug builds count test coverage, and the
@@ -41,10 +35,6 @@ option(_51DEGREES_WITH_TSAN "Build with ThreadSanitizer (compile + link)" OFF)
 if (_51DEGREES_WITH_TSAN AND _51DEGREES_WITH_ASAN)
 	message(FATAL_ERROR
 		"_51DEGREES_WITH_TSAN and _51DEGREES_WITH_ASAN can't both be ON")
-endif()
-if (_51DEGREES_WITH_TSAN AND NOT CMAKE_HOST_WIN32)
-	add_compile_options(-fsanitize=thread -fprofile-update=atomic)
-	add_link_options(-fsanitize=thread)
 endif()
 
 include(CMakeDependentOption)
@@ -66,14 +56,24 @@ endif()
 
 project(51Degrees VERSION ${_51DEGREES_VERSION} LANGUAGES CXX C)
 
+# Settings for every target, here and for coverage below, are added to
+# CMAKE_C_FLAGS and CMAKE_CXX_FLAGS. CMake uses them to compile, to link, and in
+# its own configure checks. They also reach every target of a project that
+# includes this file. CMake 4.5 and later report add_compile_options,
+# add_link_options, and the other directory-wide commands as an author warning,
+# which stops a configure with -Werror=author. The sanitizers are not turned on
+# in a build on Windows, as MSVC doesn't take these flags.
+if (_51DEGREES_WITH_ASAN AND NOT CMAKE_HOST_WIN32)
+	string(APPEND CMAKE_C_FLAGS " -fsanitize=address")
+	string(APPEND CMAKE_CXX_FLAGS " -fsanitize=address")
+elseif (_51DEGREES_WITH_TSAN AND NOT CMAKE_HOST_WIN32)
+	string(APPEND CMAKE_C_FLAGS " -fsanitize=thread -fprofile-update=atomic")
+	string(APPEND CMAKE_CXX_FLAGS " -fsanitize=thread -fprofile-update=atomic")
+endif()
+
 # Opt-in UndefinedBehaviorSanitizer, which CI adds to the AddressSanitizer
 # build. Its first report ends the program, so the test that caused it fails
-# rather than passing with the report in its output. Its flags go in
-# CMAKE_C_FLAGS and CMAKE_CXX_FLAGS, which CMake uses to compile and to link,
-# rather than in add_compile_options. From CMake 4.5 a configure that makes
-# author warnings errors (-Werror=author) fails when a directory-wide command
-# such as add_compile_options runs, so the language packages that build this
-# file check that it gains no new one.
+# rather than passing with the report in its output.
 option(_51DEGREES_WITH_UBSAN
 	"Build with UndefinedBehaviorSanitizer (compile + link)" OFF)
 if (_51DEGREES_WITH_UBSAN AND NOT CMAKE_HOST_WIN32)
@@ -139,9 +139,14 @@ if (NOT CMAKE_BUILD_TYPE AND NOT MSVC)
 	set(CMAKE_BUILD_TYPE "Release")
 endif()
 
-# Compute is test coverage enabled
+# Compute is test coverage enabled. The counters take most of the time of a
+# build with AddressSanitizer, so only the other Debug builds have them. A GCC
+# or Clang build on a Windows host has them even when it asks for that
+# sanitizer, as it isn't turned on there. MSVC never has them.
 string(TOLOWER "${CMAKE_BUILD_TYPE}" lower_CMAKE_BUILD_TYPE)
-if (NOT MSVC AND "${lower_CMAKE_BUILD_TYPE}" STREQUAL "debug")
+if (NOT MSVC AND
+	(CMAKE_HOST_WIN32 OR NOT _51DEGREES_WITH_ASAN) AND
+	"${lower_CMAKE_BUILD_TYPE}" STREQUAL "debug")
 	set(TESTCOVERAGE_ENABLED TRUE)
 else()
 	set(TESTCOVERAGE_ENABLED FALSE)
@@ -151,7 +156,8 @@ message("-- TESTCOVERAGE_ENABLED=${TESTCOVERAGE_ENABLED}")
 # The tests run on several threads, so GCC updates the coverage counters
 # atomically. Otherwise increments are lost and gcovr reads negative counts.
 if (TESTCOVERAGE_ENABLED AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
-	add_compile_options(-fprofile-update=prefer-atomic)
+	string(APPEND CMAKE_C_FLAGS " -fprofile-update=prefer-atomic")
+	string(APPEND CMAKE_CXX_FLAGS " -fprofile-update=prefer-atomic")
 endif()
 
 if (NOT MSVC)
@@ -193,6 +199,7 @@ endif()
 if (_51DEGREES_NO_THREADING)
 	message("-- No Threading compilation (FIFTYONE_DEGREES_NO_THREADING) is enabled")
 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DFIFTYONE_DEGREES_NO_THREADING")
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DFIFTYONE_DEGREES_NO_THREADING")
 endif()
 
 if (_51DEGREES_EXCEPTIONS_DISABLED)
@@ -211,11 +218,6 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
-if (NOT MSVC)
-	include_directories(/usr/local/include)
-	link_directories(/usr/local/lib)
-endif()
-
 # BUILD_TESTING is true by default, but in some cases it is desirable to turn
 # off the common tests while keeping the product tests.
 cmake_dependent_option(_51DEGREES_COMMON_CXX_BUILD_TESTING "" ON "BUILD_TESTING" OFF)
@@ -233,15 +235,10 @@ cmake_dependent_option(_51DEGREES_BUILD_EXAMPLES
 
 if (BUILD_TESTING)
 	include(FetchContent)
-	FetchContent_Declare(googletest URL https://github.com/google/googletest/archive/58d77fa8070e8cec2dc1ed015d66b454c8d78850.zip) # release-1.12.1
+	FetchContent_Declare(googletest URL https://github.com/google/googletest/archive/063de7e9578f82b369302001269680b4b1553359.zip) # v1.18.0
 	# For Windows: Prevent overriding the parent project's compiler/linker settings
 	set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-	# googletest asks for CMake 3.5, which CMake 3.31 and later warn is
-	# deprecated. It is built with the policies of the CMake version this
-	# project asks for instead.
-	set(CMAKE_POLICY_VERSION_MINIMUM 3.24)
 	FetchContent_MakeAvailable(googletest)
-	unset(CMAKE_POLICY_VERSION_MINIMUM)
 	# googletest marks its include folders as system folders, and compilers
 	# report nothing from a system header. That hides the warnings the
 	# assertions raise on the tests' own values, such as EXPECT_EQ comparing

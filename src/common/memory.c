@@ -81,6 +81,13 @@ static long setUp = SETUP_NONE;
 #define SHARD_LOCK(s) FIFTYONE_DEGREES_MUTEX_LOCK(&state.locks[s])
 #define SHARD_UNLOCK(s) FIFTYONE_DEGREES_MUTEX_UNLOCK(&state.locks[s])
 
+/* A static variable each thread has its own copy of. */
+#ifdef _MSC_VER
+#define THREAD_LOCAL static __declspec(thread)
+#else
+#define THREAD_LOCAL static __thread
+#endif
+
 #else
 
 static long setUp = SETUP_NONE;
@@ -92,6 +99,7 @@ static long setUp = SETUP_NONE;
 #define STATE_UNLOCK()
 #define SHARD_LOCK(s)
 #define SHARD_UNLOCK(s)
+#define THREAD_LOCAL static
 
 #endif
 
@@ -134,21 +142,45 @@ static long setUp = SETUP_NONE;
 typedef struct memory_allocation_t {
 	fiftyoneDegreesTreeNode tree; /* Tree node data structure */
 	size_t size; /* The amount of memory allocated at pointer */
+	uint64_t count; /* The id of the count the memory was added to */
 } allocation;
+
+/**
+ * A count of the memory allocated. One is shared by every thread, and a thread
+ * that measures has its own. The id is new each time the count starts again,
+ * so memory is only ever taken from the count it was added to.
+ */
+typedef struct memory_count_t {
+	uint64_t id; /* 0 until the count starts */
+	size_t allocated;
+	size_t max;
+} memoryCount;
+
+/**
+ * The measurement of one thread. They are in a list and not in the threads, so
+ * any thread can read a count that's left, or stop it.
+ */
+typedef struct memory_measurement_t {
+	uint64_t id; /* The same until the measurement stops */
+	memoryCount count; /* What the thread has counted */
+	struct memory_measurement_t *next; /* The next in the list, or NULL */
+} measurement;
 
 typedef struct memory_allocation_tree_t {
 	fiftyoneDegreesTreeRoot roots[FIFTYONE_DEGREES_MEMORY_TRACKER_SHARDS];
 #ifndef FIFTYONE_DEGREES_NO_THREADING
 	fiftyoneDegreesMutex locks[FIFTYONE_DEGREES_MEMORY_TRACKER_SHARDS];
 	fiftyoneDegreesMutex lock;
-	bool measuring; /* True while one thread measures what it allocates */
-	FIFTYONE_DEGREES_THREAD_ID measurer; /* The thread that measures */
 #endif
-	size_t allocated;
-	size_t max;
+	measurement *measurements; /* One for each thread that measures */
+	uint64_t lastId; /* The last id given to a count or a measurement */
+	memoryCount shared; /* The count for every thread, while none measures */
 } allocationTree;
 
 static allocationTree state;
+
+/* The id of the measurement this thread started and hasn't stopped, or 0. */
+THREAD_LOCAL uint64_t threadMeasurement = 0;
 
 bool fiftyoneDegreesMemoryAdvance(
 	fiftyoneDegreesMemoryReader *reader,
@@ -156,10 +188,11 @@ bool fiftyoneDegreesMemoryAdvance(
 	if (reader == NULL || reader->current == NULL) {
 		return false;
 	}
-	reader->current += advanceBy;
-	if (reader->current > reader->lastByte) {
+	if (reader->current > reader->lastByte ||
+		advanceBy > (size_t)(reader->lastByte - reader->current)) {
 		return false;
 	}
+	reader->current += advanceBy;
 	return true;
 }
 
@@ -203,6 +236,16 @@ static int64_t getKeyFromPointer(void *pointer) {
 }
 
 /**
+ * Starts the count again from nothing, with a new id. The caller holds the
+ * state lock, or is setting up.
+ */
+static void startCount(memoryCount *count) {
+	count->id = ++state.lastId;
+	count->allocated = 0;
+	count->max = 0;
+}
+
+/**
  * Creates the tracker's locks and trees the first time any thread needs
  * them. A thread that finds another setting up waits for it, which takes
  * only as long as creating the locks.
@@ -222,6 +265,7 @@ static void ensureSetUp() {
 #ifndef FIFTYONE_DEGREES_NO_THREADING
 		FIFTYONE_DEGREES_MUTEX_CREATE(state.lock);
 #endif
+		startCount(&state.shared);
 		SETUP_FINISH();
 		return;
 	}
@@ -230,51 +274,110 @@ static void ensureSetUp() {
 }
 
 /**
- * True while a thread other than the calling one measures, so that the
- * calling thread's memory is left out of the measurement. The caller holds
- * the state lock.
+ * Gets the pointer in the list to the calling thread's measurement, or to the
+ * end of the list if the thread doesn't measure, or another thread has stopped
+ * its measurement. The caller holds the state lock.
  */
-static bool isOtherThreadMeasuring() {
-#ifndef FIFTYONE_DEGREES_NO_THREADING
-	return state.measuring &&
-		FIFTYONE_DEGREES_THREAD_ID_EQUAL(
-			state.measurer,
-			FIFTYONE_DEGREES_THREAD_ID_CURRENT()) == false;
-#else
-	return false;
-#endif
+static measurement** findMeasurement() {
+	measurement **found = &state.measurements;
+	while (*found != NULL && (*found)->id != threadMeasurement) {
+		found = &(*found)->next;
+	}
+	return found;
 }
 
-static void trackAllocation(void* pointer, size_t size) {
+/**
+ * True if exactly one thread measures. The caller holds the state lock.
+ */
+static bool isOneMeasuring() {
+	return state.measurements != NULL && state.measurements->next == NULL;
+}
+
+/**
+ * Gets the count to read or reset, which is the calling thread's own if it
+ * measures, or that of the thread that does if there is only one, or the
+ * shared one. The caller holds the state lock.
+ */
+static memoryCount* getCountToRead() {
+	measurement *own = *findMeasurement();
+	if (own != NULL) {
+		return &own->count;
+	}
+	return isOneMeasuring() ? &state.measurements->count : &state.shared;
+}
+
+/**
+ * Gets the count the calling thread's memory belongs to, or NULL while only
+ * other threads measure, as their measurements leave it out. The caller holds
+ * the state lock.
+ */
+static memoryCount* getCount() {
+	measurement *own = *findMeasurement();
+	if (own != NULL) {
+		return &own->count;
+	}
+	return state.measurements != NULL ? NULL : &state.shared;
+}
+
+/**
+ * Gets the id of the count the calling thread's memory belongs to, or 0 if it
+ * isn't counted. Read before the memory is allocated, so that an allocation
+ * that is still running when a count starts is left out of it.
+ */
+static uint64_t getCountId() {
+	memoryCount *count;
+	uint64_t id;
+	ensureSetUp();
+	STATE_LOCK();
+	count = getCount();
+	id = count == NULL ? 0 : count->id;
+	STATE_UNLOCK();
+	return id;
+}
+
+/**
+ * Adds the memory at pointer to the count with the id, and records it. Does
+ * neither if that count has ended or the id is 0. Returns false if there is no
+ * memory for the record, and then counts nothing, so the caller frees the
+ * memory and returns none, as an allocation with no memory does.
+ */
+static bool trackAllocation(void* pointer, size_t size, uint64_t id) {
 	allocation *record, *stale;
+	memoryCount *count;
 	int shard;
 
-	if (pointer == NULL) {
-		return;
+	if (pointer == NULL || id == 0) {
+		return true;
 	}
 
-	// Check and count under one lock, so a measurement can't start or stop
-	// between them. Memory allocated while another thread measures is not
-	// recorded, so its free is not counted either.
-	STATE_LOCK();
-	if (isOtherThreadMeasuring()) {
-		STATE_UNLOCK();
-		return;
+	// Create a new tree node to record the allocation. It is made before the
+	// lock, so it's freed again if the count turns out to have ended.
+	record = (allocation*)malloc(sizeof(allocation));
+	if (record == NULL) {
+		return false;
 	}
-	state.allocated += size;
-	if (state.allocated > state.max) {
-		state.max = state.allocated;
+
+	// Check and count under one lock, so a count can't end between them.
+	// Memory that isn't counted is not recorded, so its free is not either.
+	STATE_LOCK();
+	count = getCount();
+	if (count == NULL || count->id != id) {
+		STATE_UNLOCK();
+		free(record);
+		return true;
+	}
+	count->allocated += size;
+	if (count->allocated > count->max) {
+		count->max = count->allocated;
 	}
 	STATE_UNLOCK();
 
-	// Create a new tree node to record the allocation.
-	record = (allocation*)malloc(sizeof(allocation));
 	shard = getShardFromPointer(pointer);
-	assert(record != NULL);
 	assert(shard < FIFTYONE_DEGREES_MEMORY_TRACKER_SHARDS);
 	fiftyoneDegreesTreeNodeInit(&record->tree, &state.roots[shard]);
 	record->tree.key = getKeyFromPointer(pointer);
 	record->size = size;
+	record->count = id;
 
 	// A record for the same address is left from memory the standard free
 	// released after tracking ended, as the address is live again. It is
@@ -289,12 +392,15 @@ static void trackAllocation(void* pointer, size_t size) {
 	fiftyoneDegreesTreeInsert(&record->tree);
 	SHARD_UNLOCK(shard);
 	free(stale);
+	return true;
 }
 
 static void untrackAllocation(void *pointer) {
 	size_t size;
+	uint64_t id;
 	int shard;
 	allocation* record;
+	memoryCount* count;
 
 	// The standard free accepts a null pointer, and the API relies on that
 	// throughout its clean up paths, so the tracking free must accept one
@@ -318,15 +424,17 @@ static void untrackAllocation(void *pointer) {
 		return;
 	}
 	size = record->size;
+	id = record->count;
 	fiftyoneDegreesTreeDelete(&record->tree);
 	SHARD_UNLOCK(shard);
 	free(record);
 
-	// Memory another thread frees while one thread measures was allocated
-	// before the measurement started, so it is not taken from the count.
+	// Only taken from the count it was added to, which may have ended, or
+	// belong to another thread that measures.
 	STATE_LOCK();
-	if (isOtherThreadMeasuring() == false) {
-		state.allocated -= size;
+	count = getCount();
+	if (count != NULL && count->id == id) {
+		count->allocated -= size;
 	}
 	STATE_UNLOCK();
 }
@@ -334,18 +442,22 @@ static void untrackAllocation(void *pointer) {
 void* fiftyoneDegreesMemoryTrackingMallocAligned(
 	int alignment,
 	size_t size) {
-	void* pointer;
-	ensureSetUp();
-	pointer = MemoryStandardMallocAligned(alignment, size);
-	trackAllocation(pointer, size + size % alignment);
+	uint64_t id = getCountId();
+	void* pointer = MemoryStandardMallocAligned(alignment, size);
+	if (trackAllocation(pointer, size + size % alignment, id) == false) {
+		MemoryStandardFreeAligned(pointer);
+		return NULL;
+	}
 	return pointer;
 }
 
 void* fiftyoneDegreesMemoryTrackingMalloc(size_t size) {
-	void* pointer;
-	ensureSetUp();
-	pointer = MemoryStandardMalloc(size);
-	trackAllocation(pointer, size);
+	uint64_t id = getCountId();
+	void* pointer = MemoryStandardMalloc(size);
+	if (trackAllocation(pointer, size, id) == false) {
+		MemoryStandardFree(pointer);
+		return NULL;
+	}
 	return pointer;
 }
 
@@ -377,7 +489,7 @@ size_t fiftyoneDegreesMemoryTrackingGetMax() {
 	size_t max;
 	ensureSetUp();
 	STATE_LOCK();
-	max = state.max;
+	max = getCountToRead()->max;
 	STATE_UNLOCK();
 	return max;
 }
@@ -386,7 +498,7 @@ size_t fiftyoneDegreesMemoryTrackingGetAllocated() {
 	size_t allocated;
 	ensureSetUp();
 	STATE_LOCK();
-	allocated = state.allocated;
+	allocated = getCountToRead()->allocated;
 	STATE_UNLOCK();
 	return allocated;
 }
@@ -394,48 +506,87 @@ size_t fiftyoneDegreesMemoryTrackingGetAllocated() {
 void fiftyoneDegreesMemoryTrackingReset() {
 	ensureSetUp();
 	STATE_LOCK();
-	state.allocated = 0;
-	state.max = 0;
+	startCount(getCountToRead());
 	STATE_UNLOCK();
 }
 
 void fiftyoneDegreesSetUpMemoryTracking() {
 	fiftyoneDegreesMemoryTrackingReset();
+	STATE_LOCK();
 	WRITE_TRACKING_FUNCTIONS();
+	STATE_UNLOCK();
 }
 
 size_t fiftyoneDegreesUnsetMemoryTracking() {
 	size_t memAlloced = MemoryTrackingGetAllocated();
-	WRITE_STANDARD_FUNCTIONS();
+	STATE_LOCK();
+	// A thread that measures still needs the tracking functions, and points
+	// them back when it stops.
+	if (state.measurements == NULL) {
+		WRITE_STANDARD_FUNCTIONS();
+	}
+	STATE_UNLOCK();
 	fiftyoneDegreesMemoryTrackingReset();
 	return memAlloced;
 }
 
-void fiftyoneDegreesMemoryTrackingStartMeasuring() {
+void (FIFTYONE_DEGREES_CALL_CONV
+	*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void) = NULL;
+
+bool fiftyoneDegreesMemoryTrackingStartMeasuring() {
+	measurement *own;
 	ensureSetUp();
-	// The counts are reset in the same section that starts the measurement,
-	// so no other thread's allocation is counted in between.
 	STATE_LOCK();
-	state.allocated = 0;
-	state.max = 0;
-#ifndef FIFTYONE_DEGREES_NO_THREADING
-	state.measurer = FIFTYONE_DEGREES_THREAD_ID_CURRENT();
-	state.measuring = true;
-#endif
-	STATE_UNLOCK();
+	own = *findMeasurement();
+	if (own == NULL) {
+		// The thread takes a new id even with no memory for its own count, so
+		// that a stop it calls next finds no measurement and ends no other
+		// thread's.
+		threadMeasurement = ++state.lastId;
+		own = (measurement*)malloc(sizeof(measurement));
+		if (own == NULL) {
+			// Nothing starts. The counts and the allocation functions are as
+			// they were, so any other thread's measurement goes on.
+			STATE_UNLOCK();
+			return false;
+		}
+		own->id = threadMeasurement;
+		own->next = state.measurements;
+		state.measurements = own;
+	}
+	startCount(&own->count);
+	startCount(&state.shared);
 	WRITE_TRACKING_FUNCTIONS();
+	STATE_UNLOCK();
+	if (fiftyoneDegreesMemoryTrackingMeasuringStarted != NULL) {
+		fiftyoneDegreesMemoryTrackingMeasuringStarted();
+	}
+	return true;
 }
 
 void fiftyoneDegreesMemoryTrackingStopMeasuring() {
-	WRITE_STANDARD_FUNCTIONS();
+	measurement **found, *ended;
 	ensureSetUp();
 	STATE_LOCK();
-#ifndef FIFTYONE_DEGREES_NO_THREADING
-	state.measuring = false;
-#endif
-	state.allocated = 0;
-	state.max = 0;
+	found = findMeasurement();
+	if (threadMeasurement == 0 && isOneMeasuring()) {
+		// The only measurement ends, whichever thread stops it. A thread whose
+		// own was stopped already ends no other.
+		found = &state.measurements;
+	}
+	threadMeasurement = 0;
+	ended = *found;
+	if (ended != NULL) {
+		*found = ended->next;
+	}
+	startCount(&state.shared);
+	// Any other thread that measures still needs the tracking functions, so
+	// the last one to stop points them back.
+	if (state.measurements == NULL) {
+		WRITE_STANDARD_FUNCTIONS();
+	}
 	STATE_UNLOCK();
+	free(ended);
 }
 
 #ifdef FIFTYONE_DEGREES_MEMORY_TRACK_ENABLED

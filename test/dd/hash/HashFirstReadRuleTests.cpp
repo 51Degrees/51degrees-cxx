@@ -571,10 +571,7 @@ protected:
 		copyPath = std::string("hash-first-read-") +
 			::testing::UnitTest::GetInstance()->current_test_info()->name() +
 			".hash";
-		std::filesystem::copy_file(
-			dataFilePath,
-			copyPath,
-			std::filesystem::copy_options::overwrite_existing);
+		copyDataFile(dataFilePath, copyPath);
 		fiftyoneDegreesConfigHash config = fiftyoneDegreesHashLowMemoryConfig;
 		config.strings.loaded = true;
 		config.components.loaded = true;
@@ -745,7 +742,11 @@ protected:
 				}
 			});
 		}
-		for (int r = 0; r < reloadsWhileReading; r++) {
+		// Reloads until a detection has ended too, however long the threads
+		// take to start.
+		for (int r = 0;
+			r < reloadsWhileReading || (detections == 0 && failures == 0);
+			r++) {
 			reload(m, r % 2 == 0 ? renamed : good);
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}
@@ -1382,6 +1383,9 @@ TEST_F(HashFirstReadRuleTests, Reload_NamedPropertyMissing_ProcessSkipsIt) {
  * neither fail a read nor crash, with no properties named.
  */
 TEST_F(HashFirstReadRuleTests, NoneNamed_ReloadWhileReading_IsSafe) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}
@@ -1392,6 +1396,9 @@ TEST_F(HashFirstReadRuleTests, NoneNamed_ReloadWhileReading_IsSafe) {
  * The same with properties named.
  */
 TEST_F(HashFirstReadRuleTests, Named_ReloadWhileReading_IsSafe) {
+	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
+		GTEST_SKIP() << "Built without threading.";
+	}
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}

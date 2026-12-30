@@ -59,8 +59,9 @@ FIFTYONE_DEGREES_COMMON_CXX_BEGIN
             char buffer[REASONABLE_WKT_STRING_LENGTH];
             StringBuilder builder = { buffer, REASONABLE_WKT_STRING_LENGTH, NULL, 0, 0, false };
             StringBuilderInit(&builder);
-            WriteWkbAsWktToStringBuilder(
+            WriteWkbOfSizeAsWktToStringBuilder(
                 wkbBytes,
+                wkbString->size,
                 reductionMode,
                 decimalPlaces,
                 &builder,
@@ -82,8 +83,9 @@ FIFTYONE_DEGREES_COMMON_CXX_BEGIN
             const std::unique_ptr<char[]> buffer = std::make_unique<char[]>(requiredSize);
             StringBuilder builder = { buffer.get(), requiredSize, NULL, 0, 0, false };
             StringBuilderInit(&builder);
-            WriteWkbAsWktToStringBuilder(
+            WriteWkbOfSizeAsWktToStringBuilder(
                 wkbBytes,
+                wkbString->size,
                 reductionMode,
                 decimalPlaces,
                 &builder,

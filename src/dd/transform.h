@@ -67,8 +67,17 @@
  *
  * Both styles use an externally preallocated memory buffer to write the formed
  * http header values to. The output callback or headermap will have pointers to
- * the null-terminated strings stored in that buffer.  Thus the buffer should
- * outlive the last output evidence use.
+ * the strings stored in that buffer.  Thus the buffer should outlive the last
+ * output evidence use. The strings aren't null-terminated, so use the length of
+ * each. The header names are constants, and take no room in the buffer.
+ *
+ * The buffer must not be NULL, even to find the length needed.
+ *
+ * The GHEV routines for base64 also decode the JSON into the buffer, and read
+ * no header until all of it fits. If it doesn't fit, there are no iterations,
+ * the callback isn't called, and `written` is the length the decoded JSON needs.
+ * The header values need more, so call again with a longer buffer for as long as
+ * `bufferTooSmall` is set.
  */
 
 /**
@@ -115,7 +124,7 @@ EXTERNAL typedef bool (*fiftyoneDegreesTransformCallback)
  * header representation.
  * @param json a JSON string with the getHighEntropyValue() API result
  * @param buffer preallocated working memory buffer used to store the converted
- * HTTP header names and values. The lifetime of this buffer is managed by the
+ * HTTP header values. The lifetime of this buffer is managed by the
  * caller
  * @param length length of the buffer
  * @param exception - a constant pointer to a (preallocated) exception object
@@ -152,16 +161,16 @@ fiftyoneDegreesTransformIterateGhevFromJson
  * @param base64 a base64 encoded JSON string with the getHighEntropyValue() API
  * result
  * @param buffer preallocated working memory buffer used to store the converted
- * HTTP header names and values with a new line separator (\n) between each
- * header key-value pair. The lifetime of this buffer is managed by the caller
+ * HTTP header values. The lifetime of this buffer is managed by the caller
  * @param length length of the buffer
  * @param exception - a constant pointer to a (preallocated) exception object
  * that is filled in case any errors occurred. must be checked by the caller
  * upon routine exit. `exception.status` will be `FIFTYONE_DEGREES_STATUS_SUCCESS`
  * if the conversion was successful, or will indicate error otherwise, s.a.
  * - `FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY` if provided buffer was of
- * insufficient size, in that case the callback will still be called, but value
- * will be NULL and valueLength will indicate the length necessary to store the
+ * insufficient size. If the decoded JSON doesn't fit, the callback isn't called.
+ * If it does, the callback is called for each header, and for one that doesn't
+ * fit value will be NULL and valueLength will indicate the length to store the
  * value in the buffer - this info can be then used by the caller to allocate
  * the buffer of sufficient size and execute another call - essentially
  * resulting in a dry run before allocation...
@@ -187,8 +196,7 @@ fiftyoneDegreesTransformIterateGhevFromBase64
  * Iteratively convert device.sua JSON string to HTTP header representation.
  * @param json a JSON string with the device.sua raw representation
  * @param buffer preallocated working memory buffer used to store the converted
- * HTTP header names and values with a new line separator (\n) between each
- * header key-value pair. The lifetime of this buffer is managed by the caller
+ * HTTP header values. The lifetime of this buffer is managed by the caller
  * @param length length of the buffer
  * @param exception - a constant pointer to a (preallocated) exception object
  * that is filled in case any errors occurred. must be checked by the caller
@@ -223,8 +231,7 @@ fiftyoneDegreesTransformIterateSua
  * representation.
  * @param json a JSON string with the getHighEntropyValue() API result
  * @param buffer preallocated working memory buffer used to store the converted
- * HTTP header names and values with a new line separator (\n) between each
- * header key-value pair. The lifetime of this buffer is managed by the caller
+ * HTTP header values. The lifetime of this buffer is managed by the caller
  * @param length length of the buffer
  * @param exception - a constant pointer to a (preallocated) exception object
  * that is filled in case any errors occurred. must be checked by the caller
@@ -265,16 +272,16 @@ fiftyoneDegreesTransformGhevFromJson
  * @param base64 a base64-encoded JSON string with the getHighEntropyValue() API
  * result
  * @param buffer preallocated working memory buffer used to store the converted
- * HTTP header names and values with a new line separator (\n) between each
- * header key-value pair. The lifetime of this buffer is managed by the caller
+ * HTTP header values. The lifetime of this buffer is managed by the caller
  * @param length length of the buffer
  * @param exception - a constant pointer to a (preallocated) exception object
  * that is filled in case any errors occurred. must be checked by the caller
  * upon routine exit. `exception.status` will be `FIFTYONE_DEGREES_STATUS_SUCCESS`
  * if the conversion was successful, or will indicate error otherwise, s.a.
  * - `FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY` if provided buffer was of
- * insufficient size, in that case the callback will still be called, but value
- * will be NULL and valueLength will indicate the length necessary to store the
+ * insufficient size. If the decoded JSON doesn't fit, the callback isn't called.
+ * If it does, the callback is called for each header, and for one that doesn't
+ * fit value will be NULL and valueLength will indicate the length to store the
  * value in the buffer - this info can be then used by the caller to allocate
  * the buffer of sufficient size and execute another call - essentially
  * resulting in a dry run before allocation...
@@ -305,8 +312,7 @@ fiftyoneDegreesTransformGhevFromBase64
  * Eagerly convert device.sua JSON string to HTTP header representation.
  * @param json a raw JSON string with device.sua field contents
  * @param buffer preallocated working memory buffer used to store the converted
- * HTTP header names and values with a new line separator (\n) between each
- * header key-value pair. The lifetime of this buffer is managed by the caller
+ * HTTP header values. The lifetime of this buffer is managed by the caller
  * @param length length of the buffer
  * @param exception - a constant pointer to a (preallocated) exception object
  * that is filled in case any errors occurred. must be checked by the caller

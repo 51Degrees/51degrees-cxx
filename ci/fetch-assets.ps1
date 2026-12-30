@@ -53,14 +53,17 @@ if ($Products -contains 'dd') {
 if ($Products -contains 'ipi' -and $Depth -ne 'standard') {
     $ipIntelligenceData = "$data/ip-intelligence"
 
-    ./steps/fetch-assets.ps1 -Assets '51Degrees-EnterpriseIpiV41.ipi', '51Degrees-IPIV4AsnIpiV41.ipi'
-    # The enterprise file stands in for the lite one too.
-    New-Item -ItemType SymbolicLink -Force -Target "$PWD/assets/51Degrees-EnterpriseIpiV41.ipi" -Path "$ipIntelligenceData/51Degrees-LiteV41.ipi"
+    ./steps/fetch-assets.ps1 -Assets '51Degrees-EnterpriseIpiV41.ipi', '51Degrees-LiteIpiV41.ipi', '51Degrees-IPIV4AsnIpiV41.ipi'
+    # The shared copy names the Lite file 51Degrees-LiteIpiV41.ipi, and the
+    # tests and examples use the name the data repository unpacks it to, as
+    # in the other repositories. Off Windows, the tests that hold two copies
+    # of the data load the Lite file, because two copies of the Enterprise
+    # file need more memory than a 16 GB runner has.
+    New-Item -ItemType SymbolicLink -Force -Target "$PWD/assets/51Degrees-LiteIpiV41.ipi" -Path "$ipIntelligenceData/51Degrees-LiteV41.ipi"
     New-Item -ItemType SymbolicLink -Force -Target "$PWD/assets/51Degrees-EnterpriseIpiV41.ipi" -Path "$ipIntelligenceData/51Degrees-EnterpriseIpiV41.ipi"
     Copy-Item "assets/51Degrees-IPIV4AsnIpiV41.ipi" $ipIntelligenceData
 
-    # The Lite name already links to this file, so the examples get the same
-    # file as before.
+    # The examples read the Enterprise file through this variable.
     Set-DataFilePath '_51DEGREES_IPI_PATH' "$ipIntelligenceData/51Degrees-EnterpriseIpiV41.ipi"
 
     Write-Host "Assets: $(@(Get-ChildItem assets).Count) files"

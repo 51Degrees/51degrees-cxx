@@ -16,7 +16,7 @@ Add a name here in the same change that first reads it.
 | --- | --- | --- |
 | `_51DEGREES_DD_PATH` | The Device Detection examples, in `examples/dd/C/Hash/ExampleBase.c`, and set by `ci/fetch-assets.ps1` | The path of the Device Detection data file to use in place of the one in `data/device-detection` |
 | `_51DEGREES_IPI_PATH` | The IP Intelligence examples, in `examples/ipi/Base/ExampleBase.c`, and set by `ci/fetch-assets.ps1` | The path of the IP Intelligence data file to use in place of the one in `data/ip-intelligence` |
-| `_51DEGREES_WARNINGS_AS_ERRORS` | `cmake/warnings-as-errors.cmake`, and set to `true` by `ci/build-project.ps1`, `ci/build-package.ps1` and the examples and thread sanitizer workflows | `true`, in any case, to make the CMake option of the same name default to `ON` |
+| `_51DEGREES_WARNINGS_AS_ERRORS` | `cmake/warnings-as-errors.cmake`, and set to `true` by `ci/build-project.ps1`, `ci/build-package.ps1` and the examples, macOS, and thread sanitizer workflows | `true`, in any case, to make the CMake option of the same name default to `ON` |
 
 A data file path given as a Device Detection example's first argument comes
 before `_51DEGREES_DD_PATH`.
@@ -49,20 +49,22 @@ workflow of this repository reads a secret by name.
 | `_51DEGREES_VERSION` | The nearest version tag in a Git clone, otherwise `0.0.0` | The version the installed package reports |
 | `_51DEGREES_32BIT` | `OFF` | Builds 32 bit libraries and programs |
 | `_51DEGREES_MEMORY_ONLY` | `OFF` | Defines `FIFTYONE_DEGREES_MEMORY_ONLY` |
-| `_51DEGREES_NO_THREADING` | `OFF` | Defines `FIFTYONE_DEGREES_NO_THREADING` for C |
+| `_51DEGREES_NO_THREADING` | `OFF` | Defines `FIFTYONE_DEGREES_NO_THREADING` |
 | `_51DEGREES_EXCEPTIONS_DISABLED` | `OFF` | Defines `FIFTYONE_DEGREES_EXCEPTIONS_DISABLED` |
 | `_51DEGREES_LARGE_DATA_FILE_SUPPORT` | `OFF` | Defines `FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT` for the copy of common that Device Detection uses |
 | `_51DEGREES_REDUCED_FILE` | `OFF` | Defines `FIFTYONE_DEGREES_REDUCED_FILE` for the copy of common that Device Detection uses |
 | `_51DEGREES_WARNINGS_AS_ERRORS` | `ON` when the environment variable of the same name is `true`, otherwise `OFF` | Makes compiler warnings errors, in the libraries, examples, tools and tests, and in `test/install/examples` |
-| `_51DEGREES_WITH_ASAN` | `OFF` | Builds every target with AddressSanitizer |
-| `_51DEGREES_WITH_TSAN` | `OFF` | Builds every target with ThreadSanitizer. Can't be on with `_51DEGREES_WITH_ASAN` |
+| `_51DEGREES_WITH_ASAN` | `OFF` | On hosts other than Windows, builds every target with AddressSanitizer |
+| `_51DEGREES_WITH_TSAN` | `OFF` | On hosts other than Windows, builds every target with ThreadSanitizer. Can't be on with `_51DEGREES_WITH_ASAN` |
 | `_51DEGREES_WITH_UBSAN` | `OFF`, and `ON` in CI wherever `_51DEGREES_WITH_ASAN` is | On hosts other than Windows, builds every target with UndefinedBehaviorSanitizer, whose first report ends the program |
 | `_51DEGREES_EXPECTED_VERSION` | Empty | In `test/install`, the version the installed package must report |
 | `_51DEGREES_EXAMPLES` | Empty | In `test/install/examples`, the copy of the examples folder to build against the install |
 
 The C preprocessor macros of the libraries, which start `FIFTYONE_DEGREES_`,
 are identifiers in the code and are described in the
-[common library README](../src/common/README.md#build-options).
+[common library README](../src/common/README.md#build-options), and the
+limits of the scan filter in the
+[Device Detection README](dd/README.md#build-options).
 
 ## Names other tools define
 

@@ -472,6 +472,10 @@ static StatusCode initComponentsAvailable(
 		if (property == NULL || EXCEPTION_FAILED) {
 			return COLLECTION_FAILURE;
 		}
+		if (property->componentIndex >= dataSet->componentsList.count) {
+			COLLECTION_RELEASE(dataSet->properties, &item);
+			return CORRUPT_DATA;
+		}
 		dataSet->componentsAvailable[property->componentIndex] = true;
 		// Record the component, so that it is known without reading the
 		// property again.
@@ -835,7 +839,7 @@ static StatusCode initInMemory(
 	return initWithMemory(dataSet, &reader, exception);
 }
 
-static void initDataSet(DataSetIpi* dataSet, ConfigIpi** config) {
+static StatusCode initDataSet(DataSetIpi* dataSet, ConfigIpi** config) {
 	// If no config has been provided then use the balanced configuration.
 	if (*config == NULL) {
 		*config = &IpiBalancedConfig;
@@ -861,6 +865,9 @@ static void initDataSet(DataSetIpi* dataSet, ConfigIpi** config) {
 	DEFAULT_CONCURRENCY(copy, profileOffsets);
 	DEFAULT_CONCURRENCY(copy, propertyTypes);
 	DEFAULT_CONCURRENCY(copy, graph);
+
+	// The names are copied as well, for the same reason.
+	return DataSetCopyTempDirs(&dataSet->b.b);
 }
 
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY
@@ -1112,6 +1119,9 @@ static StatusCode heldPlanValues(
 	const uint32_t first,
 	const uint32_t count) {
 	const uint32_t valueBytes = dataSet->values->elementSize;
+	if (valueBytes < sizeof(Value)) {
+		return CORRUPT_DATA;
+	}
 	CollectionHeldRangeAdd(plan->values, &plan->valuesCount, first, first + count);
 	return CollectionHeldScan(
 		file,
@@ -1302,6 +1312,8 @@ static StatusCode heldPlanComponents(
 	const uint64_t groupsStart =
 		(uint64_t)dataSet->header.profileGroups.startPosition;
 	const uint32_t graphCount = dataSet->graphsArray->count;
+	bool plannedIds[HELD_COMPONENT_IDS];
+	memset(plannedIds, 0, sizeof(plannedIds));
 	plan->profileOffsets = (CollectionHeldRange*)Malloc(sizeof(CollectionHeldRange) * graphCount);
 	plan->profileGroups = (CollectionHeldRange*)Malloc(sizeof(CollectionHeldRange) * graphCount);
 	plan->profiles = (CollectionHeldRange*)Malloc(
@@ -1316,6 +1328,11 @@ static StatusCode heldPlanComponents(
 		if (component == NULL || dataSet->componentsAvailable[c] == false) {
 			continue;
 		}
+		// Each component has an id of its own.
+		if (plannedIds[component->componentId]) {
+			return CORRUPT_DATA;
+		}
+		plannedIds[component->componentId] = true;
 		heldProfileRun run = { UINT32_MAX, 0 };
 		for (uint32_t g = 0; g < graphCount; g++) {
 			const fiftyoneDegreesIpiCgInfo* const info =
@@ -1927,7 +1944,10 @@ static StatusCode initDataSetFromFile(
 	StatusCode status = NOT_SET;
 
 	// Common data set initialisation actions.
-	initDataSet(dataSet, &config);
+	status = initDataSet(dataSet, &config);
+	if (status != SUCCESS) {
+		return status;
+	}
 
 	// Initialise the super data set with the filename and configuration
 	// provided.
@@ -2072,8 +2092,12 @@ size_t fiftyoneDegreesIpiSizeManagerFromFile(
 	ResourceManager manager;
 	StatusCode status;
 
-	// Count the memory this thread allocates, and no other thread's.
-	MemoryTrackingStartMeasuring();
+	// Count the memory this thread allocates, and no other thread's. With no
+	// memory for the count there is no size to give.
+	if (MemoryTrackingStartMeasuring() == false) {
+		EXCEPTION_SET(INSUFFICIENT_MEMORY);
+		return 0;
+	}
 
 	// Initialise the manager with the tracking methods in use to determine
 	// the amount of memory that is allocated. The init method has freed its
@@ -2118,12 +2142,15 @@ static StatusCode initDataSetFromMemory(
 	ConfigIpi* config = (ConfigIpi*)configBase;
 
 	// Common data set initialisation actions.
-	initDataSet(dataSet, &config);
+	status = initDataSet(dataSet, &config);
 
 	// If memory is to be freed when the data set is freed then record the 
 	// pointer to the memory location for future reference.
 	if (dataSet->config.b.freeData == true) {
 		dataSet->b.b.memoryToFree = memory;
+	}
+	if (status != SUCCESS) {
+		return status;
 	}
 
 	// Missing memory cannot be read. Report it before the end of the memory
@@ -2216,8 +2243,12 @@ size_t fiftyoneDegreesIpiSizeManagerFromMemory(
 	ResourceManager manager;
 	StatusCode status;
 
-	// Count the memory this thread allocates, and no other thread's.
-	MemoryTrackingStartMeasuring();
+	// Count the memory this thread allocates, and no other thread's. With no
+	// memory for the count there is no size to give.
+	if (MemoryTrackingStartMeasuring() == false) {
+		EXCEPTION_SET(INSUFFICIENT_MEMORY);
+		return 0;
+	}
 
 	// Ensure that the memory used is not freed with the data set. A null
 	// configuration means the balanced one, as it does in initDataSet.
@@ -2740,7 +2771,8 @@ void fiftyoneDegreesResultsIpiFromIpAddress(
 	fiftyoneDegreesException* exception) {
 
 	// Make sure the input is always in the correct format
-	if (type == IP_TYPE_INVALID
+	if (ipAddress == NULL
+		|| type == IP_TYPE_INVALID
 		|| (type == IP_TYPE_IPV4
 			&& ipAddressLength < IPV4_LENGTH)
 		|| (type == IP_TYPE_IPV6
@@ -2827,7 +2859,9 @@ static bool setResultsFromEvidence(
 			if (ipAddressString != NULL &&
 				fiftyoneDegreesIpAddressParse(
 					ipAddressString,
-					ipAddressString + strlen(ipAddressString),
+					ipAddressString + EvidenceTextLength(
+						ipAddressString,
+						pair->parsedLength),
 					&ipAddress)) {
 				// Configure the next result in the array of results.
 				addResultsFromIpAddressNoChecks(
@@ -2922,7 +2956,9 @@ static bool addWeightedValue(
 				results->values.capacity
 				* FIFTYONE_DEGREES_WEIGHTED_ITEM_LIST_RESIZE_FACTOR,
 				exception);
-			if (EXCEPTION_FAILED) {
+			// The capacity shows a failure when there is no exception.
+			if (results->values.count >= results->values.capacity ||
+				EXCEPTION_FAILED) {
 				COLLECTION_RELEASE(dataSet->values, item);
 				return false;
 			}
@@ -2996,7 +3032,6 @@ static uint32_t addValuesFromProfile(
 		&state,
 		addWeightedValueWithState,
 		exception);
-	EXCEPTION_THROW;
 
 	// The count of values should always be lower or the same as the profile
 	// count. i.e. there can never be more values counted than there are values
@@ -3573,6 +3608,8 @@ static bool resultsIpiGetHasValues(
 		availableIndex);
 
 	if (propertyIndex >= 0) {
+		// The check above might still hold the property.
+		resultsIpiRelease(results);
 		Property *property = PropertyGet(
 			dataSet->properties,
 			(uint32_t)propertyIndex,
@@ -3685,7 +3722,7 @@ static void pushValues(
 	const uint8_t decimalPlaces,
 	Exception * const exception) {
 
-	const size_t sepLen = strlen(separator);
+	const size_t sepLen = separator == NULL ? 0 : strlen(separator);
 
 	// Loop through the values adding them to the string buffer.
 	for (uint32_t i = 0; i < count;  i++) {

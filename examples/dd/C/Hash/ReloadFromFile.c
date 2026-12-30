@@ -288,11 +288,9 @@ static void run(
 	if (ThreadingGetIsThreadSafe()) {
 		printf("** Multi Threaded Reload Example **\r\n");
 		startThreads(&state);
-		// The threads increment the count as it is read here, so it is
-		// read atomically: compare and exchange 0 for 0 returns the
-		// count and leaves it as it is.
-		while (INTERLOCK_EXCHANGE(state.threadsFinished, 0, 0) <
-			THREAD_COUNT) {
+		// Reload before looking at the count, so there is always at least one
+		// reload, even if the threads finish first.
+		do {
 			status = HashReloadManagerFromOriginalFile(
 				manager,
 				exception);
@@ -308,7 +306,11 @@ static void run(
 #else
 			usleep(1000000); // microseconds
 #endif
-		}
+			// The threads increment the count as it is read here, so it is
+			// read atomically: compare and exchange 0 for 0 returns the
+			// count and leaves it as it is.
+		} while (INTERLOCK_EXCHANGE(state.threadsFinished, 0, 0) <
+			THREAD_COUNT);
 		joinThreads(&state);
 	}
 	else {

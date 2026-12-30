@@ -122,8 +122,11 @@ void EngineTests::verify() {
 }
 
 bool EngineTests::isNameAvailable(ResultsBase *results, string *name) {
-	vector<string> p = results->getProperties();
-	return find(p.begin(), p.end(), *name) != p.end();
+	const vector<string> p = availableNames == nullptr ?
+		results->getProperties() : vector<string>();
+	const vector<string> &names = availableNames == nullptr ?
+		p : *availableNames;
+	return find(names.begin(), names.end(), *name) != names.end();
 }
 
 bool EngineTests::mustHaveValue(string *name) {
@@ -336,6 +339,13 @@ void EngineTests::validateAll(ResultsBase *results) {
 }
 
 void EngineTests::validate(ResultsBase *results) {
+	const vector<string> names = results->getProperties();
+	// The list is only kept while it exists, even if a test throws.
+	struct Kept {
+		const vector<string> *&kept;
+		~Kept() { kept = nullptr; }
+	} const kept{ availableNames };
+	availableNames = &names;
 	validateByIndex(results);
 	validateByName(results);
 	validateByBoth(results);

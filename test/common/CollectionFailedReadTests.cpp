@@ -35,7 +35,8 @@
 
 // Each item is a count followed by that many integers. The last item's count
 // says it holds more integers than the file has after it, so its header can
-// be read but its body cannot.
+// be read but its body cannot. The collection is given a size that has room for
+// the item, as one without room is refused before its body is read.
 static const uint32_t failedReadValues[] = {
 	2, 10, 11,
 	1, 20,
@@ -44,6 +45,7 @@ static const uint32_t failedReadValues[] = {
 // Offsets of the items within the collection.
 static const uint32_t failedReadWholeOffset = 0;
 static const uint32_t failedReadCutOffset = 5 * sizeof(uint32_t);
+static const uint32_t failedReadCollectionBytes = 1024;
 
 static uint32_t getFailedReadItemSize(
 	const void *initial,
@@ -113,6 +115,14 @@ protected:
 			failedReadItemRead);
 		ASSERT_NE(nullptr, collection) <<
 			"The collection was not created.";
+		if (config.loaded == false) {
+			collection->size = failedReadCollectionBytes;
+			if (config.capacity > 0) {
+				((fiftyoneDegreesCollectionCache*)
+					collection->state)->source->size =
+						failedReadCollectionBytes;
+			}
+		}
 	}
 
 	// Gets the item at the offset, checks the read reported the failure and

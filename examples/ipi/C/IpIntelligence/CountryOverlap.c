@@ -114,7 +114,8 @@ CountryOverlap <data file> --probe <ip> [ip...]
 
 - data file: path to an enterprise .ipi data file.
 - output csv: path for the CSV, default country-overlap.csv.
-- threads: number of worker threads, default 10. Each thread holds its
+- threads: number of worker threads, default 10. A build without threading
+  always uses one. Each thread holds its
   own cache of resolved locations of about 600 MB, and a country pair
   block of about 3.5 MB for each combination of location confidence and
   connection type it meets. Merging the results allocates one further
@@ -1616,7 +1617,8 @@ int fiftyoneDegreesIpiCountryOverlap(
 	int firstChunk,
 	int totalChunks,
 	double minSecondaryPercent) {
-	if (threadCount < 1) {
+	// A build without threading can only have one thread use the data set.
+	if (threadCount < 1 || ThreadingGetIsThreadSafe() == false) {
 		threadCount = 1;
 	}
 	if (firstChunk < 0 || firstChunk >= MAX_CHUNKS) {

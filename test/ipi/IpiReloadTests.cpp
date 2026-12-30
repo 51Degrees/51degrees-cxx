@@ -30,11 +30,13 @@
  * the file holds, so reading the components fails.
  */
 
+#include "../common/Allocator.hpp"
 #include "../common/Base.hpp"
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -475,6 +477,105 @@ protected:
 	}
 
 	/**
+	 * A data set that reads a temporary copy of the file is reloaded with its
+	 * own copy of the names of the temp directories.
+	 */
+	void expectOwnTempDirs() {
+		fiftyoneDegreesConfigIpi config =
+			fiftyoneDegreesIpiBalancedTempConfig;
+		const std::string directory = masterPath + "-temp";
+		std::filesystem::create_directory(directory);
+		std::vector<char> name(directory.begin(), directory.end());
+		name.push_back('\0');
+		std::vector<const char*> names(1, name.data());
+		config.b.tempDirs = names.data();
+		config.b.tempDirCount = (int)names.size();
+		ASSERT_NO_FATAL_FAILURE(initManager(config, nullptr));
+		const std::string expected = lookup();
+		std::vector<const char*>().swap(names);
+		std::vector<char>().swap(name);
+		{
+			FIFTYONE_DEGREES_EXCEPTION_CREATE;
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_SUCCESS,
+				reload(Route::OriginalFile, good, exception));
+			EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+		}
+		EXPECT_EQ(expected, lookup());
+		fiftyoneDegreesResourceManagerFree(&manager);
+		std::filesystem::remove_all(directory);
+	}
+
+	/**
+	 * Memory that is freed with its data set is freed when the reload fails,
+	 * for data that can't be used and for each of the first allocations that
+	 * there is no memory for.
+	 */
+	void expectMemoryFreed() {
+		fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiInMemoryConfig;
+		const char *directory = "";
+		config.b.freeData = true;
+		config.b.tempDirs = &directory;
+		config.b.tempDirCount = 1;
+		fiftyoneDegreesPropertiesRequired properties =
+			fiftyoneDegreesPropertiesDefault;
+		fiftyoneDegreesSetUpMemoryTracking();
+		void * const first = copyOf(good);
+		ASSERT_NE(nullptr, first);
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		ASSERT_EQ(
+			FIFTYONE_DEGREES_STATUS_SUCCESS,
+			fiftyoneDegreesIpiInitManagerFromMemory(
+				&manager,
+				&config,
+				&properties,
+				first,
+				(fiftyoneDegreesFileOffset)good.size(),
+				exception));
+		const std::string expected = lookup();
+		const size_t before = fiftyoneDegreesMemoryTrackingGetAllocated();
+		void * const second = copyOf(broken);
+		ASSERT_NE(nullptr, second);
+		EXPECT_NE(
+			FIFTYONE_DEGREES_STATUS_SUCCESS,
+			fiftyoneDegreesIpiReloadManagerFromMemory(
+				&manager,
+				second,
+				(fiftyoneDegreesFileOffset)broken.size(),
+				exception));
+		EXPECT_EQ(before, fiftyoneDegreesMemoryTrackingGetAllocated());
+		// The data set, its temp directories, and what comes after them.
+		for (int allocations = 0; allocations < 4; allocations++) {
+			void * const next = copyOf(good);
+			ASSERT_NE(nullptr, next);
+			FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+			{
+				const LimitedAllocator limited(allocations);
+				EXPECT_NE(
+					FIFTYONE_DEGREES_STATUS_SUCCESS,
+					fiftyoneDegreesIpiReloadManagerFromMemory(
+						&manager,
+						next,
+						(fiftyoneDegreesFileOffset)good.size(),
+						exception)) << allocations;
+			}
+			EXPECT_EQ(before, fiftyoneDegreesMemoryTrackingGetAllocated()) <<
+				allocations;
+		}
+		EXPECT_EQ(expected, lookup());
+		finish();
+	}
+
+	/** A copy of the data in memory from the library's allocator. */
+	static void* copyOf(const std::vector<unsigned char> &data) {
+		void * const copy = fiftyoneDegreesMalloc(data.size());
+		if (copy != nullptr) {
+			memcpy(copy, data.data(), data.size());
+		}
+		return copy;
+	}
+
+	/**
 	 * The same through refreshData on an engine, the route every language
 	 * built on SWIG takes. The engine also keeps giving the path of the data
 	 * file it was built from.
@@ -604,4 +705,12 @@ TEST_F(IpiReloadTests, OriginalFile_AfterMemory_Engine_Balanced_Replaces) {
 	ConfigIpi config;
 	config.setBalanced();
 	expectEngineOriginalFileAfterMemory(config);
+}
+
+TEST_F(IpiReloadTests, OriginalFile_OwnTempDirs_Replaces) {
+	expectOwnTempDirs();
+}
+
+TEST_F(IpiReloadTests, Memory_FreeData_IsFreedWhenTheReloadFails) {
+	expectMemoryFreed();
 }

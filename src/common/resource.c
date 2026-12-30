@@ -277,7 +277,7 @@ int32_t fiftyoneDegreesResourceHandleGetUse(
 	}
 }
 
-void fiftyoneDegreesResourceReplace(
+bool fiftyoneDegreesResourceReplace(
 	fiftyoneDegreesResourceManager *manager,
 	void *newResource,
 	fiftyoneDegreesResourceHandle **newResourceHandle) {
@@ -293,7 +293,7 @@ void fiftyoneDegreesResourceReplace(
 		newResourceHandle,
 		ACTIVE_READ(manager)->freeResource);
 	if (*newResourceHandle == NULL) {
-		return;
+		return false;
 	}
 #ifndef FIFTYONE_DEGREES_NO_THREADING
 	// Switch the active handle for the manager to the newly created one. If
@@ -330,4 +330,5 @@ void fiftyoneDegreesResourceReplace(
 	if (counter == ACTIVE) {
 		freeHandle(oldHandle);
 	}
+	return true;
 }

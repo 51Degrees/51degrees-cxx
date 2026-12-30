@@ -29,6 +29,7 @@
 #include <windows.h>
 #include <share.h>
 #else
+#include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
 #endif
@@ -36,6 +37,12 @@
 #ifdef __APPLE__
 #include <libproc.h>
 #include <sys/proc_info.h>
+#endif
+
+#ifndef _WIN32
+/* Permissions of a copied file before the umask is taken off. Only the owner
+   can write to it, and other processes can read it. */
+#define COPY_PERMISSIONS (S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH)
 #endif
 
  /* Compare method passed to the iterate method. */
@@ -137,17 +144,7 @@ static StatusCode fileOpen(
 	const char *mode) {
 	// Open the file and hold on to the data.ptr.
 #ifndef _MSC_FULL_VER
-	unsigned int originalMask = 0;
-	if (strcmp(mode, "wb") == 0) {
-		originalMask = umask(0);
-	}
-
 	*handle = fopen(fileName, mode);
-
-	if (strcmp(mode, "wb") == 0) {
-		umask(originalMask);
-	}
-	
 	if (*handle == NULL) {
 		if (strcmp(mode, "rb") == 0) {
 			return FILE_NOT_FOUND;
@@ -185,6 +182,29 @@ static StatusCode fileOpen(
 	}
 #endif
 	return SUCCESS;
+}
+
+/**
+ * Opens a file to write a copy of another file to. The file is created with
+ * COPY_PERMISSIONS less the umask of the process.
+ */
+static StatusCode fileOpenCopy(const char *fileName, FILE **handle) {
+#ifdef _WIN32
+	return fileOpen(fileName, handle, "wb");
+#else
+	int descriptor = open(
+		fileName,
+		O_WRONLY | O_CREAT | O_TRUNC,
+		COPY_PERMISSIONS);
+	*handle = descriptor < 0 ? NULL : fdopen(descriptor, "wb");
+	if (*handle == NULL) {
+		if (descriptor >= 0) {
+			close(descriptor);
+		}
+		return FILE_WRITE_ERROR;
+	}
+	return SUCCESS;
+#endif
 }
 
 static StatusCode fileCopy(FILE *source, FILE *destination) {
@@ -564,7 +584,7 @@ static bool isFileInUse(const char *pathName) {
 							fdPath,
 							ent2->d_name) >= 0) {
 							ssize_t written =
-								readlink(linkFile, linkPath, FILE_MAX_PATH);
+								readlink(linkFile, linkPath, FILE_MAX_PATH - 1);
 							if (written >= 0) {
 								linkPath[written] = '\0';
 								size_t linkPathLen = strlen(linkPath);
@@ -1089,7 +1109,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesFileCopy(
 		source,
 		&sourceFile);
 	if (status == SUCCESS) {
-		status = fileOpen(destination, &destinationFile, "wb");
+		status = fileOpenCopy(destination, &destinationFile);
 		if (status != SUCCESS) {
 			fclose(sourceFile);
 			return status;
@@ -1136,7 +1156,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesFileReadToByteArray(
 					// The file could not be loaded into memory. Release the
 					// memory allocated earlier and set the status to file
 					// failure.
-					free(reader->current);
+					Free(reader->current);
 					reader->startByte = NULL;
 					reader->current = NULL;
 					reader->length = 0;
@@ -1166,9 +1186,5 @@ void fiftyoneDegreesFilePoolReset(fiftyoneDegreesFilePool *filePool) {
 }
 
 const char* fiftyoneDegreesFileGetFileName(const char *filePath) {
-	char *c = (char*)filePath + strlen(filePath);
-	while (*c != '\\' && *c != '/' && c != filePath) {
-		c--;
-	}
-	return c + 1;
+	return getNameFromPath(filePath);
 }

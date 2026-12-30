@@ -22,6 +22,7 @@
 
 #include "evidence.h"
 #include "fiftyone.h"
+#include <limits.h>
 
 typedef struct evidence_iterate_state_t {
 	EvidenceKeyValuePairArray *evidence;
@@ -118,7 +119,7 @@ static bool findHeaderEvidenceCallback(
 
 /**
  * Finds the evidence pair that matches the header. Returns null if a pair does
- * not exist.
+ * not exist, or if it has a length but no value.
  */
 static EvidenceKeyValuePair* findHeaderEvidence(
 	EvidenceKeyValuePairArray* evidence,
@@ -126,6 +127,11 @@ static EvidenceKeyValuePair* findHeaderEvidence(
 	Header* header) {
 	evidenceFindState state = { header, NULL };
 	evidenceIterate(evidence, prefixes, &state, findHeaderEvidenceCallback);
+	if (state.pair != NULL &&
+		state.pair->parsedValue == NULL &&
+		state.pair->parsedLength > 0) {
+		return NULL;
+	}
 	return state.pair;
 }
 
@@ -324,6 +330,9 @@ fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddPair(
 			if (evidence->next == NULL) {
 				evidence->next = EvidenceCreate(
 					evidence->capacity == 0 ? 1 : evidence->capacity);
+				if (evidence->next == NULL) {
+					return NULL;
+				}
 				evidence->next->prev = evidence;
 			}
 			// Move to the next evidence array.
@@ -340,6 +349,41 @@ fiftyoneDegreesEvidenceKeyValuePair* fiftyoneDegreesEvidenceAddString(
 	const char* value) {
 	KeyValuePair pair = { key, strlen(key), value, strlen(value) };
 	return EvidenceAddPair(evidence, prefix, pair);
+}
+
+size_t fiftyoneDegreesEvidenceTextLength(
+	const char* text,
+	size_t length) {
+	if (text == NULL) {
+		return 0;
+	}
+	const char* const end = (const char*)memchr(text, '\0', length);
+	return end == NULL ? length : (size_t)(end - text);
+}
+
+int fiftyoneDegreesEvidenceTextToInteger(const char* text, size_t length) {
+	int64_t value = 0;
+	bool negative = false;
+	size_t i = 0;
+	length = EvidenceTextLength(text, length);
+	while (i < length &&
+		(text[i] == ' ' || (text[i] >= '\t' && text[i] <= '\r'))) {
+		i++;
+	}
+	if (i < length && (text[i] == '-' || text[i] == '+')) {
+		negative = text[i] == '-';
+		i++;
+	}
+	// Stops at the end of the range of an int, which more digits can't change.
+	const int64_t limit = negative ? -(int64_t)INT_MIN : (int64_t)INT_MAX;
+	for (; i < length && text[i] >= '0' && text[i] <= '9'; i++) {
+		value = value * 10 + (text[i] - '0');
+		if (value >= limit) {
+			value = limit;
+			break;
+		}
+	}
+	return (int)(negative ? -value : value);
 }
 
 uint32_t fiftyoneDegreesEvidenceIterate(

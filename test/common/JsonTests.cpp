@@ -173,9 +173,109 @@ TEST_F(JsonTests, basicJsonForming) {
 
     fiftyoneDegreesJsonDocumentEnd(&json);
 
-    EXPECT_STREQ(json.builder.ptr, "{\"Brightness\":\"Bright\",\"Color\":[\"Black\",\"Blue\"],\"Condition\":\"\\\"Bro\\ken\\\"\",\"Flexibility\":\"\\t\\r\\f\\bBendable\\n\"}");
+    EXPECT_STREQ(json.builder.ptr, "{\"Brightness\":\"Bright\",\"Color\":[\"Black\",\"Blue\"],\"Condition\":\"\\\"Bro\\\\ken\\\"\",\"Flexibility\":\"\\t\\r\\f\\bBendable\\n\"}");
 
     fiftyoneDegreesFree(builder.ptr);
+}
+
+// Every character RFC 8259 says must be escaped is, and every other byte is
+// written as it is.
+TEST_F(JsonTests, everyCharacterIsEscapedWhereItMustBe) {
+    static const char * const shortForms[] = {
+        "\\b", "\\t", "\\n", "\\f", "\\r", "\\\"", "\\\\" };
+    static const char shortFormCharacters[] = "\b\t\n\f\r\"\\";
+    for (int character = 1; character < 256; character++) {
+        FIFTYONE_DEGREES_EXCEPTION_CREATE;
+        const char text[] = { 'a', (char)character, 'z', '\0' };
+        std::string expected(1, (char)character);
+        const char * const found = strchr(shortFormCharacters, character);
+        if (found != NULL) {
+            expected = shortForms[found - shortFormCharacters];
+        }
+        else if (character < 0x20) {
+            char escaped[7];
+            snprintf(escaped, sizeof(escaped), "\\u%04x", character);
+            expected = escaped;
+        }
+        const char *values[] = { text };
+        StringCollection helper(values, 1);
+        std::vector<char> buffer(BUFFER_SIZE);
+        fiftyoneDegreesProperty property =
+            *(fiftyoneDegreesProperty*)fiftyoneDegreesPropertyGet(
+                propertiesCollection, 0, &item, exception);
+        fiftyoneDegreesList list;
+        fiftyoneDegreesListInit(&list, 1);
+        fiftyoneDegreesCollectionItem value;
+        fiftyoneDegreesDataReset(&value.data);
+        fiftyoneDegreesStringGet(
+            helper.getState()->collection,
+            helper.getState()->offsets[0],
+            &value,
+            exception);
+        value.handle = NULL;
+        fiftyoneDegreesListAdd(&list, &value);
+        fiftyoneDegreesJson json {
+            { buffer.data(), buffer.size(), nullptr, 0, 0, false },
+            stringsCollection,
+            &property,
+            &list,
+            exception,
+            FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING,
+        };
+        fiftyoneDegreesJsonDocumentStart(&json);
+        fiftyoneDegreesJsonPropertyStart(&json);
+        fiftyoneDegreesJsonPropertyValues(&json);
+        fiftyoneDegreesJsonPropertyEnd(&json);
+        fiftyoneDegreesJsonDocumentEnd(&json);
+        EXPECT_TRUE(EXCEPTION_OKAY);
+        EXPECT_EQ(
+            "{\"Brightness\":\"a" + expected + "z\"}",
+            std::string(buffer.data())) << "Character " << character;
+        fiftyoneDegreesListFree(&list);
+    }
+}
+
+// A string with no characters is written as an empty value.
+TEST_F(JsonTests, emptyStringsWriteNothing) {
+    const uint16_t sizes[] = { 0, 1 };
+    for (const uint16_t size : sizes) {
+        FIFTYONE_DEGREES_EXCEPTION_CREATE;
+        std::vector<char> buffer(BUFFER_SIZE);
+        // The string has a block of its own.
+        const size_t blockBytes = sizeof(uint16_t) + size;
+        byte * const block = (byte*)fiftyoneDegreesMalloc(blockBytes);
+        memset(block, 0, blockBytes);
+        memcpy(block, &size, sizeof(size));
+        fiftyoneDegreesJson json {
+            { buffer.data(), buffer.size(), nullptr, 0, 0, false },
+            stringsCollection,
+            fiftyoneDegreesPropertyGet(propertiesCollection, 0, &item, exception),
+            NULL,
+            exception,
+            FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING,
+        };
+        fiftyoneDegreesList values;
+        fiftyoneDegreesListInit(&values, 1);
+        fiftyoneDegreesCollectionItem value;
+        fiftyoneDegreesDataReset(&value.data);
+        value.data.ptr = block;
+        value.handle = NULL;
+        value.collection = stringsCollection;
+        fiftyoneDegreesListAdd(&values, &value);
+        json.values = &values;
+
+        fiftyoneDegreesJsonDocumentStart(&json);
+        fiftyoneDegreesJsonPropertyStart(&json);
+        fiftyoneDegreesJsonPropertyValues(&json);
+        fiftyoneDegreesJsonPropertyEnd(&json);
+        fiftyoneDegreesJsonDocumentEnd(&json);
+
+        EXPECT_TRUE(EXCEPTION_OKAY);
+        EXPECT_STREQ("{\"Brightness\":\"\"}", buffer.data());
+        EXPECT_FALSE(json.builder.full);
+        fiftyoneDegreesListFree(&values);
+        fiftyoneDegreesFree(block);
+    }
 }
 
 TEST_F(JsonTests, unhappyPaths) {

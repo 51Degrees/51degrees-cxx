@@ -76,7 +76,7 @@ $server = Start-Process -FilePath $python.Source -PassThru -NoNewWindow `
 
 # The server is ready once it takes a connection. A connection is not a
 # request, so the log holds only the examples' requests.
-$deadline = (Get-Date).AddSeconds($ReadySeconds)
+$waited = [Diagnostics.Stopwatch]::StartNew()
 while ($true) {
     $client = [Net.Sockets.TcpClient]::new()
     try {
@@ -84,7 +84,8 @@ while ($true) {
         break
     }
     catch {
-        if ($server.HasExited -or (Get-Date) -gt $deadline) {
+        if ($server.HasExited -or
+            $waited.Elapsed.TotalSeconds -gt $ReadySeconds) {
             if (-not $server.HasExited) { Stop-Process -Id $server.Id }
             Get-Content -LiteralPath $Log -ErrorAction SilentlyContinue |
                 Out-Host

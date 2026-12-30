@@ -69,6 +69,16 @@ install them.
 
 The Visual Studio solution contains static libraries which have all the dependencies set up correctly, so referencing these in a Visual Studio solution should be fairly self explanatory.
 
+# Build options
+
+The options of the [common library](../../src/common/README.md#build-options) apply here too. Three more set when a lookup makes a filter before it scans a table of hashes. Making the filter reads every record of the table, so all three limits must be met. They change how long a lookup takes, and not its result. Each is a number given as a compile flag, such as `-DFIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS=2048`.
+
+| Flag | Default | Limit |
+| --- | --- | --- |
+| `FIFTYONE_DEGREES_SCAN_FILTER_MAX_RECORDS` | 1024 | The most records the table can have |
+| `FIFTYONE_DEGREES_SCAN_FILTER_MIN_POSITIONS` | 8 | The fewest positions in the evidence left to compare |
+| `FIFTYONE_DEGREES_SCAN_FILTER_RECORDS_PER_POSITION` | 16 | The most records for each of those positions |
+
 # Memory and the required properties
 
 The configuration, `fiftyoneDegreesConfigHash` in C and `ConfigHash` in C++, has a setting `loadRequiredPropertiesOnly` (`setLoadRequiredPropertiesOnly()` in C++) that works as the setting of the same name does for [IP Intelligence](../ipi/README.md#memory-and-the-required-properties). It applies when the required properties name some but not all of the properties in the data file. Only what they read is then held in memory:
@@ -103,6 +113,17 @@ rest on less detailed evidence. If no other header is usable, the results hold
 no match, as they do for evidence with no usable header. A direct call with a
 `User-Agent` over the limit gives the same results as evidence holding that
 value.
+
+The evidence `51D_GetHighEntropyValues` and `51D_StructuredUserAgent` is turned
+into headers in working memory of its own, which is twice the limit. The decoded
+`51D_GetHighEntropyValues` is held there too. Only one value is used. It's the
+first that can be read whole and has room for all of its headers, with the query
+before the cookies. If there's no such value, the first that gives any header is
+used, up to the header there's no room for or that can't be read. The rest are
+left out, and detection uses the ones the request sent instead.
+
+A build with exceptions disabled can't tell if a value was read to its end, so
+there a value counts as whole when there's room for all the headers read from it.
 
 The limit is `maxMatchedUserAgentLength` in the device detection configuration,
 which defaults to 500. It counts bytes, including one separator between each

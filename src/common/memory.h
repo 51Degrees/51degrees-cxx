@@ -66,7 +66,8 @@ typedef struct fiftyone_degrees_memory_reader_t {
  * Used to read continuous memory checking for buffer over or under runs.
  * @param reader structure used to check for last byte
  * @param advanceBy number of bytes to advance current by
- * @return true if the advance succeeded, otherwise false
+ * @return true if the advance succeeded, otherwise false and the reader stays
+ * where it was
  */
 bool fiftyoneDegreesMemoryAdvance(
 	fiftyoneDegreesMemoryReader *reader,
@@ -182,14 +183,35 @@ EXTERNAL size_t fiftyoneDegreesUnsetMemoryTracking();
  * functions do. Resets the counts and points the allocation and free functions
  * at the tracking ones. Until #fiftyoneDegreesMemoryTrackingStopMeasuring is
  * called, memory that any other thread allocates is neither counted nor
- * recorded, and memory another thread frees is not taken from the count.
+ * recorded, and memory another thread frees is not taken from the count. More
+ * than one thread can measure at the same time, each with its own count, which
+ * #fiftyoneDegreesMemoryTrackingGetMax and
+ * #fiftyoneDegreesMemoryTrackingGetAllocated give to that thread. While only
+ * one thread measures, any thread can read, reset, and stop its count. With
+ * more than one, each thread has to do so for its own. A thread whose
+ * measurement another thread stopped ends no other with its next stop. With no
+ * memory for its own count, nothing starts, and the counts and the allocation
+ * functions are left as they were. Setting tracking up, or unsetting it, also
+ * resets the count while only one thread measures. A thread that ends without
+ * stopping leaves its measurement running, so stop it first.
+ * @return true if the measurement started, or false if there was no memory
+ * for the calling thread's count
  */
-EXTERNAL void fiftyoneDegreesMemoryTrackingStartMeasuring();
+EXTERNAL bool fiftyoneDegreesMemoryTrackingStartMeasuring();
+
+/**
+ * Called by the measuring thread as soon as each measurement has started, or
+ * NULL, the default, to call nothing. For the tests, which have another thread
+ * allocate while a size function measures. Set it only while no thread
+ * measures.
+ */
+EXTERNAL_VAR void (FIFTYONE_DEGREES_CALL_CONV
+	*fiftyoneDegreesMemoryTrackingMeasuringStarted)(void);
 
 /**
  * Stops the measurement #fiftyoneDegreesMemoryTrackingStartMeasuring started.
- * Points the allocation and free functions at the standard ones and resets
- * the counts, so read them first.
+ * Points the allocation and free functions at the standard ones, unless another
+ * thread still measures, and resets the counts, so read them first.
  */
 EXTERNAL void fiftyoneDegreesMemoryTrackingStopMeasuring();
 

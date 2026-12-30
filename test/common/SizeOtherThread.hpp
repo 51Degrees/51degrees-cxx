@@ -25,7 +25,6 @@
 
 #include "pch.h"
 #include <atomic>
-#include <cstdio>
 #include <functional>
 #include <thread>
 #include "../../src/common/memory.h"
@@ -42,18 +41,48 @@ static inline fiftyoneDegreesMallocFunction readMalloc() {
 }
 
 /**
+ * The size of the block the other thread allocates.
+ */
+static const size_t otherThreadBlockSize = 1024 * 1024;
+
+/**
+ * The block the other thread allocated, and whether the allocation functions
+ * pointed at the memory tracker when it did.
+ */
+static void* otherThreadBlock = nullptr;
+static bool otherThreadTracked = false;
+
+/**
+ * How many measurements have started.
+ */
+static int otherThreadMeasurements = 0;
+
+/**
+ * Called by the measuring thread once a measurement has started. Has another
+ * thread allocate a block, and waits for it, so the block is always allocated
+ * during the measurement, however the host schedules the two threads.
+ */
+static void FIFTYONE_DEGREES_CALL_CONV allocateOnOtherThread() {
+	otherThreadMeasurements++;
+	if (otherThreadBlock != nullptr) {
+		return;
+	}
+	std::thread other([]() {
+		otherThreadTracked =
+			readMalloc() == fiftyoneDegreesMemoryTrackingMalloc;
+		// Allocates as the library does, through the allocation function's own
+		// name, so the test covers that read.
+		otherThreadBlock = fiftyoneDegreesMalloc(otherThreadBlockSize);
+	});
+	other.join();
+}
+
+/**
  * Checks that a size function counts only the memory its own thread
  * allocates. The size is measured once alone, then again while another
  * thread allocates a block during the measurement and holds it until the
  * measurement has ended. Both sizes must be the same, and once the block is
  * freed the tracker must hold no record of it.
- *
- * The other thread is spinning before the measurement starts, and allocates
- * as soon as the allocation functions point at the memory tracker. Its block
- * counts as allocated during the measurement only if the functions still
- * point at the tracker after the allocation, because a measurement points
- * them back before it stops. A short measurement can end before the other
- * thread gets in, so it is repeated until one holds the allocation.
  * @param measure calls the size function and returns the size
  */
 inline void expectSizeIgnoresOtherThread(
@@ -61,67 +90,37 @@ inline void expectSizeIgnoresOtherThread(
 	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
 		return;
 	}
-	const size_t blockSize = 1024 * 1024;
-	const int maxAttempts = 100;
 
 	// Standard allocation functions until the size function starts, so the
-	// other thread can tell when the measurement has begun.
+	// block is tracked only if the measurement has begun.
 	fiftyoneDegreesUnsetMemoryTracking();
 	const size_t alone = measure();
 	ASSERT_GT(alone, (size_t)0);
 
-	for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-		void* block = nullptr;
-		bool during = false;
-		std::atomic<bool> spinning(false);
-		std::atomic<bool> measured(false);
-		std::thread other([&]() {
-			spinning = true;
-			fiftyoneDegreesMallocFunction allocate = readMalloc();
-			while (allocate != fiftyoneDegreesMemoryTrackingMalloc &&
-				measured == false) {
-				allocate = readMalloc();
-			}
-			if (allocate == fiftyoneDegreesMemoryTrackingMalloc) {
-				// Allocates as the library does, through the allocation
-				// function's own name, so the test covers that read.
-				block = fiftyoneDegreesMalloc(blockSize);
-				during = readMalloc() == fiftyoneDegreesMemoryTrackingMalloc;
-			}
-		});
-		while (spinning == false) {
-			std::this_thread::yield();
-		}
-		const size_t withOther = measure();
-		measured = true;
-		other.join();
+	otherThreadBlock = nullptr;
+	otherThreadTracked = false;
+	otherThreadMeasurements = 0;
+	fiftyoneDegreesMemoryTrackingMeasuringStarted = allocateOnOtherThread;
+	const size_t withOther = measure();
+	fiftyoneDegreesMemoryTrackingMeasuringStarted = nullptr;
 
-		if (during) {
-			printf("The other thread allocated during measurement %d.\n",
-				attempt);
-			EXPECT_EQ(alone, withOther) <<
-				"The size counted memory another thread allocated.";
+	EXPECT_EQ(1, otherThreadMeasurements) <<
+		"The size function should measure once.";
+	ASSERT_NE(nullptr, otherThreadBlock) <<
+		"The other thread allocated nothing.";
+	EXPECT_TRUE(otherThreadTracked) <<
+		"The other thread's block did not go through the tracker.";
+	EXPECT_EQ(alone, withOther) <<
+		"The size counted memory another thread allocated.";
 
-			// The block was allocated while the size was measured and is
-			// freed after it, so the tracker must have no record of it to
-			// subtract.
-			fiftyoneDegreesMemoryTrackingReset();
-			fiftyoneDegreesMemoryTrackingFree(block);
-			EXPECT_EQ((size_t)0, fiftyoneDegreesMemoryTrackingGetAllocated())
-				<< "The tracker kept a record of memory another thread "
-				"allocated while the size was measured.";
-			return;
-		}
-
-		// The measurement ended before the other thread allocated, or while
-		// it did. Free the block either way and measure again.
-		if (block != nullptr) {
-			fiftyoneDegreesMemoryTrackingFree(block);
-		}
-		fiftyoneDegreesMemoryTrackingReset();
-	}
-	FAIL() << "None of " << maxAttempts << " measurements held the other "
-		"thread's allocation.";
+	// The block was allocated while the size was measured and is freed after
+	// it, so the tracker must have no record of it to subtract.
+	fiftyoneDegreesMemoryTrackingReset();
+	fiftyoneDegreesMemoryTrackingFree(otherThreadBlock);
+	otherThreadBlock = nullptr;
+	EXPECT_EQ((size_t)0, fiftyoneDegreesMemoryTrackingGetAllocated())
+		<< "The tracker kept a record of memory another thread allocated "
+		"while the size was measured.";
 }
 
 #endif

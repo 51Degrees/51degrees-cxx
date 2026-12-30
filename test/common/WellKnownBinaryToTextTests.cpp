@@ -21,6 +21,10 @@
  * ********************************************************************* */
 
 #include "pch.h"
+#include <iterator>
+#include <memory>
+#include <string>
+#include <vector>
 #include "../../src/common/fiftyone.h"
 #include "../../src/common/wkbtot.h"
 
@@ -1171,6 +1175,213 @@ TEST(WKBToT, WKBToT_String_Multipolygon_Broken1)
 		"Multipolygon Broken1",
 		3,
 		FIFTYONE_DEGREES_WKBToT_REDUCTION_SHORT);
+}
+
+/**
+ * Writes the first `size` of the bytes as text, from a block that holds only
+ * those bytes, and returns the status, which is NOT_SET when all is well.
+ */
+static fiftyoneDegreesStatusCode writeOfSize(
+	const std::vector<byte> &wkb,
+	const size_t size,
+	const WkbtotReductionMode reductionMode,
+	std::string &text) {
+	const std::unique_ptr<byte[]> block(new byte[size]);
+	if (size > 0) {
+		memcpy(block.get(), wkb.data(), size);
+	}
+	std::vector<char> buffer(DEFAULT_BUFFER_SIZE);
+	fiftyoneDegreesStringBuilder builder = {
+		buffer.data(), buffer.size(), NULL, 0, 0, false };
+	fiftyoneDegreesStringBuilderInit(&builder);
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	fiftyoneDegreesWriteWkbOfSizeAsWktToStringBuilder(
+		block.get(),
+		size,
+		reductionMode,
+		3,
+		&builder,
+		exception);
+	fiftyoneDegreesStringBuilderComplete(&builder);
+	text = buffer.data();
+	return exception->status;
+}
+
+/** A geometry collection holding one of each kind of geometry. */
+static const byte mixedCollection[] = {
+	1, 7, 0, 0, 0, 3, 0, 0, 0, // collection of 3
+	1, 1, 0, 0, 0, // point
+	0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0, 0x10, 0x40, // 2 4
+	0, 0, 0, 0, 2, 0, 0, 0, 1, // big endian line string of 1
+	0x40, 0, 0, 0, 0, 0, 0, 0, 0x40, 0x10, 0, 0, 0, 0, 0, 0, // 2 4
+	1, 3, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, // polygon of 1 ring of 1
+	0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0, 0, 0, 0x10, 0x40, // 2 4
+};
+static const char mixedCollectionText[] =
+	"GEOMETRYCOLLECTION(POINT(2 4),LINESTRING(2 4),POLYGON((2 4)))";
+
+/** A reduced multi polygon of one ring of two points. */
+static const byte reducedMultiPolygon[] = {
+	1, 6, 1, 0, // multi polygon of 1
+	1, 3, 1, 0, 2, 0, // polygon of 1 ring of 2
+	0xff, 0x7f, 0xff, 0x7f, 0x01, 0x80, 0x01, 0x80, // 180 90, -180 -90
+};
+static const char reducedMultiPolygonText[] =
+	"MULTIPOLYGON(((180 90,-180 -90)))";
+
+/**
+ * Test that a geometry of the size given is written, and that one cut short
+ * at any byte is refused, having written the start of the same text.
+ */
+TEST(WKBToT, WKBToT_OfSize_EveryShorterSizeIsRefused)
+{
+	const struct {
+		std::vector<byte> wkb;
+		WkbtotReductionMode reductionMode;
+		std::string expected;
+	} cases[] = {
+		{
+			{ std::begin(mixedCollection), std::end(mixedCollection) },
+			FIFTYONE_DEGREES_WKBToT_REDUCTION_NONE,
+			mixedCollectionText },
+		{
+			{ std::begin(reducedMultiPolygon), std::end(reducedMultiPolygon) },
+			FIFTYONE_DEGREES_WKBToT_REDUCTION_SHORT,
+			reducedMultiPolygonText },
+	};
+	for (const auto &c : cases) {
+		std::string text;
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_NOT_SET,
+			writeOfSize(c.wkb, c.wkb.size(), c.reductionMode, text));
+		EXPECT_EQ(c.expected, text);
+		for (size_t size = 0; size < c.wkb.size(); size++) {
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+				writeOfSize(c.wkb, size, c.reductionMode, text)) <<
+				size << " of " << c.wkb.size() << " bytes";
+			EXPECT_EQ(c.expected.substr(0, text.size()), text) <<
+				size << " of " << c.wkb.size() << " bytes";
+		}
+	}
+}
+
+/**
+ * Test counts that say there are more points than the value holds, written
+ * as a stored value is.
+ */
+TEST(WKBToT, WKBToT_StoredValue_CountPastTheEndIsRefused)
+{
+	for (const uint32_t count : { 3u, 0x7FFFFFFFu, 0xFFFFFFFFu }) {
+		const uint16_t size = 9;
+		const std::unique_ptr<byte[]> block(new byte[sizeof(size) + size]);
+		memcpy(block.get(), &size, sizeof(size));
+		const byte type[] = { 1, 2, 0, 0, 0 };
+		memcpy(block.get() + sizeof(size), type, sizeof(type));
+		fiftyoneDegreesUnalignedWriteUint32(
+			block.get() + sizeof(size) + sizeof(type),
+			count);
+		char buffer[DEFAULT_BUFFER_SIZE] = { 0 };
+		fiftyoneDegreesStringBuilder builder = {
+			buffer, sizeof(buffer), NULL, 0, 0, false };
+		fiftyoneDegreesStringBuilderInit(&builder);
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		fiftyoneDegreesStringBuilderAddStringValue(
+			&builder,
+			(const fiftyoneDegreesStoredBinaryValue*)block.get(),
+			FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB,
+			3,
+			exception);
+		fiftyoneDegreesStringBuilderComplete(&builder);
+		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status) <<
+			count << " points";
+		EXPECT_STREQ("LINESTRING(", buffer);
+	}
+}
+
+/**
+ * Gets collections inside each other, of which there are `depth`, with the
+ * innermost empty.
+ */
+static std::vector<byte> nestedCollections(const size_t depth) {
+	static const byte outer[] = { 1, 7, 0, 0, 0, 1, 0, 0, 0 };
+	static const byte inner[] = { 1, 7, 0, 0, 0, 0, 0, 0, 0 };
+	std::vector<byte> wkb;
+	for (size_t i = 1; i < depth; i++) {
+		wkb.insert(wkb.end(), std::begin(outer), std::end(outer));
+	}
+	wkb.insert(wkb.end(), std::begin(inner), std::end(inner));
+	return wkb;
+}
+
+/**
+ * Test that collections can be 32 deep and no deeper, whether or not the size
+ * is given.
+ */
+TEST(WKBToT, WKBToT_CollectionsCanBe32Deep)
+{
+	std::string expected;
+	for (int i = 1; i < 32; i++) {
+		expected += "GEOMETRYCOLLECTION(";
+	}
+	expected += "GEOMETRYCOLLECTION EMPTY" + std::string(31, ')');
+	std::string text;
+	std::vector<byte> wkb = nestedCollections(32);
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_NOT_SET,
+		writeOfSize(
+			wkb,
+			wkb.size(),
+			FIFTYONE_DEGREES_WKBToT_REDUCTION_NONE,
+			text));
+	EXPECT_EQ(expected, text);
+
+	for (const size_t depth : { (size_t)33, (size_t)64 }) {
+		wkb = nestedCollections(depth);
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+			writeOfSize(
+				wkb,
+				wkb.size(),
+				FIFTYONE_DEGREES_WKBToT_REDUCTION_NONE,
+				text)) << depth << " deep";
+		char buffer[DEFAULT_BUFFER_SIZE] = { 0 };
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		fiftyoneDegreesConvertWkbToWkt(
+			wkb.data(),
+			FIFTYONE_DEGREES_WKBToT_REDUCTION_NONE,
+			buffer,
+			sizeof(buffer),
+			3,
+			exception);
+		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status) <<
+			depth << " deep";
+	}
+}
+
+/**
+ * Test that reading stops at the first failure when the caller gives no
+ * exception, which writes the same as when the caller gives one.
+ */
+TEST(WKBToT, WKBToT_NoException_StopsAtTheFirstFailure)
+{
+	const byte wkb[] = {
+		1, 4, 0, 0, 0, 3, 0, 0, 0, // multi point of 3
+		1, 0xff, 0xff, 0xff, 0xff, // the largest type, which is not known
+	};
+	char buffer[DEFAULT_BUFFER_SIZE] = { 0 };
+	fiftyoneDegreesStringBuilder builder = {
+		buffer, sizeof(buffer), NULL, 0, 0, false };
+	fiftyoneDegreesStringBuilderInit(&builder);
+	fiftyoneDegreesWriteWkbOfSizeAsWktToStringBuilder(
+		wkb,
+		sizeof(wkb),
+		FIFTYONE_DEGREES_WKBToT_REDUCTION_NONE,
+		3,
+		&builder,
+		NULL);
+	fiftyoneDegreesStringBuilderComplete(&builder);
+	EXPECT_STREQ("MULTIPOINT(", buffer);
 }
 
 // The header below needs C++17, which the Visual Studio test project does not

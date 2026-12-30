@@ -29,7 +29,17 @@ static void addTwo(fiftyoneDegreesJson* s, char a, char b) {
 	StringBuilderAddChar(&s->builder, b);
 }
 
-// Adds a string of characters escaping special characters.
+// Adds a control character as the six characters JSON writes it with.
+static void addControl(fiftyoneDegreesJson* s, unsigned char value) {
+	static const char hex[] = "0123456789abcdef";
+	const char text[] = {
+		'\\', 'u', '0', '0', hex[value >> 4], hex[value & 0x0F] };
+	StringBuilderAddChars(&s->builder, text, sizeof(text));
+}
+
+// Adds a string of characters escaping the characters RFC 8259 says must be,
+// which are the quotation mark, the backslash, and the control characters
+// below a space.
 static void addStringEscape(
 	fiftyoneDegreesJson* s,
 	const char* value,
@@ -38,6 +48,9 @@ static void addStringEscape(
 		switch (value[i]) {
 		case '\"':
 			addTwo(s, '\\', '\"');
+			break;
+		case '\\':
+			addTwo(s, '\\', '\\');
 			break;
 		case '\b':
 			addTwo(s, '\\', 'b');
@@ -55,7 +68,12 @@ static void addStringEscape(
 			addTwo(s, '\\', 't');
 			break;
 		default:
-			StringBuilderAddChar(&s->builder, value[i]);
+			if ((unsigned char)value[i] < ' ') {
+				addControl(s, (unsigned char)value[i]);
+			}
+			else {
+				StringBuilderAddChar(&s->builder, value[i]);
+			}
 			break;
 		}
 	}
@@ -76,10 +94,13 @@ static void addValueContents(
 	Exception * const exception = s->exception;
 	StringBuilderAddChar(&s->builder, '\"');
 	if (storedValueType == FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING) {
-		addStringEscape(
-			s,
-			&binaryValue->stringValue.value,
-			binaryValue->stringValue.size - 1);
+		// Only a string with characters has something to add.
+		if (binaryValue->stringValue.size > 0) {
+			addStringEscape(
+				s,
+				&binaryValue->stringValue.value,
+				(size_t)binaryValue->stringValue.size - 1);
+		}
 	} else {
 		StringBuilderAddStringValue(
 			&s->builder,

@@ -22,6 +22,7 @@
 
 #include "ConfigBase.hpp"
 
+#include "Exceptions.hpp"
 #include "fiftyone.h"
 
 using namespace FiftyoneDegrees::Common;
@@ -48,6 +49,10 @@ void ConfigBase::setReuseTempFile(bool reuse) {
 
 void ConfigBase::setTempDirectories(
 	vector<string> newTempDirs) {
+	// Free the array if it is one made here from other directories.
+	if (this->tempDirs.empty() == false) {
+		freeTempDirectories();
+	}
 	this->tempDirs = newTempDirs;
 	mapTempDirectories();
 }
@@ -89,9 +94,18 @@ void ConfigBase::freeTempDirectories() {
 }
 
 void ConfigBase::mapTempDirectories() {
-	config->tempDirCount = (int)tempDirs.size();
+	config->tempDirCount = 0;
+	config->tempDirs = NULL;
+	if (tempDirs.empty()) {
+		return;
+	}
 	config->tempDirs = (const char**)Malloc(
-		config->tempDirCount * sizeof(const char*));
+		tempDirs.size() * sizeof(const char*));
+	if (config->tempDirs == NULL) {
+		tempDirs.clear();
+		throw StatusCodeException(INSUFFICIENT_MEMORY);
+	}
+	config->tempDirCount = (int)tempDirs.size();
 	for (int i = 0; i < config->tempDirCount; i++) {
 		config->tempDirs[i] = tempDirs.at(i).c_str();
 	}

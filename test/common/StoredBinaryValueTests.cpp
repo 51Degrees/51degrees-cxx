@@ -557,6 +557,47 @@ TEST_F(StoredBinaryValues, StoredBinaryValue_Get_Object_FromMemory) {
 }
 
 
+// Added coverage for fiftyoneDegreesStoredBinaryValueToText. The
+// StoredBinaryValue_ToText_* tests below already cover the null pointer, the
+// stack buffer at and past its length, and the heap fallback. The one case they
+// do not have is a multi-byte UTF-8 value, added here.
+
+// Builds a STRING StoredBinaryValue of the given content into storage, laid out
+// as the stored form is: a uint16 size (which counts the terminating NUL)
+// followed by the content bytes and a NUL. The content may hold any bytes.
+static const fiftyoneDegreesStoredBinaryValue* makeStringStoredValue(
+    ByteBuffer& storage, const std::string& content) {
+    const uint16_t size = (uint16_t)(content.size() + 1);
+    storage.clear();
+    storage.push_back((byte)(size & 0xFF));
+    storage.push_back((byte)(size >> 8));
+    for (const char c : content) {
+        storage.push_back((byte)c);
+    }
+    storage.push_back(0);
+    return (const fiftyoneDegreesStoredBinaryValue*)storage.data();
+}
+
+// A multi-byte UTF-8 value is carried through byte for byte.
+TEST(StoredBinaryValueToText, Utf8BytesArePreserved) {
+    EXCEPTION_CREATE;
+    const std::string content = "caf\xC3\xA9 \xE2\x86\x92 \xF0\x9F\x8C\x8D";
+    ByteBuffer storage;
+    const StoredBinaryValue* const value =
+        makeStringStoredValue(storage, content);
+    char buffer[128];
+    char* const text = StoredBinaryValueToText(
+        value, FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING, 0,
+        buffer, sizeof(buffer), exception);
+    ASSERT_TRUE(EXCEPTION_OKAY);
+    ASSERT_NE(nullptr, text);
+    EXPECT_EQ(content, std::string(text));
+    if (text != buffer) {
+        Free(text);
+    }
+}
+
+
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 
 

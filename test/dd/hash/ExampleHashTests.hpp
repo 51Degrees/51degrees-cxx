@@ -54,6 +54,15 @@ protected:
 	}
 
 	/**
+	 * True if the data file is the free Lite one, going by the name of the
+	 * file and not of the folders it is in.
+	 */
+	bool isLiteDataFile() {
+		return dataFilePath.find("Lite", dataFilePath.find_last_of("/\\") + 1)
+			!= string::npos;
+	}
+
+	/**
 	 * Expects every "Finished with hash code" line a reload example printed
 	 * to give the same code. Each processing run reads the same User-Agents,
 	 * and the data set is reloaded from the same file while they run, so

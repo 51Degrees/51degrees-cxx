@@ -98,7 +98,11 @@ ValueMetaDataCollectionForProfileIpi::~ValueMetaDataCollectionForProfileIpi() {
 
 ValueMetaData* ValueMetaDataCollectionForProfileIpi::getByIndex(
 	uint32_t index) const {
-	const uint32_t valueIndex = getValueIndex(getProfile(), index);
+	const Profile * const profile = getProfile();
+	if (index >= profile->valueCount) {
+		return nullptr;
+	}
+	const uint32_t valueIndex = getValueIndex(profile, index);
 	return ValueMetaDataBuilderIpi::build(dataSet, valueIndex);
 }
 

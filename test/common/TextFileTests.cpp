@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <vector>
 #include <sstream>
 #include "../../src/common/textfile.h"
 
@@ -160,4 +161,56 @@ TEST(TextFileIteratorTests, Limit) {
 	delete filePath;
 
 	ASSERT_EQ(2u, state.count) << "Only 2 records should have been read.";
+}
+
+/** Adds the line to the lines in the state. */
+static void addLine(const char *line, void *state) {
+	((std::vector<std::string>*)state)->push_back(line);
+}
+
+/**
+ * Test that an empty file has no lines.
+ */
+TEST(TextFileTests, EmptyFileHasNoLines) {
+	string *filePath = getFileWithPath("emptytextfile");
+	createTestFile(*filePath, NULL, 0, false);
+	for (const char before : { 'x', '\n' }) {
+		char block[16];
+		memset(block, before, sizeof(block));
+		std::vector<std::string> lines;
+		fiftyoneDegreesTextFileIterate(
+			filePath->c_str(),
+			block + 1,
+			(int)sizeof(block) - 1,
+			&lines,
+			addLine);
+		EXPECT_EQ((size_t)0, lines.size());
+		EXPECT_EQ(before, block[0]);
+	}
+	deleteTestFile(*filePath);
+	delete filePath;
+}
+
+/**
+ * Test that every line is returned when the file ends where a block read into
+ * the buffer does.
+ */
+TEST(TextFileTests, FileThatFillsTheBufferHasEveryLine) {
+	string *filePath = getFileWithPath("fulltextfile");
+	string records[] = { "abc", "def" };
+	createTestFile(*filePath, records, 2, true);
+	for (const int length : { 5, 8, 9, 16 }) {
+		std::vector<char> buffer(length);
+		std::vector<std::string> lines;
+		fiftyoneDegreesTextFileIterate(
+			filePath->c_str(),
+			buffer.data(),
+			length,
+			&lines,
+			addLine);
+		EXPECT_EQ((std::vector<std::string>{ "abc", "def" }), lines) <<
+			"Buffer of " << length;
+	}
+	deleteTestFile(*filePath);
+	delete filePath;
 }
