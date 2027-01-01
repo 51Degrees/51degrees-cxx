@@ -78,22 +78,26 @@ concurrency = config->t.concurrency; }
 (c)->t.concurrency = ThreadingGetProcessorCount(); }
 
 #define COLLECTION_CREATE_MEMORY(t) \
-dataSet->t = CollectionCreateFromMemory( \
+dataSet->t = fiftyoneDegreesCollectionCreateFromMemoryWithStatus( \
 reader, \
-dataSet->header.t); \
+dataSet->header.t, \
+0, \
+&status); \
 if (dataSet->t == NULL) { \
-	return CORRUPT_DATA; \
+	return status; \
 }
 
 #define COLLECTION_CREATE_FILE_WITH_CONFIG(t,f,c) \
-dataSet->t = CollectionCreateFromFile( \
+dataSet->t = fiftyoneDegreesCollectionCreateFromFileWithStatus( \
 	file, \
 	&dataSet->b.b.filePool, \
 	c, \
 	dataSet->header.t, \
-	f); \
+	f, \
+	0, \
+	&status); \
 if (dataSet->t == NULL) { \
-	return getCollectionFileStatus(dataSet, dataSet->header.t, 0); \
+	return status; \
 }
 
 #define COLLECTION_CREATE_FILE(t,f) \
@@ -697,6 +701,19 @@ static StatusCode getFailureStatus(
 	return status;
 }
 
+/**
+ * True if the exception says that there was not enough memory. That is then the
+ * status to return, whatever the methods in between made of it.
+ */
+static bool isMemoryFailure(const Exception *exception) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)exception;
+	return false;
+#else
+	return exception->status == INSUFFICIENT_MEMORY;
+#endif
+}
+
 static StatusCode initDataSetPost(
 	DataSetIpi* dataSet,
 	Exception* exception) {
@@ -781,12 +798,13 @@ static StatusCode initWithMemory(
 #ifdef FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT
 	// The profiles collection stores offsets in the unit declared by the
 	// header. No other collection uses shifted offsets.
-	dataSet->profiles = fiftyoneDegreesCollectionCreateFromMemoryWithOffsetShift(
+	dataSet->profiles = fiftyoneDegreesCollectionCreateFromMemoryWithStatus(
 		reader,
 		dataSet->header.profiles,
-		getProfilesOffsetShift(dataSet));
+		getProfilesOffsetShift(dataSet),
+		&status);
 	if (dataSet->profiles == NULL) {
-		return CORRUPT_DATA;
+		return status;
 	}
 #else
 	COLLECTION_CREATE_MEMORY(profiles)
@@ -873,20 +891,15 @@ static StatusCode initDataSet(DataSetIpi* dataSet, ConfigIpi** config) {
 #ifndef FIFTYONE_DEGREES_MEMORY_ONLY
 
 /**
- * Gets the status for a collection that could not be created from the file,
- * as the create methods do not say why they failed. A collection the header
- * places beyond the end of the file is a fault in the file, which no
- * configuration can cause or cure. Anything else comes from the configuration
- * or a lack of memory.
+ * True if the header places the collection beyond the end of the file.
  */
-static StatusCode getCollectionFileStatus(
+static bool isBeyondFile(
 	const DataSetIpi* dataSet,
 	const CollectionHeader header,
 	const byte offsetShift) {
 	const uint64_t end = (uint64_t)header.startPosition +
 		((uint64_t)header.length << offsetShift);
-	return end > (uint64_t)dataSet->b.b.filePool.length ?
-		CORRUPT_DATA : INVALID_COLLECTION_CONFIG;
+	return end > (uint64_t)dataSet->b.b.filePool.length;
 }
 
 static StatusCode readHeaderFromFile(
@@ -922,32 +935,19 @@ static StatusCode createProfilesFromFile(
 	const fiftyoneDegreesCollectionConfig* config) {
 	const uint32_t profileCount = dataSet->header.profiles.count;
 	UnalignedWriteUint32((void*)&dataSet->header.profiles.count, 0);
-#ifdef FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT
 	// The profiles collection stores offsets in the unit declared by the
 	// header. No other collection uses shifted offsets.
-	dataSet->profiles = fiftyoneDegreesCollectionCreateFromFileWithOffsetShift(
+	StatusCode status;
+	dataSet->profiles = fiftyoneDegreesCollectionCreateFromFileWithStatus(
 		file,
 		&dataSet->b.b.filePool,
 		config,
 		dataSet->header.profiles,
 		fiftyoneDegreesProfileReadFromFile,
-		getProfilesOffsetShift(dataSet));
-#else
-	dataSet->profiles = CollectionCreateFromFile(
-		file,
-		&dataSet->b.b.filePool,
-		config,
-		dataSet->header.profiles,
-		fiftyoneDegreesProfileReadFromFile);
-#endif
+		getProfilesFileShift(dataSet),
+		&status);
 	UnalignedWriteUint32((void*)&dataSet->header.profiles.count, profileCount);
-	if (dataSet->profiles == NULL) {
-		return getCollectionFileStatus(
-			dataSet,
-			dataSet->header.profiles,
-			getProfilesFileShift(dataSet));
-	}
-	return SUCCESS;
+	return dataSet->profiles == NULL ? status : SUCCESS;
 }
 
 /**
@@ -988,25 +988,16 @@ static StatusCode heldCreateInMemory(
 	CollectionHeader header,
 	Collection** collection) {
 	const heldCreateState* const create = (const heldCreateState*)state;
-#ifdef FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT
-	*collection = fiftyoneDegreesCollectionCreateFromFileWithOffsetShift(
+	StatusCode status;
+	*collection = fiftyoneDegreesCollectionCreateFromFileWithStatus(
 		create->file,
 		&create->dataSet->b.b.filePool,
 		config,
 		header,
 		create->read,
-		create->shift);
-#else
-	*collection = CollectionCreateFromFile(
-		create->file,
-		&create->dataSet->b.b.filePool,
-		config,
-		header,
-		create->read);
-#endif
-	return *collection == NULL ?
-		getCollectionFileStatus(create->dataSet, header, create->shift) :
-		SUCCESS;
+		create->shift,
+		&status);
+	return *collection == NULL ? status : SUCCESS;
 }
 
 /**
@@ -1749,16 +1740,14 @@ static const fiftyoneDegreesCollectionConfig* heldConfig(
 static StatusCode heldFileStatus(const DataSetIpi* dataSet) {
 	const DataSetIpiHeader* const header = &dataSet->header;
 	const bool beyond =
-		getCollectionFileStatus(dataSet, header->strings, 0) == CORRUPT_DATA ||
-		getCollectionFileStatus(dataSet, header->values, 0) == CORRUPT_DATA ||
-		getCollectionFileStatus(dataSet, header->profileGroups, 0) ==
-			CORRUPT_DATA ||
-		getCollectionFileStatus(dataSet, header->profileOffsets, 0) ==
-			CORRUPT_DATA ||
-		getCollectionFileStatus(
+		isBeyondFile(dataSet, header->strings, 0) ||
+		isBeyondFile(dataSet, header->values, 0) ||
+		isBeyondFile(dataSet, header->profileGroups, 0) ||
+		isBeyondFile(dataSet, header->profileOffsets, 0) ||
+		isBeyondFile(
 			dataSet,
 			header->profiles,
-			getProfilesFileShift(dataSet)) == CORRUPT_DATA;
+			getProfilesFileShift(dataSet));
 	return beyond ? CORRUPT_DATA : SUCCESS;
 }
 
@@ -2064,7 +2053,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromFile(
 		properties,
 		fileName,
 		exception);
-	if (status == SUCCESS) {
+	if (status == SUCCESS || isMemoryFailure(exception)) {
 		status = getFailureStatus(status, exception);
 	}
 	if (status != SUCCESS) {
@@ -2213,7 +2202,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromMemory(
 		memory,
 		size,
 		exception);
-	if (status == SUCCESS) {
+	if (status == SUCCESS || isMemoryFailure(exception)) {
 		status = getFailureStatus(status, exception);
 	}
 	if (status != SUCCESS) {

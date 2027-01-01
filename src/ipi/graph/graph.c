@@ -67,8 +67,12 @@ typedef struct file_collection_t {
 	byte componentId; // The component of the graph being created
 } FileCollection;
 
-// Function used to create the collection for each of the graphs.
-typedef Collection*(*collectionCreate)(CollectionHeader header, void* state);
+// Function used to create the collection for each of the graphs. It sets the
+// exception when it returns NULL.
+typedef Collection*(*collectionCreate)(
+	CollectionHeader header,
+	void* state,
+	Exception* exception);
 
 // Structure for the span.
 #pragma pack(push, 1)
@@ -1192,7 +1196,8 @@ static fiftyoneDegreesIpiCgResult ipiGraphEvaluate(
 // reset after the operation.
 static Collection* ipiGraphCreateFromFile(
 	CollectionHeader header,
-	void* state) {
+	void* state,
+	Exception* exception) {
 	FileCollection * const s = (FileCollection*)state;
 	static const fiftyoneDegreesCollectionConfig readFromFile = { false, 0, 0 };
 	const bool useConfig = s->requiredComponentIds == NULL ||
@@ -1200,21 +1205,29 @@ static Collection* ipiGraphCreateFromFile(
 
 	const FileOffset current = FileTell(s->file);
 	if (current < 0) {
+		EXCEPTION_SET(CORRUPT_DATA);
 		return NULL;
 	}
 	const FileOffset target = (FileOffset)header.startPosition;
 	const bool shouldRestore = current != target;
 	if (shouldRestore) {
 		if (FileSeek(s->file, target, SEEK_SET)) {
+			EXCEPTION_SET(CORRUPT_DATA);
 			return NULL;
 		}
 	}
-	Collection* collection = CollectionCreateFromFile(
+	StatusCode status;
+	Collection* collection = fiftyoneDegreesCollectionCreateFromFileWithStatus(
 		s->file,
 		s->reader,
 		useConfig ? &s->config : &readFromFile,
 		header,
-		CollectionReadFileFixed);
+		CollectionReadFileFixed,
+		0,
+		&status);
+	if (collection == NULL) {
+		EXCEPTION_SET(status);
+	}
 	if (shouldRestore) {
 		FileSeek(s->file, current, SEEK_SET);
 	}
@@ -1227,11 +1240,13 @@ static Collection* ipiGraphCreateFromFile(
 // reset after the operation.
 static Collection* ipiGraphCreateFromMemory(
 	CollectionHeader header, 
-	void* state) {
+	void* state,
+	Exception* exception) {
 	MemoryReader* const reader = (MemoryReader*)state;
 	byte* const current = reader->current;
 	if (header.startPosition >
 		(FileOffsetUnsigned)(reader->lastByte - reader->startByte)) {
+		EXCEPTION_SET(CORRUPT_DATA);
 		return NULL;
 	}
 	byte* const target = reader->startByte + header.startPosition;
@@ -1239,11 +1254,18 @@ static Collection* ipiGraphCreateFromMemory(
 	if (shouldRestore) {
 		reader->current = target;
 	}
-	Collection* collection = CollectionCreateFromMemory(
-		(MemoryReader*)state,
-		header);
+	StatusCode status;
+	Collection* collection =
+		fiftyoneDegreesCollectionCreateFromMemoryWithStatus(
+			(MemoryReader*)state,
+			header,
+			0,
+			&status);
 	if (shouldRestore) {
 		reader->current = current;
+	}
+	if (collection == NULL) {
+		EXCEPTION_SET(status);
 	}
 	return collection;
 }
@@ -1326,9 +1348,11 @@ static IpiCgArray* ipiGraphCreate(
 		// to zero as it is consumed as a variable width collection.
 		CollectionHeader headerNodes = graphs->items[i].info.nodes.collection;
 		headerNodes.count = headerNodes.length;
-		graphs->items[i].nodes = collectionCreate(headerNodes, state);
+		graphs->items[i].nodes = collectionCreate(
+			headerNodes,
+			state,
+			exception);
 		if (graphs->items[i].nodes == NULL) {
-			EXCEPTION_SET(CORRUPT_DATA);
 			fiftyoneDegreesIpiGraphFree(graphs);
 			return NULL;
 		}
@@ -1336,9 +1360,9 @@ static IpiCgArray* ipiGraphCreate(
 		// Create the collection for the spans.
 		graphs->items[i].spans = collectionCreate(
 			graphs->items[i].info.spans,
-			state);
+			state,
+			exception);
 		if (graphs->items[i].spans == NULL) {
-			EXCEPTION_SET(CORRUPT_DATA);
 			fiftyoneDegreesIpiGraphFree(graphs);
 			return NULL;
 		}
@@ -1354,10 +1378,10 @@ static IpiCgArray* ipiGraphCreate(
 			};
 			graphs->items[i].spanBytes = collectionCreate(
 				spanBytesHeader,
-				state);
+				state,
+				exception);
 		}
 		if (graphs->items[i].spanBytes == NULL) {
-			EXCEPTION_SET(CORRUPT_DATA);
 			fiftyoneDegreesIpiGraphFree(graphs);
 			return NULL;
 		}
@@ -1365,9 +1389,9 @@ static IpiCgArray* ipiGraphCreate(
 		// Create the collection for the clusters.
 		graphs->items[i].clusters = collectionCreate(
 			graphs->items[i].info.clusters,
-			state);
+			state,
+			exception);
 		if (graphs->items[i].clusters == NULL) {
-			EXCEPTION_SET(CORRUPT_DATA);
 			fiftyoneDegreesIpiGraphFree(graphs);
 			return NULL;
 		}
