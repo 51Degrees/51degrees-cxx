@@ -91,6 +91,13 @@ public:
 			requiredProperties);
 	}
 	void reload() {
+#if SIZE_MAX == UINT32_MAX
+		// The reload holds four copies of the data file. For the Lite file
+		// that is about 1.9 GB, and a 32 bit process on Windows has 2 GB for
+		// everything.
+		GTEST_SKIP() << "Four copies of '" << _IpiReloadFromMemoryFileName <<
+			"' do not fit in the memory a 32 bit process has.";
+#else
 		// On Windows, SetUp has already read the Enterprise file, which is
 		// what this test costs there. It is freed before the Lite file loads.
 		useReloadFromMemoryFile();
@@ -98,6 +105,7 @@ public:
 			return;
 		}
 		reloadMemory();
+#endif
 	}
 	void reloadFailure() {
 		// The invalid buffer is small, so this test needs no second copy of
