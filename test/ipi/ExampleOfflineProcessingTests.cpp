@@ -26,12 +26,14 @@
 class ExampleTestOfflineProcessing : public ExampleIpIntelligenceTest {
 private:
     string getOutputFilePath() {
-        stringstream output;
-        uint32_t i = 0;
-        while (evidenceFilePath[i] != '.' && evidenceFilePath[i] != '\0') {
-            output << evidenceFilePath[i++];
-        }
-        return testProcessName(output.str().c_str()) + ".processed.csv";
+        // The folders can have dots in their names, so only one in the
+        // file's own name starts its extension.
+        const size_t name = evidenceFilePath.find_last_of("/\\") + 1;
+        const size_t extension = evidenceFilePath.find_last_of('.');
+        const string stem = evidenceFilePath.substr(0,
+            extension == string::npos || extension < name ?
+                string::npos : extension);
+        return testProcessName(stem.c_str()) + ".processed.csv";
     }
 
 public:
@@ -50,3 +52,32 @@ public:
 };
 
 EXAMPLE_TESTS(ExampleTestOfflineProcessing)
+
+// The output goes beside the evidence file, whatever dots the folders have in
+// their names.
+TEST(ExampleOfflineProcessing, DefaultOutputPath) {
+    char path[FIFTYONE_DEGREES_FILE_MAX_PATH];
+    const auto outputFor = [&path](const char *evidence) {
+        EXPECT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS,
+            getDefaultOutputPath(evidence, path, sizeof(path)));
+        return string(path);
+    };
+    EXPECT_EQ("/home/a.b/data/evidence.processed.csv",
+        outputFor("/home/a.b/data/evidence.yml"));
+    EXPECT_EQ("/home/a.b/evidence.processed.csv",
+        outputFor("/home/a.b/evidence"));
+    EXPECT_EQ("C:\\a.b\\evidence.1.processed.csv",
+        outputFor("C:\\a.b\\evidence.1.yml"));
+    EXPECT_EQ("evidence.processed.csv", outputFor("evidence.yml"));
+    EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_PATH_TOO_LONG,
+        getDefaultOutputPath("evidence.yml", path, 10));
+}
+
+// A column with commas, quotes, and more than one value is one CSV column.
+TEST(ExampleOfflineProcessing, WriteColumn) {
+    testing::internal::CaptureStdout();
+    writeColumn(stdout, "\"A, B\":0.75|\"C\":0.25");
+    writeColumn(stdout, "");
+    EXPECT_EQ("\"\"\"A, B\"\":0.75|\"\"C\"\":0.25\"\"\"",
+        testing::internal::GetCapturedStdout());
+}
