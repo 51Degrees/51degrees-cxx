@@ -206,7 +206,7 @@ static unsigned long getHashCode(ResultsIpi *results) {
 	EXCEPTION_CREATE;
 	unsigned long hashCode = 0;
 	uint32_t requiredPropertyIndex;
-	char valueText[VALUE_TEXT_BYTES];
+	char valueText[VALUE_TEXT_BYTES] = "";
 	DataSetIpi* dataSet = (DataSetIpi*)results->b.dataSet;
 	for (requiredPropertyIndex = 0;
 		requiredPropertyIndex < PropertiesGetRequiredPropertyCount(

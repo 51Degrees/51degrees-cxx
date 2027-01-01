@@ -141,7 +141,8 @@ protected:
             "IpRangeStart", "IpRangeEnd" };
         static const char* const addresses[] =
             { "1.1.1.1", "8.8.8.8", "185.28.167.77", "223.255.255.254" };
-        // Bytes for the text, which are more than any of the values takes.
+        // Bytes for the text. The examples have room for a longer one, so a
+        // text that fits here is hashed in full.
         static const size_t textSize = 1024;
         bool found = false;
         for (const char* const name : names) {
@@ -173,13 +174,15 @@ protected:
                     strlen(address),
                     exception);
                 char text[textSize] = "";
-                fiftyoneDegreesResultsIpiGetValuesStringByRequiredPropertyIndex(
-                    results,
-                    0,
-                    text,
-                    sizeof(text),
-                    ",",
-                    exception);
+                const size_t length =
+                    fiftyoneDegreesResultsIpiGetValuesStringByRequiredPropertyIndex(
+                        results,
+                        0,
+                        text,
+                        sizeof(text),
+                        ",",
+                        exception);
+                EXPECT_LT(length, sizeof(text)) << name << " for " << address;
                 EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) << address;
                 EXPECT_STRNE("", text) << name << " for " << address;
                 EXPECT_EQ(
