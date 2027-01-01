@@ -62,6 +62,7 @@
     <ClCompile Include="..\..\..\test\ipi\IpiFailedReadTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiFirstReadFileTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiFirstReadRuleTests.cpp" />
+    <ClCompile Include="..\..\..\test\ipi\IpiReuseTempFileTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiFirstReadTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiPositionsTests.cpp" />
     <ClCompile Include="..\..\..\test\ipi\IpiPropertyNamesTests.cpp" />

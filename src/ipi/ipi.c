@@ -2058,30 +2058,43 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromFile(
 		EXCEPTION_CLEAR;
 	}
 
-	DataSetIpi* dataSet = (DataSetIpi*)Malloc(sizeof(DataSetIpi));
-	if (dataSet == NULL) {
-		EXCEPTION_SET(INSUFFICIENT_MEMORY);
-		return INSUFFICIENT_MEMORY;
-	}
+	DataSetIpi* dataSet;
+	StatusCode status;
+	int attempts = 0;
+	bool lost;
+	// Initialise again if the temporary file is deleted during the load.
+	do {
+		dataSet = (DataSetIpi*)Malloc(sizeof(DataSetIpi));
+		if (dataSet == NULL) {
+			EXCEPTION_SET(INSUFFICIENT_MEMORY);
+			return INSUFFICIENT_MEMORY;
+		}
 
-	StatusCode status = initDataSetFromFile(
-		dataSet,
-		config,
-		properties,
-		fileName,
-		exception);
-	if (status == SUCCESS || isMemoryFailure(exception)) {
-		status = getFailureStatus(status, exception);
-	}
-	if (status != SUCCESS) {
-		// Nothing below has taken ownership of the data set, so it is freed
-		// here on every failure. Without this the file path leaks it along
-		// with the file pool's open handles, which is the path every data
-		// file of an earlier version now takes.
-		freeDataSet(dataSet);
-		showMemoryFailure(status, exception);
-		return status;
-	}
+		status = initDataSetFromFile(
+			dataSet,
+			config,
+			properties,
+			fileName,
+			exception);
+		if (status == SUCCESS || isMemoryFailure(exception)) {
+			status = getFailureStatus(status, exception);
+		}
+		attempts++;
+		lost = DataSetIsTempFileLost(&dataSet->b.b, status) &&
+			attempts < FIFTYONE_DEGREES_DATASET_TEMP_FILE_ATTEMPTS;
+		if (status != SUCCESS) {
+			// Nothing below has taken ownership of the data set, so it is freed
+			// here on every failure. Without this the file path leaks it along
+			// with the file pool's open handles, which is the path every data
+			// file of an earlier version now takes.
+			freeDataSet(dataSet);
+			if (lost == false) {
+				showMemoryFailure(status, exception);
+				return status;
+			}
+			EXCEPTION_CLEAR;
+		}
+	} while (lost);
 	ResourceManagerInit(manager, dataSet, &dataSet->b.b.handle, freeDataSet);
 	if (dataSet->b.b.handle == NULL) {
 		freeDataSet(dataSet);

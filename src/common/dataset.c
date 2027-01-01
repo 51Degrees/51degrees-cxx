@@ -312,6 +312,25 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetInitFromFile(
 	return SUCCESS;
 }
 
+bool fiftyoneDegreesDataSetIsTempFileLost(
+	const fiftyoneDegreesDataSetBase *dataSet,
+	fiftyoneDegreesStatusCode status) {
+	FILE *file;
+	if (status != FILE_NOT_FOUND ||
+		dataSet->config == NULL ||
+		CONFIG(dataSet)->useTempFile == false) {
+		return false;
+	}
+	// The status is the same for a temporary file that could not be opened for
+	// another reason, and the init methods delete the file when they fail, so
+	// the two can't be told apart here.
+	if (FileOpen(dataSet->masterFileName, &file) != SUCCESS) {
+		return false;
+	}
+	fclose(file);
+	return true;
+}
+
 fiftyoneDegreesStatusCode fiftyoneDegreesDataSetInitInMemory(
 	fiftyoneDegreesDataSetBase *dataSet,
 	fiftyoneDegreesMemoryReader *reader) {
@@ -426,30 +445,43 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
 	properties.existing = existing->available;
 	config = existing->config;
 
-	// Allocate memory for the replacement dataset.
-	StatusCode status = allocate(&replacement, dataSetSize);
-	if (status != SUCCESS) {
-		DataSetRelease(existing);
-		return status;
-	}
+	// Initialise again if the temporary file is deleted during the load.
+	StatusCode status;
+	int attempts = 0;
+	bool lost;
+	do {
+		// Allocate memory for the replacement dataset.
+		status = allocate(&replacement, dataSetSize);
+		if (status != SUCCESS) {
+			DataSetRelease(existing);
+			return status;
+		}
 
-	// Initialise the new data set with the properties of the current one.
-	status = initDataSet(
-		replacement,
-		config,
-		&properties,
-		fileName,
-		exception);
-	status = getReloadStatus(status, exception);
-	if (status != SUCCESS) {
-		// The engine's free method releases everything the partial
-		// initialisation allocated, the file pool's open handles included.
-		// Every init method resets the data set's pointers before anything
-		// can fail, so it is safe on a partially initialised data set.
-		freeDataSet(replacement);
-		DataSetRelease(existing);
-		return status;
-	}
+		// Initialise the new data set with the properties of the current one.
+		status = initDataSet(
+			replacement,
+			config,
+			&properties,
+			fileName,
+			exception);
+		status = getReloadStatus(status, exception);
+		attempts++;
+		lost = DataSetIsTempFileLost(replacement, status) &&
+			attempts < FIFTYONE_DEGREES_DATASET_TEMP_FILE_ATTEMPTS;
+		if (status != SUCCESS) {
+			// The engine's free method releases everything the partial
+			// initialisation allocated, the file pool's open handles
+			// included. Every init method resets the data set's pointers
+			// before anything can fail, so it is safe on a partially
+			// initialised data set.
+			freeDataSet(replacement);
+			if (lost == false) {
+				DataSetRelease(existing);
+				return status;
+			}
+			EXCEPTION_CLEAR;
+		}
+	} while (lost);
 
 	status = replace(manager, replacement, freeDataSet);
 	DataSetRelease(existing);

@@ -153,6 +153,9 @@
     <ClCompile Include="..\..\..\test\ipi\IpiFirstReadRuleTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\test\ipi\IpiReuseTempFileTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\test\ipi\IpiFirstReadTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

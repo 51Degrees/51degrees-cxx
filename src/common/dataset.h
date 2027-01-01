@@ -248,6 +248,32 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetInitFromFile(
 	fiftyoneDegreesFileOffset bytesToCompare);
 
 /**
+ * The most times a data set is initialised from a file before the loss of its
+ * temporary file is returned as the failure.
+ */
+#ifndef FIFTYONE_DEGREES_DATASET_TEMP_FILE_ATTEMPTS
+#define FIFTYONE_DEGREES_DATASET_TEMP_FILE_ATTEMPTS 10
+#endif
+
+/**
+ * True if initialising the data set failed with FILE_NOT_FOUND from a
+ * temporary file while the original data file can still be opened. That is how
+ * it fails when the temporary file is deleted during the load. Another data set
+ * that used the same temporary file deletes it when it is freed, and a load
+ * deletes the temporary files that no data set has open. The data set can be
+ * initialised again, which finds or creates another temporary file. A
+ * temporary file that can't be opened for another reason gives the same
+ * answer.
+ * @param dataSet pointer to the data set whose initialisation failed, before
+ * it is freed. It must have been reset, as every init method does first
+ * @param status the status initialising the data set returned
+ * @return true if it is worth initialising the data set again
+ */
+bool fiftyoneDegreesDataSetIsTempFileLost(
+	const fiftyoneDegreesDataSetBase *dataSet,
+	fiftyoneDegreesStatusCode status);
+
+/**
  * Initialses the data set from data stored in continuous memory.
  * @param dataSet pointer to the pre allocated data set to be initialised
  * @param reader constructed to read the memory containing the data set

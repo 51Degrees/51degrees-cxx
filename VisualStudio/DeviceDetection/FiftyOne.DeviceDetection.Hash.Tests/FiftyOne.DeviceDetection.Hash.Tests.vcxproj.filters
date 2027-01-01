@@ -25,6 +25,7 @@
     <ClCompile Include="..\..\..\test\dd\hash\HashEvidenceKeysTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashFirstReadTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashFirstReadRuleTests.cpp" />
+    <ClCompile Include="..\..\..\test\dd\hash\HashReuseTempFileTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashMatchMetricsTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashPositionsTests.cpp" />
     <ClCompile Include="..\..\..\test\dd\hash\HashValueProfilesTests.cpp" />
