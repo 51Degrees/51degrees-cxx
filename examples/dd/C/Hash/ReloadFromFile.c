@@ -294,12 +294,14 @@ static void run(
 			status = HashReloadManagerFromOriginalFile(
 				manager,
 				exception);
-			EXCEPTION_THROW;
 			if (status == SUCCESS) {
 				numberOfReloads++;
 			}
 			else {
+				// The data set in use stays, so carry on with it. Clear the
+				// exception, as the next call needs one that is not set.
 				numberOfReloadFails++;
+				EXCEPTION_CLEAR;
 			}
 #ifdef _MSC_VER
 			Sleep(1000); // milliseconds
@@ -319,12 +321,14 @@ static void run(
 		status = HashReloadManagerFromOriginalFile(
 			manager,
 			exception);
-		EXCEPTION_THROW;
 		if (status == SUCCESS) {
 			numberOfReloads++;
 		}
 		else {
+			// The data set in use stays, so carry on with it. Clear the
+			// exception, as the next call needs one that is not set.
 			numberOfReloadFails++;
+			EXCEPTION_CLEAR;
 		}
 		runRequestsSingle(&state);
 	}
