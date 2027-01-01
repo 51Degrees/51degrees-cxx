@@ -54,6 +54,18 @@ public:
       }
       EXPECT_GT(shown, 0) << "No value was shown with its weight.\n" <<
           output;
+
+      // The address given as evidence finds the country it finds when given
+      // straight to the lookup.
+      const size_t evidence = output.find("Evidence: query.client-ip = ");
+      ASSERT_NE(std::string::npos, evidence) << output;
+      const std::string country = "- RegisteredCountry: ";
+      const auto lineAt = [&output](size_t start) {
+          return output.substr(start, output.find('\n', start) - start);
+      };
+      ASSERT_NE(std::string::npos, output.find(country, evidence)) << output;
+      EXPECT_EQ(lineAt(output.find(country)),
+          lineAt(output.find(country, evidence))) << output;
     }
 };
 
