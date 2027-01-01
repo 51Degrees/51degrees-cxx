@@ -215,6 +215,10 @@ static long searchByNameAndType(
 		storedValueType == FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING;
 	const size_t requiredSize = strlen(valueName) + 3;
 	char * const buffer = isString ? NULL : Malloc(requiredSize);
+	if (isString == false && buffer == NULL) {
+		EXCEPTION_SET(INSUFFICIENT_MEMORY);
+		return -1;
+	}
 	StringBuilder tempBuilder = { buffer, requiredSize, NULL, 0, 0, false };
 	search.tempBuilder = isString ? NULL : &tempBuilder;
 
@@ -250,7 +254,7 @@ long fiftyoneDegreesValueGetIndexByNameAndType(
 		valueName,
 		&item,
 		exception);
-	if (EXCEPTION_OKAY) {
+	if (index >= 0 && EXCEPTION_OKAY) {
 		COLLECTION_RELEASE(values, &item);
 	}
 	return index;
