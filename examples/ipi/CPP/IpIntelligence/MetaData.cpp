@@ -140,7 +140,7 @@ namespace FiftyoneDegrees {
 				 * @copydoc ExampleBase::ExampleBase(const string&)
 				 */
 				MetaDataExample(string dataFilePath)
-					: ExampleBase(dataFilePath)
+					: ExampleBase(dataFilePath, FIFTYONE_DEGREES_EXAMPLE_FILE)
 				{};
 
 				/**

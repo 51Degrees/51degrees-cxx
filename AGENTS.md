@@ -141,7 +141,7 @@ Using a Lite data file created <date> from location <path>
 This example is using the "Lite" data file. This is used for illustration, ...
 ```
 
-It may also print, in yellow, a warning that the data file is more than 30
+It may also print, in yellow, a warning that the data file is more than 28
 days old. The Lite file is updated less often than the paid files, so the
 warning is expected. The exit code is 0.
 
@@ -169,7 +169,8 @@ source file as `utm_content`, which each example gives the base functions as
 `FIFTYONE_DEGREES_EXAMPLE_FILE`, and the examples workflow fails an example
 whose links name any other file.
 
-The C++ examples print the same kind of values in a different layout. The paid
+The C++ examples print the same kind of values in a different layout, and name
+the data file, with any warning about its age, first rather than last. The paid
 data files have many more properties, as the
 [pricing page](https://51degrees.com/pricing?utm_source=github&utm_medium=docs&utm_campaign=51degrees-cxx&utm_content=agents.md&utm_term=correct-output)
 describes.

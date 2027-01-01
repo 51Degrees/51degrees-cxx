@@ -69,11 +69,15 @@ namespace FiftyoneDegrees {
 				 * @param length of the data in bytes
 				 * @param config to configure the engine with, which the
 				 * example deletes, even if the engine cannot be created
+				 * @param example the example's own source file, which the link in the
+				 * warning about an old data file carries as its utm_content, or
+				 * nullptr to leave the link out
 				 */
 				ExampleBase(
 					byte *data, 
 					long length, 
-					DeviceDetection::Hash::ConfigHash *config);
+					DeviceDetection::Hash::ConfigHash *config,
+					const char *example = nullptr);
 
 				/**
 				 * Construct a new instance of the example to be run using the
@@ -88,10 +92,14 @@ namespace FiftyoneDegrees {
 				 * @param dataFilePath path to the data file to use
 				 * @param config to configure the engine with, which the
 				 * example deletes, even if the engine cannot be created
+				 * @param example the example's own source file, which the link in the
+				 * warning about an old data file carries as its utm_content, or
+				 * nullptr to leave the link out
 				 */
 				ExampleBase(
 					string dataFilePath, 
-					DeviceDetection::Hash::ConfigHash *config);
+					DeviceDetection::Hash::ConfigHash *config,
+					const char *example = nullptr);
 
 				/**
 				 * Dispose of anything created with the example.
@@ -167,6 +175,15 @@ namespace FiftyoneDegrees {
 				 * example
 				 */
 				void offerEnterprise(const char *contactUs) const;
+
+				/**
+				 * Reports the data file the engine was created with, in the
+				 * same words as the C examples, and warns when it is more than
+				 * 28 days old. Called when the example is constructed, so that
+				 * every example starts with it.
+				 * @param example as given to the constructor
+				 */
+				void reportDataFile(const char *example) const;
 
 				/**
 				 * State containing the states for all threads running in a

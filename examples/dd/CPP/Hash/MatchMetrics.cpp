@@ -146,7 +146,7 @@ namespace FiftyoneDegrees {
 				 * @copydoc ExampleBase::ExampleBase(string)
 				 */
 				MatchMetrics(string dataFilePath, DeviceDetection::Hash::ConfigHash *config)
-					: ExampleBase(dataFilePath, config)
+					: ExampleBase(dataFilePath, config, FIFTYONE_DEGREES_EXAMPLE_FILE)
 				{};
 
 				const char* getMethodString(int method) {

@@ -113,7 +113,7 @@ namespace FiftyoneDegrees {
 				StronglyTyped(
 					string dataFilePath, 
 					DeviceDetection::Hash::ConfigHash *config)
-					: ExampleBase(dataFilePath, config)
+					: ExampleBase(dataFilePath, config, FIFTYONE_DEGREES_EXAMPLE_FILE)
 				{};
 
 				/**
