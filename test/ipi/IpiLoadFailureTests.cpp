@@ -156,6 +156,10 @@ protected:
 				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
 				load(fromMemory, config, n, exception, &left)) <<
 				"Allocation " << n << " of " << calls;
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+				exception->status) <<
+				"Allocation " << n << " of " << calls;
 			EXPECT_EQ((size_t)0, left) << "Allocation " << n << " of " << calls;
 			EXPECT_EQ(
 				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,

@@ -714,6 +714,21 @@ static bool isMemoryFailure(const Exception *exception) {
 #endif
 }
 
+/**
+ * Sets the exception for an open that failed as there was not enough memory,
+ * where nothing has set it. A caller can look at the exception alone.
+ */
+static void showMemoryFailure(StatusCode status, Exception *exception) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)status;
+	(void)exception;
+#else
+	if (status == INSUFFICIENT_MEMORY && EXCEPTION_OKAY) {
+		EXCEPTION_SET(status);
+	}
+#endif
+}
+
 static StatusCode initDataSetPost(
 	DataSetIpi* dataSet,
 	Exception* exception) {
@@ -2062,12 +2077,14 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromFile(
 		// with the file pool's open handles, which is the path every data
 		// file of an earlier version now takes.
 		freeDataSet(dataSet);
+		showMemoryFailure(status, exception);
 		return status;
 	}
 	ResourceManagerInit(manager, dataSet, &dataSet->b.b.handle, freeDataSet);
 	if (dataSet->b.b.handle == NULL) {
 		freeDataSet(dataSet);
 		status = INSUFFICIENT_MEMORY;
+		showMemoryFailure(status, exception);
 	}
 	return status;
 }
@@ -2210,6 +2227,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromMemory(
 		// it is not freed with what the data set allocated.
 		dataSet->b.b.memoryToFree = NULL;
 		freeDataSet(dataSet);
+		showMemoryFailure(status, exception);
 		return status;
 	}
 	ResourceManagerInit(manager, dataSet, &dataSet->b.b.handle, freeDataSet);
@@ -2218,6 +2236,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromMemory(
 		dataSet->b.b.memoryToFree = NULL;
 		freeDataSet(dataSet);
 		status = INSUFFICIENT_MEMORY;
+		showMemoryFailure(status, exception);
 	}
 	return status;
 }
