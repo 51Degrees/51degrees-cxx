@@ -686,6 +686,139 @@ TEST_F(ProfileTests, profileIterateWithPlainOffsetsAtAnyOffset) {
     }
 }
 
+#ifndef FIFTYONE_DEGREES_MEMORY_ONLY
+
+/**
+ * Reads a collection's items and counts the reads and the releases. One read
+ * can return an error.
+ */
+class CountedCollection {
+public:
+    /** The collection to give the library. It is first so it can be cast. */
+    fiftyoneDegreesCollection collection;
+    /** The reads made so far. */
+    int reads = 0;
+    /** The reads that gave an item, less the releases. */
+    int difference = 0;
+
+    /** The read given, counting from one, returns an error, or none if zero. */
+    CountedCollection(
+        const fiftyoneDegreesCollection * const source,
+        const int errorOn) :
+        collection(*source), source(source), errorOn(errorOn) {
+        collection.get = get;
+        collection.release = release;
+    }
+private:
+    const fiftyoneDegreesCollection * const source;
+    const int errorOn;
+
+    static void* get(
+        const fiftyoneDegreesCollection *collection,
+        const fiftyoneDegreesCollectionKey *key,
+        fiftyoneDegreesCollectionItem *item,
+        fiftyoneDegreesException *exception) {
+        CountedCollection * const counted = (CountedCollection*)collection;
+        if (++counted->reads == counted->errorOn) {
+            FIFTYONE_DEGREES_EXCEPTION_SET(
+                FIFTYONE_DEGREES_STATUS_COLLECTION_FILE_READ_FAIL);
+            return nullptr;
+        }
+        void * const data =
+            counted->source->get(counted->source, key, item, exception);
+        if (data != nullptr) {
+            counted->difference++;
+            item->collection = collection;
+        }
+        return data;
+    }
+
+    static void release(fiftyoneDegreesCollectionItem *item) {
+        CountedCollection * const counted =
+            (CountedCollection*)item->collection;
+        counted->difference--;
+        item->collection = counted->source;
+        counted->source->release(item);
+    }
+};
+
+/**
+ * Finding the profiles with a value returns the status of a read, and makes as
+ * many releases as reads that gave an item.
+ */
+TEST_F(ProfileTests, profileIterateCountsReadsAndReleases) {
+    std::vector<fiftyoneDegreesPropertyTypeRecord> records;
+    for (uint32_t i = 0; i < N_PROPERTIES; i++) {
+        records.push_back({
+            stringsCollectionHelper->getState()->offsets[i * N_PER_PROPERTY],
+            FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_STRING });
+    }
+    FixedSizeCollection<fiftyoneDegreesPropertyTypeRecord> typeRecords(
+        records);
+    // Each read of each collection in turn returns the error.
+    const int collectionCount = 6;
+    for (int chosen = 0; chosen < collectionCount; chosen++) {
+        int reads = 1;
+        for (int read = 0; read <= reads; read++) {
+            const auto errorOn = [chosen, read](const int index) {
+                return index == chosen ? read : 0;
+            };
+            CountedCollection countedStrings(
+                stringsCollection, errorOn(0));
+            CountedCollection properties(propertiesCollection, errorOn(1));
+            CountedCollection types(
+                typeRecords.getState()->collection, errorOn(2));
+            CountedCollection values(valuesCollection, errorOn(3));
+            CountedCollection profiles(profilesCollection, errorOn(4));
+            CountedCollection offsets(profileOffsetsCollection, errorOn(5));
+            const CountedCollection * const all[] = {
+                &countedStrings,
+                &properties,
+                &types,
+                &values,
+                &profiles,
+                &offsets };
+            std::vector<fiftyoneDegreesProfile *> found;
+            EXCEPTION_CREATE
+            const uint32_t count =
+                fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffsetExtractor(
+                    &countedStrings.collection,
+                    &properties.collection,
+                    &types.collection,
+                    &values.collection,
+                    &profiles.collection,
+                    &offsets.collection,
+                    fiftyoneDegreesProfileOffsetToPureOffset,
+                    "Material",
+                    "Metal",
+                    &found,
+                    iterateProfiles,
+                    exception);
+            EXPECT_EQ(found.size(), (size_t)count);
+            if (read == 0) {
+                EXPECT_TRUE(EXCEPTION_OKAY);
+                EXPECT_EQ(1u, count);
+                reads = all[chosen]->reads;
+                EXPECT_LT(0, reads) << "collection " << chosen;
+            }
+            else {
+                EXPECT_EQ(
+                    FIFTYONE_DEGREES_STATUS_COLLECTION_FILE_READ_FAIL,
+                    exception->status) <<
+                    "collection " << chosen << " read " << read;
+                EXPECT_EQ(read, all[chosen]->reads) <<
+                    "collection " << chosen << " reads";
+            }
+            for (int i = 0; i < collectionCount; i++) {
+                EXPECT_EQ(0, all[i]->difference) << "collection " << i <<
+                    ", with read " << read << " of collection " << chosen;
+            }
+        }
+    }
+}
+
+#endif
+
 /** Reads a plain offset, as ProfileOffsetAsPureOffset does. */
 static uint32_t plainOffset(const void * const raw) {
     uint32_t offset;
