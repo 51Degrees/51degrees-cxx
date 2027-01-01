@@ -20,6 +20,18 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+/**
+@example Hash/MemHash.c
+Memory usage example of using 51Degrees device detection.
+
+The example shows how to measure the peak memory the Hash algorithm uses while
+several threads process the User-Agents in an evidence file.
+
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/C/Hash/MemHash.c).
+
+@include{doc} example-require-datafile.txt
+*/
+
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>

@@ -35,6 +35,8 @@ using namespace FiftyoneDegrees::Examples::Hash;
 Getting started example of using 51Degrees device detection with User-Agent
 HTTP header values and User Agent Client Hint (UACH) header values.
 
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/CPP/Hash/GettingStarted.cpp).
+
 The example shows how to:
 
 1. Specify the name of the data file, properties the data set should be

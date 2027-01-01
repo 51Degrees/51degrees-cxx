@@ -44,6 +44,8 @@ browser, and only the components of the required properties are matched. So when
 the properties asked for all belong to one component the detection needs fewer
 iterations, and less time, than when they belong to several.
 
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/CPP/Hash/MatchMetrics.cpp).
+
 The example shows how to:
 
 1. Specify the name of the data file, properties the data set should be

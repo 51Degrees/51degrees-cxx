@@ -38,6 +38,8 @@ using namespace FiftyoneDegrees::Examples::Hash;
 @example Hash/MetaData.cpp
 Meta data example of using 51Degrees device detection.
 
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/CPP/Hash/MetaData.cpp).
+
 The example shows how to:
 
 1. Specify the name of the data file, properties the data set should be

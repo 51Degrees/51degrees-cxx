@@ -24,6 +24,8 @@
 @example Hash/FindProfiles.c
 Getting started example of using 51Degrees device detection.
 
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/C/Hash/FindProfiles.c).
+
 The example shows how to:
 
 1. Specify the name of the data file and properties the data set should be

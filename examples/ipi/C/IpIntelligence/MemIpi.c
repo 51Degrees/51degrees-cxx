@@ -20,6 +20,20 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+/**
+@example IpIntelligence/MemIpi.c
+Memory usage example of using 51Degrees IP intelligence.
+
+The example shows how to measure the peak memory IP intelligence uses while
+several threads process the IP addresses in an evidence file.
+
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/ipi/C/IpIntelligence/MemIpi.c).
+
+@include{doc} example-require-datafile-ipi.txt
+
+@include{doc} example-how-to-run-ipi.txt
+*/
+
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
