@@ -36,6 +36,7 @@ typedef struct add_state_t {
 									   overridden */
 	OverrideValueArray *values; /* Values from evidence to use when fetching
 								overridden properties */
+	bool isOfLookup; /* True if a lookup supplies the values */
 } addState;
 
 static void collectionRelease(Item *item) {
@@ -147,7 +148,8 @@ static bool addOverride(
 	OverrideValueArray *values,
 	int requiredPropertyIndex,
 	const char *value,
-	size_t length) {
+	size_t length,
+	bool isOfLookup) {
 	uint32_t currentOverrideIndex = 0;
 	String *copy;
 	OverrideValue *override;
@@ -215,6 +217,7 @@ static bool addOverride(
 	memcpy(&copy->value, value, length);
 	(&copy->value)[length] = '\0';
 	copy->size = (uint16_t)(length + 1);
+	override->isOfLookup = isOfLookup;
 
 	return true;
 }
@@ -227,7 +230,35 @@ bool fiftyoneDegreesOverridesAdd(
 		values,
 		requiredPropertyIndex,
 		value,
-		value == NULL ? 0 : strlen(value));
+		value == NULL ? 0 : strlen(value),
+		false);
+}
+
+bool fiftyoneDegreesOverridesAddForLookup(
+	fiftyoneDegreesOverrideValueArray *values,
+	int requiredPropertyIndex,
+	const char *value) {
+	return addOverride(
+		values,
+		requiredPropertyIndex,
+		value,
+		value == NULL ? 0 : strlen(value),
+		true);
+}
+
+void fiftyoneDegreesOverrideValuesStartLookup(
+	fiftyoneDegreesOverrideValueArray *values) {
+	uint32_t i = 0;
+	while (values != NULL && i < values->count) {
+		if (values->items[i].isOfLookup) {
+			const OverrideValue last = values->items[--values->count];
+			values->items[values->count] = values->items[i];
+			values->items[i] = last;
+		}
+		else {
+			i++;
+		}
+	}
 }
 
 static bool addOverrideToResults(void *state, EvidenceKeyValuePair *pair) {
@@ -246,7 +277,8 @@ static bool addOverrideToResults(void *state, EvidenceKeyValuePair *pair) {
 			(const char*)pair->parsedValue,
 			EvidenceTextLength(
 				(const char*)pair->parsedValue,
-				pair->parsedLength));
+				pair->parsedLength),
+			add->isOfLookup);
 	}
 
 	// Keep reading the evidence whatever the add did. A value that could not
@@ -296,6 +328,7 @@ fiftyoneDegreesOverrideValueArray* fiftyoneDegreesOverrideValuesCreate(
 		for (i = 0; i < capacity; i++) {
 			item = &overrides->items[i];
 			item->requiredPropertyIndex = 0;
+			item->isOfLookup = false;
 			DataReset(&item->string);
 		}
 	}
@@ -324,15 +357,17 @@ void fiftyoneDegreesOverridePropertiesFree(
 	Free(properties);
 }
 
-uint32_t fiftyoneDegreesOverridesExtractFromEvidence(
-	fiftyoneDegreesOverridePropertyArray *properties,
-	fiftyoneDegreesOverrideValueArray *values,
-	fiftyoneDegreesEvidenceKeyValuePairArray *evidence) {
+static uint32_t extractFromEvidence(
+	OverridePropertyArray *properties,
+	OverrideValueArray *values,
+	EvidenceKeyValuePairArray *evidence,
+	bool isOfLookup) {
 	addState state;
 	uint32_t count = 0;
 	if (properties != NULL && values != NULL) {
 		state.values = values;
 		state.properties = properties;
+		state.isOfLookup = isOfLookup;
 		count = EvidenceIterate(
 			evidence,
 			FIFTYONE_DEGREES_EVIDENCE_COOKIE |
@@ -341,6 +376,20 @@ uint32_t fiftyoneDegreesOverridesExtractFromEvidence(
 			addOverrideToResults);
 	}
 	return count;
+}
+
+uint32_t fiftyoneDegreesOverridesExtractFromEvidence(
+	fiftyoneDegreesOverridePropertyArray *properties,
+	fiftyoneDegreesOverrideValueArray *values,
+	fiftyoneDegreesEvidenceKeyValuePairArray *evidence) {
+	return extractFromEvidence(properties, values, evidence, false);
+}
+
+uint32_t fiftyoneDegreesOverridesExtractForLookup(
+	fiftyoneDegreesOverridePropertyArray *properties,
+	fiftyoneDegreesOverrideValueArray *values,
+	fiftyoneDegreesEvidenceKeyValuePairArray *evidence) {
+	return extractFromEvidence(properties, values, evidence, true);
 }
 
 fiftyoneDegreesString* fiftyoneDegreesOverrideValuesGetFirst(
