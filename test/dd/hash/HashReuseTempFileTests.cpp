@@ -237,7 +237,11 @@ TEST_F(HashReuseTempFileTests, FirstDataSetFreedDuringAReload) {
 #ifndef _WIN32
 	// Windows does not delete a file the other data set has open, so there
 	// the reload never loses it.
-	EXPECT_LT(once, most) << "No reload lost its temporary file.";
+	// A memory only build allocates nothing between choosing the file and
+	// opening it, so there the tests have no allocation to delete it in.
+	if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+		EXPECT_LT(once, most) << "No reload lost its temporary file.";
+	}
 #else
 	(void)once;
 #endif
@@ -254,5 +258,9 @@ TEST_F(HashReuseTempFileTests, UnusedFilesDeletedDuringALoad) {
 		const int made = loadWhileCleared(allocation);
 		most = made > most ? made : most;
 	}
-	EXPECT_LT(once, most) << "No load lost its temporary file.";
+	// A memory only build allocates nothing between choosing the file and
+	// opening it, so there the tests have no allocation to delete it in.
+	if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+		EXPECT_LT(once, most) << "No load lost its temporary file.";
+	}
 }

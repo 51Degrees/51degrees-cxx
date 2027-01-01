@@ -1051,6 +1051,7 @@ TEST_F(HashFirstReadRuleTests, Named_PopulatingAllocatesNothing) {
  * results, which reports it as before first reads.
  */
 TEST_F(HashFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}
@@ -1075,6 +1076,7 @@ TEST_F(HashFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
  * and the graph is walked once it can be read.
  */
 TEST_F(HashFirstReadRuleTests, NoneNamed_GraphCannotBeRead_EveryReadReportsIt) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}

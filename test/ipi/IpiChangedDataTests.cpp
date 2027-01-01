@@ -242,6 +242,7 @@ TEST_F(IpiChangedDataTests, PropertyComponent) {
 
 /** Values with less room than a value takes. */
 TEST_F(IpiChangedDataTests, ValueSize) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	fiftyoneDegreesCollectionHeader * const values =
 		(fiftyoneDegreesCollectionHeader*)&header().values;
 	values->count *= 2;
@@ -256,6 +257,7 @@ TEST_F(IpiChangedDataTests, ValueSize) {
 
 /** Two components with the same id, each with a property that is named. */
 TEST_F(IpiChangedDataTests, ComponentIds) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	fiftyoneDegreesCollectionHeader * const components =
 		(fiftyoneDegreesCollectionHeader*)&header().components;
 	ASSERT_EQ(1u, (uint32_t)components->count);

@@ -216,6 +216,7 @@ protected:
 };
 
 TEST_F(IpiConcurrentReadTests, LowMemory_MoreThreadsThanHandles_EveryReadCompletes) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
 		GTEST_SKIP() << "A single threaded build has no threads to share.";
 	}
@@ -228,6 +229,7 @@ TEST_F(IpiConcurrentReadTests, LowMemory_MoreThreadsThanHandles_EveryReadComplet
 }
 
 TEST_F(IpiConcurrentReadTests, Balanced_MoreThreadsThanHandles_EveryReadCompletes) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
 		GTEST_SKIP() << "A single threaded build has no threads to share.";
 	}

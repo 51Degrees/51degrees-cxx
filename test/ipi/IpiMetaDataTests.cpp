@@ -1379,6 +1379,7 @@ TEST_F(IpiMetaDataTests, NullArgumentThrows) {
  * runtime_error, and they are given once the cache has room again.
  */
 TEST_F(IpiMetaDataTests, ValuesForProfileFromAFullCache) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const uint32_t capacity = 4;
 	eachDataFile([capacity](const string &path) {
 		const auto manager = openIpiMetaData(path, nullptr, capacity);

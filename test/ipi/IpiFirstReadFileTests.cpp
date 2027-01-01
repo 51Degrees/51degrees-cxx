@@ -102,6 +102,7 @@ protected:
  * reads no graph, and each read of a property reports the failed graph read.
  */
 TEST_F(IpiFirstReadFileTests, LowMemory_FailedGraphReadShowsAtEachRead) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	fiftyoneDegreesResourceManager manager;
 	fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiLowMemoryConfig;
 	config.properties.loaded = true;

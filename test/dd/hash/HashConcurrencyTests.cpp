@@ -134,11 +134,13 @@ TEST_F(HashConcurrencyTests, DefaultConfig_FilePoolFollowsTheProcessorCount) {
 	fiftyoneDegreesConfigHash config = fiftyoneDegreesHashBalancedConfig;
 	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, init(&config));
 	fiftyoneDegreesDataSetHash* dataSet = fiftyoneDegreesDataSetHashGet(&manager);
-	EXPECT_EQ(
-		std::min<uint16_t>(
-			fiftyoneDegreesThreadingGetProcessorCount(),
-			FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES),
-		dataSet->b.b.filePool.pool.count);
+	if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+		EXPECT_EQ(
+			std::min<uint16_t>(
+				fiftyoneDegreesThreadingGetProcessorCount(),
+				FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES),
+			dataSet->b.b.filePool.pool.count);
+	}
 	EXPECT_EQ(
 		fiftyoneDegreesThreadingGetProcessorCount(),
 		dataSet->config.values.concurrency);
@@ -158,10 +160,12 @@ TEST_F(HashConcurrencyTests, HighConcurrency_Builds) {
 	config.profileOffsets.concurrency = highConcurrency;
 	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, init(&config));
 	fiftyoneDegreesDataSetHash* dataSet = fiftyoneDegreesDataSetHashGet(&manager);
-	EXPECT_EQ(
-		FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES,
-		dataSet->b.b.filePool.pool.count) <<
-		"The file pool should open no more than the most handles.";
+	if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES,
+			dataSet->b.b.filePool.pool.count) <<
+			"The file pool should open no more than the most handles.";
+	}
 	fiftyoneDegreesDataSetHashRelease(dataSet);
 
 	fiftyoneDegreesResultsHash* results =

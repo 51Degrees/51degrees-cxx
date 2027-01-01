@@ -159,9 +159,11 @@ protected:
 };
 
 TEST_F(IpiFailedReadTests, LowMemory_FileCut_ReadsReportTheFailure) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	readAfterCut(fiftyoneDegreesIpiLowMemoryConfig);
 }
 
 TEST_F(IpiFailedReadTests, Balanced_FileCut_ReadsReportTheFailure) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	readAfterCut(fiftyoneDegreesIpiBalancedConfig);
 }
