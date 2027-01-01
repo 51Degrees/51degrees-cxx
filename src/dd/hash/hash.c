@@ -4115,30 +4115,43 @@ fiftyoneDegreesHashInitManagerFromFileWithIndexedProperties(
 		EXCEPTION_CLEAR;
 	}
 
-	DataSetHash *dataSet = (DataSetHash*)Malloc(sizeof(DataSetHash));
-	if (dataSet == NULL) {
-		EXCEPTION_SET(INSUFFICIENT_MEMORY);
-		return INSUFFICIENT_MEMORY;
-	}
+	DataSetHash *dataSet;
+	StatusCode status;
+	int attempts = 0;
+	bool lost;
+	// Initialise again if the temporary file is deleted during the load.
+	do {
+		dataSet = (DataSetHash*)Malloc(sizeof(DataSetHash));
+		if (dataSet == NULL) {
+			EXCEPTION_SET(INSUFFICIENT_MEMORY);
+			return INSUFFICIENT_MEMORY;
+		}
 
-	StatusCode status = initDataSetFromFileIndexing(
-		dataSet,
-		config,
-		properties,
-		indexedProperties,
-		indexedPropertiesCount,
-		fileName,
-		exception);
-	if (status == SUCCESS) {
-		status = getFailureStatus(status, exception);
-	}
-	if (status != SUCCESS) {
-		// Nothing below has taken ownership of the data set, so it is freed
-		// here on every failure. Without this a failed initialisation leaks
-		// it along with the file pool's open handles.
-		freeDataSet(dataSet);
-		return status;
-	}
+		status = initDataSetFromFileIndexing(
+			dataSet,
+			config,
+			properties,
+			indexedProperties,
+			indexedPropertiesCount,
+			fileName,
+			exception);
+		if (status == SUCCESS) {
+			status = getFailureStatus(status, exception);
+		}
+		attempts++;
+		lost = DataSetIsTempFileLost(&dataSet->b.b, status) &&
+			attempts < FIFTYONE_DEGREES_DATASET_TEMP_FILE_ATTEMPTS;
+		if (status != SUCCESS) {
+			// Nothing below has taken ownership of the data set, so it is freed
+			// here on every failure. Without this a failed initialisation leaks
+			// it along with the file pool's open handles.
+			freeDataSet(dataSet);
+			if (lost == false) {
+				return status;
+			}
+			EXCEPTION_CLEAR;
+		}
+	} while (lost);
 	ResourceManagerInit(manager, dataSet, &dataSet->b.b.handle, freeDataSet);
 	if (dataSet->b.b.handle == NULL) {
 		freeDataSet(dataSet);
