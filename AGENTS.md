@@ -121,11 +121,11 @@ build\bin\Release\GettingStartedC.exe < NUL
 In PowerShell, pipe in an empty line instead, for example
 `'' | .\build\bin\Release\GettingStartedHashC.exe`.
 
-To use another data file, give its path as the first argument. The IP
-Intelligence examples also read a path from the `_51DEGREES_IPI_PATH`
-environment variable, for example
+To use another data file, give its path as the first argument. The examples
+also read a path from an environment variable, `_51DEGREES_DD_PATH` for Device
+Detection and `_51DEGREES_IPI_PATH` for IP Intelligence, for example
 `_51DEGREES_IPI_PATH=/path/to/file.ipi ./build/bin/GettingStartedC < /dev/null`.
-The name starts with an underscore because a POSIX shell cannot set a name
+The names start with an underscore because a POSIX shell cannot set a name
 that starts with a digit.
 
 ### Correct output
@@ -138,7 +138,7 @@ that starts with a digit.
 
 ```
 Using a Lite data file created <date> from location <path>
-This example is using the "Lite" data file. This is used for illustration, ...
+This example is using the free Lite data file. The Enterprise data file adds ...
 ```
 
 It may also print, in yellow, a warning that the data file is more than 28
@@ -150,9 +150,10 @@ the IPv4 address `185.28.167.77` and then an IPv6 address. For each address it
 prints a line for each property, such as `- RegisteredCountry: ...`, and then,
 under `(Results using ResultsIpiGetValuesCollection):`, each value with its
 type and weight, as `- [<property>] (<type>) <x<weight>> <value>`. The Lite
-file has RegisteredCountry, RegisteredName and RegisteredOwner, so the lines
-for the properties it does not have, such as `Longitude`, are empty. The exit
-code is 0.
+file has RegisteredCountry, RegisteredName, and RegisteredOwner, so the lines
+for the properties it does not have, such as `Longitude`, say `needs the
+Enterprise data file`. It then looks up the IPv4 address again from evidence,
+under `Evidence: query.client-ip = 185.28.167.77`. The exit code is 0.
 
 `GettingStartedWebCPP` is a CGI program, the Getting Started Web example. Under
 a web server it reads the client's address from `HTTP_X_FORWARDED_FOR` or
