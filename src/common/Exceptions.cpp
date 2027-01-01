@@ -95,8 +95,14 @@ NoValuesAvailableException::NoValuesAvailableException(const char *message)
 		"No values are available for the property requested" : message) {
 }
 
-TooManyValuesException::TooManyValuesException() :	runtime_error(
-	"Type conversation only available for properties with a single value") {
+TooManyValuesException::TooManyValuesException()
+	: TooManyValuesException(nullptr) {
+}
+
+TooManyValuesException::TooManyValuesException(const char *message)
+	: runtime_error(message == nullptr ?
+		"Type conversion is only available for properties with a single value" :
+		message) {
 }
 
 EvidenceException::EvidenceException() : 
