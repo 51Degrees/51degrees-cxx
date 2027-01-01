@@ -715,15 +715,17 @@ static bool isMemoryFailure(const Exception *exception) {
 }
 
 /**
- * Sets the exception for an open that failed as there was not enough memory,
- * where nothing has set it. A caller can look at the exception alone.
+ * Sets the exception for an open that failed as there was not enough memory, or
+ * as the file is larger than memory can be asked for, where nothing has set it.
+ * A caller can look at the exception alone.
  */
 static void showMemoryFailure(StatusCode status, Exception *exception) {
 #ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 	(void)status;
 	(void)exception;
 #else
-	if (status == INSUFFICIENT_MEMORY && EXCEPTION_OKAY) {
+	if ((status == INSUFFICIENT_MEMORY || status == FILE_TOO_LARGE) &&
+		EXCEPTION_OKAY) {
 		EXCEPTION_SET(status);
 	}
 #endif
