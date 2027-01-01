@@ -51,9 +51,9 @@ Calibration pass 1 of 1:
 
 Lookup test pass 1 of 1:
 
-        [========================================] 6416:1.000000|6417:1.000000|0:1.000000|0:1.000000|...
+        [========================================]
 
-Total seconds for 80000 IP Addresses over 4 thread(s): 0.** s
+Total seconds for 80000 IP Addresses over 4 thread(s): 0.**s
 Average matching per second: ***
 ...
 ```
@@ -564,9 +564,9 @@ int main(int argc, char* argv[]) {
 	printf("\t#            the number of matchings per second.            #\n");
 	printf("\t#                                                           #\n");
 	printf("\t# Command line arguments should be a IP Intelligence format #\n");
-	printf("\t#data file and a CSV file containing a list of IP Addresses.#\n");
-	printf("\t#      A test file of 1 million can be downloaded from      #\n");
-	printf("\t#            http://51degrees.com/million.zip               #\n");
+	printf("\t#  data file and a YAML evidence file holding IP Addresses. #\n");
+	printf("\t#  Without them the free data file and evidence.yml, in the #\n");
+	printf("\t#           data/ip-intelligence folder, are used.          #\n");
 	printf("\t#                                                           #\n");
 	printf("\t#############################################################\n");
 

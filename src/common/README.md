@@ -28,7 +28,7 @@ The next part of a method name is the verb which describes what the method does,
 e.g. the `fiftyoneDegreesDataSetGet` returns a pointer to a data set which will need to be released with the `fiftyoneDegreesDataSetRelease`
 method.
 
-Finally, the optional last part completes the description of the method's use, e.g. `fiftyoneDegreesDataSetInitFromMemory` or `fiftyoneDegreesDataSetInitFromFile`.
+Finally, the optional last part completes the description of the method's use, e.g. `fiftyoneDegreesDataSetReloadManagerFromMemory` or `fiftyoneDegreesDataSetReloadManagerFromFile`.
 
 # Installing
 

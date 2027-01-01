@@ -103,9 +103,11 @@ namespace FiftyoneDegrees {
 			public:
 				/**
 				 * @copydoc ExampleBase::ExampleBase(string)
+				 * Standard output is the response, so the data file in use is
+				 * reported to standard error.
 				 */
 				GettingStartedWeb(string dataFilePath)
-					: ExampleBase(dataFilePath) {
+					: ExampleBase(dataFilePath, FIFTYONE_DEGREES_EXAMPLE_FILE, stderr) {
 				};
 
 				/**

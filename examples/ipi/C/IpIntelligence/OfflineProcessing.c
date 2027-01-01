@@ -71,10 +71,11 @@ fiftyoneDegreesResultsIpi* results =
 	FILE* fout = fiftyoneDegreesExampleFileOpenWrite(outputFile);
 ```
 
-5. Write a header to the output file with the property names in '|'	separated
-CSV format ('|' separated because some properties contain commas)
+5. Write a header to the output file with the property names in CSV format. The
+columns are separated by commas. The values of a property that has more than
+one are separated by '|', because the columns, and some values, use commas.
 ```
-fprintf(fout, "IP Address");
+fprintf(fout, "\"IP Address\"");
 for (i = 0; i < PropertiesGetRequiredPropertyCount(dataSet->b.b.available); i++) {
 	fprintf(fout, ",\"%s\"",
 		&PropertiesGetNameFromRequiredIndex(
@@ -102,16 +103,19 @@ fiftyoneDegreesResourceManagerFree(&manager);
 
 Expected output:
 ```
-Output Written to [Full Path]/data/ip-intelligence/20000 IP Addresses.processed.csv
+Output Written to [Full Path]/data/ip-intelligence/evidence.processed.csv
 
 ```
 Expected content of output file:
 ```
-"IP Address"|"AccuracyRadiusMin"|"RegisteredCountry"|"IpRangeEnd"|"IpRangeStart"
-"::f33e:25e3:c5bd:e182:e584"|"0.000000,0.000000":"1.000000"|"ZZ":"1.000000"|...
-"0fa0:3a4::2626"|"0.000000,0.000000":"1.000000"|"ZZ":"1.000000"|"2001:023f:...
+"IP Address","RegisteredName","RegisteredCountry","IpRangeStart",...
+"172.37.8.109","""TMO9"":1","""US"":1","",...
 ...
 ```
+Each row has one column for each name in the header. A value is written as the
+value in quotes, a colon, and its weight, and a quote inside a column is written
+twice, as CSV needs. A CSV reader gives `"US":1` for the country above, and
+`"US":0.75|"CA":0.25` for a property with two values.
 
 */
 
@@ -143,7 +147,8 @@ static const char* dataFileName = "51Degrees-LiteV41.ipi";
 static const char* ipAddressFileName = "evidence.yml";
 #endif
 
-// Returned by main. Set to 1 when the data file cannot be used.
+// Returned by main. Set to 1 when the data file cannot be used or the output
+// file cannot be written.
 static int exitCode = 0;
 
 // Where to ask for a copy of the Enterprise data file, tagged with this
@@ -156,6 +161,10 @@ static int exitCode = 0;
 #define OFFLINE_PROPERTIES "RegisteredName,RegisteredCountry," \
 	"IpRangeStart,IpRangeEnd,Country,AccuracyRadiusMin"
 
+// Written between the values of a property that has more than one. Not a comma,
+// as that separates the columns.
+#define VALUE_SEPARATOR "|"
+
 static char valueBuffer[1024] = "";
 
 static char* getPropertyValueAsString(
@@ -167,7 +176,7 @@ static char* getPropertyValueAsString(
 		requiredPropertyIndex,
 		valueBuffer,
 		sizeof(valueBuffer),
-		",",
+		VALUE_SEPARATOR,
 		exception);
 	EXCEPTION_THROW;
 	return valueBuffer;
@@ -191,6 +200,60 @@ typedef struct t_offline_processing_state {
 	FILE* output; /**< Output stream for the results */
 	ResultsIpi* results; /**< The results used by the thread */
 } offlineProcessState;
+
+/**
+ * Writes text as one column of a CSV file. The text is put in quotes and each
+ * quote in it is written twice, so that a CSV reader gives the text back
+ * whatever commas and quotes it holds.
+ * @param output stream to write to
+ * @param text to write
+ */
+static void writeColumn(FILE* output, const char* text) {
+	fputc('"', output);
+	for (; *text != '\0'; text++) {
+		if (*text == '"') {
+			fputc('"', output);
+		}
+		fputc(*text, output);
+	}
+	fputc('"', output);
+}
+
+/**
+ * Gets the path the output is written to when none is given, which is the
+ * evidence file's path with its extension replaced by ".processed.csv". Only
+ * a dot in the file's own name starts an extension, as the folders it is in
+ * can have dots in their names.
+ * @param evidenceFilePath path of the evidence file
+ * @param destination memory to write the path to
+ * @param size of the destination in bytes
+ * @return the status of the copy
+ */
+static StatusCode getDefaultOutputPath(
+	const char* evidenceFilePath,
+	char* destination,
+	size_t size) {
+	size_t i, length = strlen(evidenceFilePath);
+	int written;
+	for (i = length; i > 0; i--) {
+		const char current = evidenceFilePath[i - 1];
+		if (current == '/' || current == '\\') {
+			break;
+		}
+		if (current == '.') {
+			length = i - 1;
+			break;
+		}
+	}
+	written = Snprintf(
+		destination,
+		size,
+		"%.*s.processed.csv",
+		(int)length,
+		evidenceFilePath);
+	return written < 0 || (size_t)written >= size ?
+		FILE_PATH_TOO_LONG : SUCCESS;
+}
 
 /**
  * Processes the IP Addresses provided, writing the results to the output file.
@@ -227,11 +290,11 @@ static void process(const char* ipAddress, void* state) {
 			fprintf(offline->output, ",\"\"");
 		}
 		else {
-			// Write the value(s) after a comma, as the headers are.
+			// Write the value(s) after a comma, as the headers are. Each
+			// value is followed by a colon and its weight, and all the
+			// values of the property go in its one column.
 			fprintf(offline->output, ",");
-			// Write weighted value with comma separator
-			// between value and its weight.
-			fprintf(offline->output, "%s", getPropertyValueAsString(
+			writeColumn(offline->output, getPropertyValueAsString(
 				offline->results,
 				i));
 		}
@@ -253,6 +316,7 @@ void run(
 	state.output = fiftyoneDegreesExampleFileOpenWrite(outputFilePath);
 	if (state.output == NULL) {
 		printf("Could not open file %s for write\n", outputFilePath);
+		exitCode = 1;
 		return;
 	}
 
@@ -399,8 +463,6 @@ void fiftyoneDegreesOfflineProcessingRun(
  * @arg2 IP Addresses file path
  */
 int main(int argc, char* argv[]) {
-	int i = 0;
-	int written;
 	StatusCode status = SUCCESS;
 	char dataFilePath[FILE_MAX_PATH];
 	char ipAddressFilePath[FILE_MAX_PATH] = "";
@@ -458,18 +520,10 @@ int main(int argc, char* argv[]) {
 			sizeof(outputFilePath));
 	}
 	else {
-		while (ipAddressFilePath[i] != '.' && ipAddressFilePath[i] != '\0') {
-			i++;
-		}
-		written = Snprintf(
+		status = getDefaultOutputPath(
+			ipAddressFilePath,
 			outputFilePath,
-			sizeof(outputFilePath),
-			"%.*s.processed.csv",
-			i,
-			ipAddressFilePath);
-		if (written < 0 || (size_t)written >= sizeof(outputFilePath)) {
-			status = FILE_PATH_TOO_LONG;
-		}
+			sizeof(outputFilePath));
 	}
 	if (status != SUCCESS) {
 		reportStatus(status, ipAddressFilePath);

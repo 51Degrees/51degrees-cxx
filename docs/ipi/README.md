@@ -116,13 +116,14 @@ See the [data repository README](https://github.com/51Degrees/data#get-the-data-
 
 ### Running examples in Visual Studio
 
-All the examples are available to run in the `VisualStudio/IpIntelligence/IpIntelligence.sln` solution.
+All the examples except Country Overlap are available to run in the `VisualStudio/IpIntelligence/IpIntelligence.sln` solution. Build Country Overlap with CMake, as the [repository README](../../README.md) describes.
 
 ### IP Intelligence Examples
 
 |Example|Description|Language|
 |-------|-----------|--------|
 |Getting Started|This example shows how to get set up with an IP Intelligence engine and begin using it to process IP addresses.|C / C++|
+|Getting Started Web|This example is a CGI program which looks up the client's IP address under a web server and writes the results as an HTML page.|C++|
 |Country Overlap|This example measures how often the likely area of an IPv4 address crosses a country border, and writes the results to a CSV file. It needs the Enterprise data file.|C|
 |Find Profiles|This example iterates over every profile in the data file that has a given property value, such as a registered country.|C|
 |Meta Data|This example shows how to interrogate the meta data associated with the contents of an IP Intelligence data file.|C++|

@@ -24,6 +24,14 @@
 @example Hash/MatchMetrics.c
 Match metrics example of using 51Degrees device detection.
 
+The example also shows that asking for fewer properties can make detection
+faster. Each property belongs to a component, such as the hardware or the
+browser, and only the components of the required properties are matched. So when
+the properties asked for all belong to one component the detection needs fewer
+iterations, and less time, than when they belong to several.
+
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/C/Hash/MatchMetrics.c).
+
 The example shows how to:
 
 1. Specify the name of the data file and properties the data set should be
@@ -225,6 +233,104 @@ static void reportStatus(StatusCode status,
 	Free((void*)message);
 }
 
+// Number of times each User-Agent is processed to time the detection.
+#define TIMED_PASSES 1000
+
+/**
+ * Processes the User-Agents and prints the iterations and the time they took
+ * with the properties the data set was created with.
+ * @param manager holding the data set
+ * @param propertyNames the required properties of the data set
+ * @param userAgents to process
+ * @param count number of User-Agents
+ */
+static void outputDetectionCost(
+	ResourceManager *manager,
+	const char *propertyNames,
+	const char **userAgents,
+	int count) {
+	EXCEPTION_CREATE;
+	int32_t iterations = 0;
+	int pass, i;
+	ResultsHash *results = ResultsHashCreate(manager, 0);
+	TIMER_CREATE;
+	TIMER_START;
+	for (pass = 0; pass < TIMED_PASSES; pass++) {
+		iterations = 0;
+		for (i = 0; i < count; i++) {
+			int32_t current;
+			ResultsHashFromUserAgent(
+				results,
+				userAgents[i],
+				strlen(userAgents[i]),
+				exception);
+			EXCEPTION_THROW;
+			// Getting the metrics completes the match of every component.
+			ResultsHashGetMatchMetrics(
+				results,
+				NULL,
+				NULL,
+				NULL,
+				&current,
+				NULL,
+				exception);
+			EXCEPTION_THROW;
+			iterations += current;
+		}
+	}
+	TIMER_END;
+	ResultsHashFree(results);
+	printf("   Properties:  %s\n", propertyNames);
+	printf("   Iterations:  %d\n", iterations);
+	printf("   Average ms per detection: %f\n",
+		TIMER_ELAPSED / ((double)TIMED_PASSES * count));
+}
+
+/**
+ * Shows that asking for fewer properties can reduce the time for detection, by
+ * processing the same User-Agents with the properties the example used and
+ * then with one property.
+ * @param dataFilePath path to the data file
+ * @param config to create the second data set with
+ * @param manager holding the data set the example used
+ * @param propertyNames the required properties of that data set
+ * @param userAgents to process
+ * @param count number of User-Agents
+ */
+static void compareRequiredProperties(
+	const char *dataFilePath,
+	ConfigHash *config,
+	ResourceManager *manager,
+	const char *propertyNames,
+	const char **userAgents,
+	int count) {
+	EXCEPTION_CREATE
+	ResourceManager fewerManager;
+	PropertiesRequired fewer = PropertiesDefault;
+	fewer.string = "IsMobile";
+
+	printf("\nAsking for fewer properties can make detection faster, as only "
+		"the components they belong to are matched.\n");
+	outputDetectionCost(manager, propertyNames, userAgents, count);
+
+	// The required properties are set when the data set is created, so a
+	// second one is needed to change them.
+	StatusCode status = HashInitManagerFromFile(
+		&fewerManager,
+		config,
+		&fewer,
+		dataFilePath,
+		exception);
+	if (status != SUCCESS) {
+		reportStatus(status, dataFilePath);
+		exitCode = 1;
+		return;
+	}
+	outputDetectionCost(&fewerManager, fewer.string, userAgents, count);
+	ResourceManagerFree(&fewerManager);
+	printf("\n");
+}
+
 void fiftyoneDegreesHashMatchMetrics(
 	const char *dataFilePath,
 	ConfigHash *config) {
@@ -300,6 +406,17 @@ void fiftyoneDegreesHashMatchMetrics(
 		exception);
 	EXCEPTION_THROW;
 	outputMatchMetrics(results);
+
+	// Show the effect of the number of properties on the time taken.
+	const char *userAgents[] = {
+		mobileUserAgent, desktopUserAgent, mediaHubUserAgent };
+	compareRequiredProperties(
+		dataFilePath,
+		config,
+		&manager,
+		properties.string,
+		userAgents,
+		(int)(sizeof(userAgents) / sizeof(userAgents[0])));
 
 	// Say what the Enterprise data file adds, on a free data file.
 	fiftyoneDegreesExampleOfferEnterpriseProperties(

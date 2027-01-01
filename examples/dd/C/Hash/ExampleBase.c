@@ -388,25 +388,28 @@ void fiftyoneDegreesExampleOfferEnterpriseProperties(
 	DataSetHashRelease(dataset);
 }
 
-void fiftyoneDegreesExampleCheckDataFile(
-	fiftyoneDegreesDataSetHash *dataset,
+// The age in days above which a data file is reported as old.
+#define DATA_FILE_AGE_WARNING 28
+
+void fiftyoneDegreesExampleReportDataFile(
+	FILE *output,
+	const char *dataTier,
+	fiftyoneDegreesDate date,
+	const char *location,
 	const char *example) {
-	Item item;
-	DataReset(&item.data);
-
-	EXCEPTION_CREATE
-	StringGet(dataset->strings, dataset->header.nameOffset, &item, exception);
-	EXCEPTION_THROW
-
-	const char* dataTier = STRING(item.data.ptr);
 
 	// The header holds whatever bytes the file was written with, so the date
 	// is only turned into a time when it is a real calendar date.
-	fiftyoneDegreesDate date = dataset->header.published;
 	const bool hasDate = DateIsValid(&date);
+	// A data set created from memory has no file to name.
+	const bool hasLocation = location != NULL && location[0] != '\0';
+	const char *from = hasLocation ? "location " : "memory";
 	time_t published = 0;
 	time_t now = time(NULL);
 	char timeStr[500] = "";
+	if (location == NULL) {
+		location = "";
+	}
 	if (hasDate) {
 		struct tm gt;
 		gt.tm_year = (date.year >= 1900) ? date.year - 1900 : date.year;
@@ -424,36 +427,59 @@ void fiftyoneDegreesExampleCheckDataFile(
 #else
 		if (asctime_r((const struct tm*)&gt, timeStr) != timeStr) {
 #endif
-			printf("\033[0;33m");
-			printf(("Failed to obtain textual representation of the data "
-				"file published date\n"));
-			printf("\033[0m");
+			fprintf(output, "\033[0;33m");
+			fprintf(output, "Failed to obtain textual representation of the "
+				"data file published date\n");
+			fprintf(output, "\033[0m");
 		}
-		printf("Using a %s data file created %s from location %s\n",
-			dataTier, timeStr, dataset->b.b.fileName);
+		// The text ends with a new line, which would split the sentence.
+		timeStr[strcspn(timeStr, "\r\n")] = '\0';
+		fprintf(output, "Using a %s data file created %s from %s%s\n",
+			dataTier, timeStr, from, location);
 	}
 	else {
-		printf("Using a %s data file with no valid published date from "
-			"location %s\n", dataTier, dataset->b.b.fileName);
+		fprintf(output, "Using a %s data file with no valid published date "
+			"from %s%s\n", dataTier, from, location);
 	}
 
-#define DATA_FILE_AGE_WARNING 30
 	if (hasDate &&
 		(now - published) / (24 * 60 * 60) > DATA_FILE_AGE_WARNING) {
-		printf("\033[0;33m");
-		printf(("This example is using a data file "
+		fprintf(output, "\033[0;33m");
+		fprintf(output, "This example is using a data file "
 			"that is more than %d days old. "
 			"A more recent data file may be needed to "
 			"correctly detect the latest devices, browsers, "
 			"etc. Get the latest lite data file by running "
 			"data/get-data-files.sh -u 51Degrees-LiteV4.1.hash, "
 			"or data/get-data-files.ps1 51Degrees-LiteV4.1.hash "
-			"-Update on Windows. "
-			"Contact us about the Enterprise data file, which "
-			"includes automatic daily updates, at "), DATA_FILE_AGE_WARNING);
-		writeLink(stdout, "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-cxx&utm_content=examples-c-hash-examplebase.c&utm_term=data-file-age-warning", example);
-		printf("\n\033[0m");
+			"-Update on Windows.", DATA_FILE_AGE_WARNING);
+		if (example != NULL) {
+			fprintf(output, " Contact us about the Enterprise data file, "
+				"which includes automatic daily updates, at ");
+			writeLink(output, "https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-cxx&utm_content=examples-c-hash-examplebase.c&utm_term=data-file-age-warning", example);
+		}
+		fprintf(output, "\n\033[0m");
 	}
+}
+
+void fiftyoneDegreesExampleCheckDataFile(
+	fiftyoneDegreesDataSetHash *dataset,
+	const char *example) {
+	Item item;
+	DataReset(&item.data);
+
+	EXCEPTION_CREATE
+	StringGet(dataset->strings, dataset->header.nameOffset, &item, exception);
+	EXCEPTION_THROW
+
+	const char* dataTier = STRING(item.data.ptr);
+
+	fiftyoneDegreesExampleReportDataFile(
+		stdout,
+		dataTier,
+		dataset->header.published,
+		dataset->b.b.fileName,
+		example);
 
 	if (strncmp(dataTier, "Lite", strlen("Lite")) == 0) {
 		printf("This example is using the free Lite data file. The "

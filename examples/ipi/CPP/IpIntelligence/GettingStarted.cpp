@@ -41,7 +41,7 @@ using namespace FiftyoneDegrees::Examples::IpIntelligence;
 @example IpIntelligence/GettingStarted.cpp
 Getting started example of using 51Degrees IP intelligence.
 
-The example shows how to user 51Degrees on-premise IP intelligence to
+The example shows how to use 51Degrees on-premise IP intelligence to
 determine the country of a given IP address.
 
 This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/ipi/CPP/IpIntelligence/GettingStarted.cpp).
@@ -57,9 +57,9 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.ipi";
+string dataFilePath = "51Degrees-LiteV41.ipi";
 string propertiesString = "IpRangeStart,IpRangeEnd,"
-	"RegisteredCountry,CityName,AccuracyRadiusMin";
+	"RegisteredCountry,Town,AccuracyRadiusMin";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
 IpIntelligence::ConfigIpi *config =
@@ -78,14 +78,14 @@ IpIntelligence::EngineIpi *engine =
 	properties);
 ```
 
-3. Create a evidence instance and add a single IP intelligence string to be
+3. Create an evidence instance and add a single IP address string to be
 processed.
 ```
 using namespace FiftyoneDegrees;
 
 IpIntelligence::EvidenceIpi *evidence =
 	new IpIntelligence::EvidenceIpi();
-evidence->operator[]("ipiv4.ip") = ipv4;
+evidence->operator[]("query.client-ip") = "116.154.188.222";
 ```
 
 4. Process the evidence using the engine to retrieve the values associated
@@ -98,12 +98,17 @@ IpIntelligence::ResultsIpi *results = engine->process(evidence);
 
 5. Extract the value of a property as a weighted string from the results.
 ```
-Value<vector<WeightedValue<string>>> value = results->getValuesAsWeightedStringList("RegisteredCountry");
-for (WeightedValue<string> w : value.getValue()) {
-	cout << "   Country Code: " <<
-		w.getValue() <<
-		", Percentage: " <<
-		w.getWeight() << "\n";
+using namespace FiftyoneDegrees;
+
+Common::Value<vector<IpIntelligence::WeightedValue<string>>> value =
+	results->getValuesAsWeightedStringList("RegisteredCountry");
+if (value.hasValue()) {
+	for (const IpIntelligence::WeightedValue<string> &w : value.getValue()) {
+		cout << "   RegisteredCountry: " <<
+			w.getValue() <<
+			", Percentage: " <<
+			w.getWeight() * 100 << "%\n";
+	}
 }
 ```
 
@@ -118,14 +123,19 @@ delete evidence;
 delete engine;
 ```
 
-Expected output:
+Expected output with the free data file:
 ```
 ...
-Ipv4 Address: 185.28.167.77
-   Country Code: gb, Percentage: 100%
+Ipv4 Address: 116.154.188.222
+   RegisteredName: UNICOM, Percentage: 100%
+   RegisteredCountry: CN, Percentage: 100%
+   IpRangeStart: needs the Enterprise data file
+...
 
-Ipv6 Address: 2001:4860:4860::8888
-   Country Code: ZZ, Percentage: 100%
+Ipv6 Address: 2001:db8::
+   RegisteredName: IPV6-DOC-AP, Percentage: 100%
+   RegisteredCountry: AU, Percentage: 100%
+   IpRangeStart: needs the Enterprise data file
 ...
 ```
 
@@ -143,7 +153,7 @@ namespace FiftyoneDegrees {
 				 * @copydoc ExampleBase::ExampleBase(const string&)
 				 */
 				GettingStarted(string dataFilePath)
-					: ExampleBase(dataFilePath) {
+					: ExampleBase(dataFilePath, FIFTYONE_DEGREES_EXAMPLE_FILE) {
 				};
 
 				/**

@@ -31,6 +31,8 @@ often that happens by checking every IPv4 address in the data file, and
 names the countries that share each country's address space. The results
 can be reproduced with any enterprise IP Intelligence data file.
 
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/ipi/C/IpIntelligence/CountryOverlap.c).
+
 ## What the example produces
 
 A single CSV file and a console summary. Each CSV row pairs the most

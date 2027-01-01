@@ -111,6 +111,25 @@ EXTERNAL void fiftyoneDegreesExampleMemCheck(
     fiftyoneDegreesExampleRunPtr run);
 
 /**
+ * Reports the tier, date, and location of a data file, and warns when it is
+ * more than 28 days old.
+ * @param output stream to print to, which is standard error for an example
+ * whose results go to standard output
+ * @param dataTier tier of the data file, such as Lite
+ * @param date the data file was published
+ * @param location path of the data file, or NULL or an empty string when the
+ * data set was created from memory
+ * @param example the example's own source file, which the link to the contact
+ * page carries as its utm_content, or NULL to leave the link out
+ */
+EXTERNAL void fiftyoneDegreesExampleReportDataFile(
+    FILE *output,
+    const char *dataTier,
+    fiftyoneDegreesDate date,
+    const char *location,
+    const char *example);
+
+/**
  * Reports the data file in use, and warns when it is old. On a free data
  * file, says what the Enterprise data file adds and where to ask for a copy.
  * @param dataset pointer to the dataset structure

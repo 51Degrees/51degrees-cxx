@@ -57,9 +57,9 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.ipi";
+string dataFilePath = "51Degrees-LiteV41.ipi";
 string propertiesString = "IpRangeStart,IpRangeEnd,"
-	"RegisteredCountry,CityName,AccuracyRadiusMin";
+	"RegisteredCountry,Town,Latitude,Longitude";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
 IpIntelligence::ConfigIpi *config =
@@ -78,14 +78,14 @@ IpIntelligence::EngineIpi *engine =
 		properties);
 ```
 
-3. Create a evidence instance and add a single IP address byte array to be
+3. Create an evidence instance and add a single IP address string to be
 processed.
 ```
 using namespace FiftyoneDegrees;
 
 IpIntelligence::EvidenceIpi *evidence =
 	new IpIntelligence::EvidenceIpi();
-evidence->operator[]("ipv4.ip") = ipAddress;
+evidence->operator[]("query.client-ip-51d") = "116.154.188.222";
 ```
 
 4. Process the evidence using the engine to retrieve the values associated
@@ -96,15 +96,20 @@ using namespace FiftyoneDegrees;
 IpIntelligence::ResultsIpi *results = engine->process(evidence);
 ```
 
-5. Extract the value of a property as a weighted pair of floats from the results.
+5. Extract the values of a property as weighted doubles from the results.
+Latitude needs the Enterprise data file, so check that there is a value first.
 ```
-Value<vector<WeightedValue<pair<float, float>>>> value = 
-	results->getValuesAsWeightedCoordinateList("AccuracyRadiusMin");
-for (WeightedValue<pair<float, float>> w : value.getValue()) {
-	cout << "   AccuracyRadiusMin: " <<
-		w.getValue().first <<
-		"," <<
-		w.getValue().second << "\n";
+using namespace FiftyoneDegrees;
+
+Common::Value<vector<IpIntelligence::WeightedValue<double>>> value =
+	results->getValuesAsWeightedDoubleList("Latitude");
+if (value.hasValue()) {
+	for (const IpIntelligence::WeightedValue<double> &w : value.getValue()) {
+		cout << "   Latitude: " <<
+			w.getValue() <<
+			" x" <<
+			w.getWeight() << "\n";
+	}
 }
 ```
 
@@ -119,14 +124,18 @@ delete evidence;
 delete engine;
 ```
 
-Expected output:
+Expected output with the free data file, which does not have these properties:
 ```
 ...
-Ipv4 Address: 185.28.167.77
-   AccuracyRadiusMin: 53.5763,-2.32811
+Ipv4 Address: 116.154.188.222
+   Longitude -- needs the Enterprise data file
+   Latitude -- needs the Enterprise data file
+   Areas -- needs the Enterprise data file
 
-Ipv6 Address: 2001:4860:4860::8888
-   AccuracyRadiusMin: 0,0
+Ipv6 Address: 2001:db8::
+   Longitude -- needs the Enterprise data file
+   Latitude -- needs the Enterprise data file
+   Areas -- needs the Enterprise data file
 ...
 ```
 
@@ -144,7 +153,7 @@ namespace FiftyoneDegrees {
 				 * @copydoc ExampleBase::ExampleBase(const string&)
 				 */
 				StronglyTyped(string dataFilePath)
-					: ExampleBase(dataFilePath)
+					: ExampleBase(dataFilePath, FIFTYONE_DEGREES_EXAMPLE_FILE)
 				{};
 
 				/**

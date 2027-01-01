@@ -24,6 +24,8 @@
 @example Hash/StronglyTyped.c
 Strongly Typed example of using 51Degrees device detection.
 
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/C/Hash/StronglyTyped.c).
+
 The example shows how to:
 
 

@@ -61,28 +61,53 @@ namespace FiftyoneDegrees {
 				 * @param data pointer to the data set in memory
 				 * @param length of the data in bytes
 				 * @param config to configure the engine with
+				 * @param example the example's own source file, which the link in the
+				 * warning about an old data file carries as its utm_content, or
+				 * nullptr to leave the link out
+				 * @param output stream to report the data file to, which is
+				 * standard error for an example whose results go to standard
+				 * output
 				 */
 				ExampleBase(
 					::byte *data,
 					fiftyoneDegreesFileOffset length,
-					const std::shared_ptr<ConfigIpi> &config);
+					const std::shared_ptr<ConfigIpi> &config,
+					const char *example = nullptr,
+					FILE *output = stdout);
 				
 				/**
 				 * Construct a new instance of the example to be run using the
 				 * data file provided.
 				 * @param dataFilePath path to the data file to use
+				 * @param example the example's own source file, which the link in the
+				 * warning about an old data file carries as its utm_content, or
+				 * nullptr to leave the link out
+				 * @param output stream to report the data file to, which is
+				 * standard error for an example whose results go to standard
+				 * output
 				 */
-				ExampleBase(const string& dataFilePath);
+				ExampleBase(
+					const string& dataFilePath,
+					const char *example = nullptr,
+					FILE *output = stdout);
 				
 				/**
 				 * Construct a new instance of the example to be run using the
 				 * data file and configuration provided.
 				 * @param dataFilePath path to the data file to use
 				 * @param config to configure the engine with
+				 * @param example the example's own source file, which the link in the
+				 * warning about an old data file carries as its utm_content, or
+				 * nullptr to leave the link out
+				 * @param output stream to report the data file to, which is
+				 * standard error for an example whose results go to standard
+				 * output
 				 */
 				ExampleBase(
 					const string& dataFilePath,
-					const std::shared_ptr<ConfigIpi> &config);
+					const std::shared_ptr<ConfigIpi> &config,
+					const char *example = nullptr,
+					FILE *output = stdout);
 				
 				/**
 				 * Dispose of anything created with the example.
@@ -186,6 +211,16 @@ namespace FiftyoneDegrees {
 				 * example
 				 */
 				void offerEnterprise(const char *contactUs) const;
+
+				/**
+				 * Reports the data file the engine was created with, in the
+				 * same words as the C examples, and warns when it is more than
+				 * 28 days old. Called when the example is constructed, so that
+				 * every example starts with it.
+				 * @param example as given to the constructor
+				 * @param output as given to the constructor
+				 */
+				void reportDataFile(const char *example, FILE *output) const;
 
 				/**
 				 * State containing the states for all threads running in a
