@@ -286,7 +286,7 @@ std::string readAt(
 		buffer.size(),
 		separator,
 		exception);
-	return std::to_string((int)exception->status) + " " +
+	return std::to_string((int)exceptionStatus(exception)) + " " +
 		std::string(buffer.data());
 }
 
@@ -1052,6 +1052,7 @@ TEST_F(HashFirstReadRuleTests, Named_PopulatingAllocatesNothing) {
  */
 TEST_F(HashFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}
@@ -1077,6 +1078,7 @@ TEST_F(HashFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
  */
 TEST_F(HashFirstReadRuleTests, NoneNamed_GraphCannotBeRead_EveryReadReportsIt) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}
@@ -1149,6 +1151,7 @@ TEST_F(HashFirstReadRuleTests, Named_EveryAllocationFails_IsReported) {
  * the evidence and the first reads walk the graphs.
  */
 TEST_F(HashFirstReadRuleTests, NoneNamed_EveryAllocationFails_IsReported) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}

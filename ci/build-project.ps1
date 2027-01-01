@@ -49,8 +49,7 @@ if ($BuildMethod -eq "cmake") {
         # Every AddressSanitizer build also checks for undefined behaviour.
         "-D_51DEGREES_WITH_UBSAN=$(OnOff $Asan)"
     )
-    # The tests read the exception that ExceptionsDisabled removes, so the
-    # entry that turns it on is BuildOnly as well.
+    # The entry that turns this on is BuildOnly as well, so it has no tests.
     if ($ExceptionsDisabled) { $extraArgs += "-D_51DEGREES_EXCEPTIONS_DISABLED=ON" }
     if ($BuildOnly) { $extraArgs += "-DBUILD_TESTING=OFF" }
     & $PSScriptRoot/cxx/build-project.ps1 -RepoName $RepoName -ProjectDir . -Name $Name `

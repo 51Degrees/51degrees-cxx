@@ -103,6 +103,7 @@ protected:
  */
 TEST_F(IpiFirstReadFileTests, LowMemory_FailedGraphReadShowsAtEachRead) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	fiftyoneDegreesResourceManager manager;
 	fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiLowMemoryConfig;
 	config.properties.loaded = true;

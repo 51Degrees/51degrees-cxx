@@ -279,6 +279,7 @@ TEST_F(JsonTests, emptyStringsWriteNothing) {
 }
 
 TEST_F(JsonTests, unhappyPaths) {
+    SKIP_WITHOUT_EXCEPTIONS();
     FIFTYONE_DEGREES_EXCEPTION_CREATE;
     fiftyoneDegreesStringBuilder builder {(char *)fiftyoneDegreesMalloc(BUFFER_SIZE), BUFFER_SIZE, nullptr, 0, 0, false};
     

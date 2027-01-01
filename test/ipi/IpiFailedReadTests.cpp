@@ -160,10 +160,12 @@ protected:
 
 TEST_F(IpiFailedReadTests, LowMemory_FileCut_ReadsReportTheFailure) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	readAfterCut(fiftyoneDegreesIpiLowMemoryConfig);
 }
 
 TEST_F(IpiFailedReadTests, Balanced_FileCut_ReadsReportTheFailure) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	readAfterCut(fiftyoneDegreesIpiBalancedConfig);
 }

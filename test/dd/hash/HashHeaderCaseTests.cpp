@@ -292,7 +292,9 @@ protected:
 			if (withException) {
 				EXPECT_EQ(
 					FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
-					exception->status);
+					exceptionStatusOr(
+						exception,
+						FIFTYONE_DEGREES_STATUS_CORRUPT_DATA));
 			}
 		}
 	}

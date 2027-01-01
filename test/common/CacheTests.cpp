@@ -456,6 +456,7 @@ TEST_F(CacheTestOneHalf, Evict) {
 	evict(TEST_STRINGS_COUNT / 2, TEST_STRINGS_COUNT / 2);
 }
 TEST_F(CacheTestOneTwo, FailedLoads) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	failedLoads();
 }
 

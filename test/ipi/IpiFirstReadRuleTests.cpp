@@ -247,7 +247,7 @@ std::string readByName(fiftyoneDegreesResultsIpi* results, const char* name) {
 		buffer.size(),
 		"|",
 		exception);
-	return std::to_string((int)exception->status) + " " +
+	return std::to_string((int)exceptionStatus(exception)) + " " +
 		std::string(buffer.data());
 }
 
@@ -264,7 +264,7 @@ std::string readAt(
 		buffer.size(),
 		"|",
 		exception);
-	return std::to_string((int)exception->status) + " " +
+	return std::to_string((int)exceptionStatus(exception)) + " " +
 		std::string(buffer.data());
 }
 
@@ -1037,6 +1037,7 @@ TEST_F(IpiFirstReadRuleTests, Named_PopulatingAllocatesNothing) {
  */
 TEST_F(IpiFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	ASSERT_FALSE(smallFilePath.empty()) << "The file '" << smallFileName <<
 		"' was not found.";
 	const std::string list = join(onePerComponent(propertiesOf(smallFilePath)));
@@ -1064,6 +1065,7 @@ TEST_F(IpiFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
  */
 TEST_F(IpiFirstReadRuleTests, NoneNamed_GraphCannotBeRead_EveryReadReportsIt) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	Manager m;
 	ASSERT_NO_FATAL_FAILURE(
 		initWithGraphsCut(m, fiftyoneDegreesPropertiesDefault));

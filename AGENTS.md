@@ -366,10 +366,11 @@ how a change reaches `main`.
 
 `Ubuntu_x64_Release_ExceptionsDisabled_BuildOnly` compiles both products with
 `ExceptionsDisabled` on, which makes `fiftyoneDegreesException` a void
-pointer. Its `BuildOnly` key leaves out the tests, which read the exception,
-and the data files. So code outside the tests reads `exception->status` only
-inside `#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED`, or through the macros in
-`src/common/exceptions.h`, which compile either way.
+pointer. Its `BuildOnly` key leaves out the tests and the data files. Code
+outside the tests reads `exception->status` only inside
+`#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED`, or through the macros in
+`src/common/exceptions.h`, which compile either way. A test reads it through
+`exceptionStatus` or `exceptionStatusOr` in `test/common/Base.hpp`.
 
 CMake builds every test file in a test folder, but the Visual Studio test
 projects list theirs by name, so add a new test file to its `.vcxproj` and

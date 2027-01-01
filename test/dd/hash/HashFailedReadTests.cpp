@@ -245,7 +245,7 @@ protected:
 				"A profile whose values could not be read was returned.";
 			EXPECT_EQ(
 				FIFTYONE_DEGREES_STATUS_COLLECTION_FILE_READ_FAIL,
-				exception->status);
+				exceptionStatus(exception));
 			EXPECT_EQ(nullptr, data.ptr) <<
 				"The data still points to the memory the failed read freed.";
 			EXPECT_EQ(0U, data.allocated) <<
@@ -268,7 +268,7 @@ protected:
 				"A profile whose values could not be read was returned.";
 			EXPECT_EQ(
 				FIFTYONE_DEGREES_STATUS_COLLECTION_FILE_READ_FAIL,
-				exception->status);
+				exceptionStatus(exception));
 			EXPECT_EQ(nullptr, item.data.ptr);
 			EXPECT_EQ(0U, item.data.allocated);
 			FIFTYONE_DEGREES_COLLECTION_RELEASE(dataSet->profiles, &item);
@@ -283,21 +283,25 @@ protected:
 
 TEST_F(HashFailedReadTests, LowMemory_FileCut_ReadsReportTheFailure) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	readAfterCut(fiftyoneDegreesHashLowMemoryConfig);
 }
 
 TEST_F(HashFailedReadTests, Balanced_FileCut_ReadsReportTheFailure) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	readAfterCut(fiftyoneDegreesHashBalancedConfig);
 }
 
 TEST_F(HashFailedReadTests, LowMemory_ProfileCut_ReadsReportTheFailure) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	readAfterProfileCut(fiftyoneDegreesHashLowMemoryConfig);
 }
 
 TEST_F(HashFailedReadTests, CachedProfiles_ProfileCut_ReadsReportTheFailure) {
 	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	fiftyoneDegreesConfigHash config = fiftyoneDegreesHashLowMemoryConfig;
 	config.profiles.capacity = 100;
 	readAfterProfileCut(config);

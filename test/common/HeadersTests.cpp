@@ -609,7 +609,10 @@ TEST_F(HeadersTests, PseudoHeaders_EachAllocationFails_FreesAll) {
 				"Allocation " << n << " of " << calls;
 			EXPECT_EQ(
 				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
-				exception->status) << "Allocation " << n << " of " << calls;
+				exceptionStatusOr(
+					exception,
+					FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY)) <<
+				"Allocation " << n << " of " << calls;
 			if (created != nullptr) {
 				fiftyoneDegreesHeadersFree(created);
 			}
@@ -679,7 +682,10 @@ TEST_F(HeadersTests, PseudoHeaders_EachNameNotRead_IsReported) {
 				if (withException) {
 					EXPECT_EQ(
 						FIFTYONE_DEGREES_STATUS_COLLECTION_FAILURE,
-						exception->status) << "Read " << n << " of " << calls;
+						exceptionStatusOr(
+							exception,
+							FIFTYONE_DEGREES_STATUS_COLLECTION_FAILURE)) <<
+						"Read " << n << " of " << calls;
 				}
 				if (created != nullptr) {
 					fiftyoneDegreesHeadersFree(created);
@@ -779,7 +785,10 @@ TEST_F(HeadersTests, CaseVariants_EachAllocationFails_FreesAll) {
 				"Allocation " << n << " of " << calls;
 			EXPECT_EQ(
 				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
-				exception->status) << "Allocation " << n << " of " << calls;
+				exceptionStatusOr(
+					exception,
+					FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY)) <<
+				"Allocation " << n << " of " << calls;
 			if (created != nullptr) {
 				fiftyoneDegreesHeadersFree(created);
 			}

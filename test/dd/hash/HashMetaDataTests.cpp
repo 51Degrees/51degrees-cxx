@@ -137,6 +137,7 @@ static string hashMetaDataTake(
 	char *text,
 	const char *buffer,
 	fiftyoneDegreesException *exception) {
+	(void)exception;
 	EXPECT_TRUE(text == nullptr || EXCEPTION_OKAY);
 	string result = text == nullptr ? string("<null>") : string(text);
 	if (text != nullptr && text != buffer) {
@@ -968,6 +969,7 @@ TEST_F(HashMetaDataTests, ProfileValuesByNameOfEachDataFile) {
  * not have, gives no answer rather than one of another property.
  */
 TEST_F(HashMetaDataTests, NoPropertyPastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr);
 		HashMetaDataDataSet scope(manager.get());
@@ -1039,6 +1041,7 @@ TEST_F(HashMetaDataTests, NoPropertyPastTheEnd) {
  * gives no answer rather than another value.
  */
 TEST_F(HashMetaDataTests, NoValuePastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr);
 		HashMetaDataDataSet scope(manager.get());
@@ -1081,6 +1084,7 @@ TEST_F(HashMetaDataTests, NoValuePastTheEnd) {
  * not have, gives no answer rather than another component or profile.
  */
 TEST_F(HashMetaDataTests, NoComponentPastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr);
 		HashMetaDataDataSet scope(manager.get());

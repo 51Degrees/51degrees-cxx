@@ -214,7 +214,9 @@ void EngineDeviceDetectionTests::verifyWithInvalidCharUserAgent() {
 }
 
 void EngineDeviceDetectionTests::verifyWithNullEvidence() {
+#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 	EXPECT_THROW(EngineTests::verifyWithEvidence(nullptr), FatalException);
+#endif
 }
 
 void EngineDeviceDetectionTests::verifyWithNullUserAgent() {

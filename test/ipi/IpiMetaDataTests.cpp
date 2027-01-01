@@ -142,6 +142,7 @@ static string ipiMetaDataTake(
 	char *text,
 	const char *buffer,
 	fiftyoneDegreesException *exception) {
+	(void)exception;
 	EXPECT_TRUE(text == nullptr || EXCEPTION_OKAY);
 	string result = text == nullptr ? string("<null>") : string(text);
 	if (text != nullptr && text != buffer) {
@@ -873,6 +874,7 @@ TEST_F(IpiMetaDataTests, ComponentsAndProfilesOfEachDataFile) {
  * not have, gives no answer rather than one of another property.
  */
 TEST_F(IpiMetaDataTests, NoPropertyPastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openIpiMetaData(path, nullptr);
 		IpiMetaDataDataSet scope(manager.get());
@@ -932,6 +934,7 @@ TEST_F(IpiMetaDataTests, NoPropertyPastTheEnd) {
  * no answer rather than another value.
  */
 TEST_F(IpiMetaDataTests, NoValuePastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openIpiMetaData(path, nullptr);
 		IpiMetaDataDataSet scope(manager.get());
@@ -972,6 +975,7 @@ TEST_F(IpiMetaDataTests, NoValuePastTheEnd) {
  * has, gives no answer rather than another component or profile.
  */
 TEST_F(IpiMetaDataTests, NoComponentPastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openIpiMetaData(path, nullptr);
 		IpiMetaDataDataSet scope(manager.get());

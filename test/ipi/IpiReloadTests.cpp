@@ -277,7 +277,9 @@ protected:
 			exception);
 
 		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, status);
-		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status) <<
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_NOT_SET,
+			exceptionStatus(exception)) <<
 			"Good data must not set the exception, or a reload that works "
 			"would be reported as a failure.";
 		EXPECT_NE(before, active());
@@ -316,7 +318,7 @@ protected:
 				route,
 				broken,
 				exception);
-			EXPECT_EQ(exception->status, status) <<
+			EXPECT_EQ(exceptionStatusOr(exception, status), status) <<
 				"The status must show what only the exception used to show.";
 			expectKept(status, before, allocated, expected);
 		}
@@ -373,6 +375,7 @@ protected:
 	void expectUnclearExceptionKept(
 		const Route route,
 		const fiftyoneDegreesStatusCode held) {
+		SKIP_WITHOUT_EXCEPTIONS();
 		fiftyoneDegreesSetUpMemoryTracking();
 		ASSERT_NO_FATAL_FAILURE(
 			initManager(fiftyoneDegreesIpiInMemoryConfig, nullptr));
@@ -381,7 +384,11 @@ protected:
 		const void *before = active();
 		const size_t allocated = fiftyoneDegreesMemoryTrackingGetAllocated();
 		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 		exception->status = held;
+#else
+		(void)held;
+#endif
 		const fiftyoneDegreesStatusCode status = reload(
 			route,
 			good,

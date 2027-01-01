@@ -104,6 +104,61 @@ using std::stringstream;
 using std::cout;
 
 /**
+ * Returns the status an exception holds. A build with exceptions disabled has
+ * none to hold, so there the status is always the one of an exception that was
+ * never set.
+ * @param exception to get the status of
+ * @return the status
+ */
+static inline fiftyoneDegreesStatusCode exceptionStatus(
+	const fiftyoneDegreesException *exception) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)exception;
+	return FIFTYONE_DEGREES_STATUS_NOT_SET;
+#else
+	return exception->status;
+#endif
+}
+
+/**
+ * Returns the status an exception holds, for a test that has more to check
+ * than the exception. A build with exceptions disabled has none to hold, so
+ * there it returns the status expected and the test goes on.
+ * @param exception to get the status of
+ * @param expected status the test looks for
+ * @return the status
+ */
+static inline fiftyoneDegreesStatusCode exceptionStatusOr(
+	const fiftyoneDegreesException *exception,
+	const fiftyoneDegreesStatusCode expected) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)exception;
+	return expected;
+#else
+	(void)expected;
+	return exception->status;
+#endif
+}
+
+/**
+ * Skips a test that fails unless an exception is set, which never happens in a
+ * build with exceptions disabled.
+ */
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+/**
+ * Always true. It's in Base.cpp, so a test is compiled without knowing that,
+ * and there's no warning that the rest of it is unreachable.
+ */
+bool exceptionsAreDisabled();
+#define SKIP_WITHOUT_EXCEPTIONS() \
+if (exceptionsAreDisabled()) {\
+    GTEST_SKIP() << "Exceptions are disabled, so none is set.";\
+}
+#else
+#define SKIP_WITHOUT_EXCEPTIONS()
+#endif
+
+/**
  * Returns the name with this process's id added. ctest runs each test in its
  * own process, several at once, so a file or folder a test makes under a
  * fixed name would be shared with the tests running at the same time.

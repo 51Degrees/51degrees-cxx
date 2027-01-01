@@ -173,7 +173,7 @@ protected:
 			fiftyoneDegreesHashGetDeviceIdFromResults(
 				results, deviceId, sizeof(deviceId), exception);
 		}
-		const fiftyoneDegreesStatusCode status = exception->status;
+		const fiftyoneDegreesStatusCode status = exceptionStatus(exception);
 		fiftyoneDegreesResultsHashFree(results);
 		return status;
 	}
@@ -210,6 +210,7 @@ TEST_F(HashChangedDataTests, PropertyComponent) {
 
 /** A profile has a component that isn't in the data. */
 TEST_F(HashChangedDataTests, ProfileComponent) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	FIFTYONE_DEGREES_EXCEPTION_CREATE;
 	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, loadMemory(exception));
 	fiftyoneDegreesProfile * const profile = (fiftyoneDegreesProfile*)
@@ -222,7 +223,7 @@ TEST_F(HashChangedDataTests, ProfileComponent) {
 		fiftyoneDegreesResultsHashFromDeviceId(
 			results, deviceId.c_str(), deviceId.size(), exception);
 		*count = results->count;
-		const fiftyoneDegreesStatusCode status = exception->status;
+		const fiftyoneDegreesStatusCode status = exceptionStatus(exception);
 		fiftyoneDegreesResultsHashFree(results);
 		return status;
 	};
@@ -236,6 +237,7 @@ TEST_F(HashChangedDataTests, ProfileComponent) {
 
 /** The first node of each graph hashes more characters than any node can. */
 TEST_F(HashChangedDataTests, NodeLength) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	for (const int length : { 129, 255 }) {
 		eachRoot([length](fiftyoneDegreesGraphNode *node) {
 			node->length = (byte)length;
@@ -250,6 +252,7 @@ TEST_F(HashChangedDataTests, NodeLength) {
 
 /** The node after the first one of each graph isn't in the data. */
 TEST_F(HashChangedDataTests, NextNode) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachRoot([](fiftyoneDegreesGraphNode *node) {
 		fiftyoneDegreesGraphNodeHash * const hashes =
 			(fiftyoneDegreesGraphNodeHash*)(node + 1);
@@ -293,6 +296,7 @@ TEST_F(HashChangedDataTests, NextNode) {
 
 /** The size of the first node of each graph doesn't fit in 32 bits. */
 TEST_F(HashChangedDataTests, NodeSize) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachRoot([](fiftyoneDegreesGraphNode *node) {
 		node->hashesCount = 0x20000001;
 		node->modulo = 0;
