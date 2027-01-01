@@ -266,8 +266,6 @@ void memReloadRun(
 			reader.length,
 			exception);
 	}
-	EXCEPTION_THROW;
-
 	// Free the memory used for the required properties if allocated.
 	if (requiredProperties != reqProps.string) {
 		free((void*)reqProps.string);

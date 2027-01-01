@@ -715,17 +715,15 @@ static bool isMemoryFailure(const Exception *exception) {
 }
 
 /**
- * Sets the exception for an open that failed as there was not enough memory, or
- * as the file is larger than memory can be asked for, where nothing has set it.
- * A caller can look at the exception alone.
+ * Sets the exception to the status of an open that failed, where nothing has
+ * set it. A caller can look at the exception alone.
  */
-static void showMemoryFailure(StatusCode status, Exception *exception) {
+static void showFailure(StatusCode status, Exception *exception) {
 #ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 	(void)status;
 	(void)exception;
 #else
-	if ((status == INSUFFICIENT_MEMORY || status == FILE_TOO_LARGE) &&
-		EXCEPTION_OKAY) {
+	if (EXCEPTION_OKAY) {
 		EXCEPTION_SET(status);
 	}
 #endif
@@ -2089,7 +2087,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromFile(
 			// file of an earlier version now takes.
 			freeDataSet(dataSet);
 			if (lost == false) {
-				showMemoryFailure(status, exception);
+				showFailure(status, exception);
 				return status;
 			}
 			EXCEPTION_CLEAR;
@@ -2099,7 +2097,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromFile(
 	if (dataSet->b.b.handle == NULL) {
 		freeDataSet(dataSet);
 		status = INSUFFICIENT_MEMORY;
-		showMemoryFailure(status, exception);
+		showFailure(status, exception);
 	}
 	return status;
 }
@@ -2242,7 +2240,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromMemory(
 		// it is not freed with what the data set allocated.
 		dataSet->b.b.memoryToFree = NULL;
 		freeDataSet(dataSet);
-		showMemoryFailure(status, exception);
+		showFailure(status, exception);
 		return status;
 	}
 	ResourceManagerInit(manager, dataSet, &dataSet->b.b.handle, freeDataSet);
@@ -2251,7 +2249,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesIpiInitManagerFromMemory(
 		dataSet->b.b.memoryToFree = NULL;
 		freeDataSet(dataSet);
 		status = INSUFFICIENT_MEMORY;
-		showMemoryFailure(status, exception);
+		showFailure(status, exception);
 	}
 	return status;
 }
