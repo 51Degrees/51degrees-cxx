@@ -225,6 +225,18 @@ EXTERNAL fiftyoneDegreesCache *fiftyoneDegreesCacheCreate(
 	const void *state);
 
 /**
+ * True if a cache can hold the capacity, so that a cache which could not be
+ * created with it lacked the memory.
+ * @param capacity number of items that the cache should store
+ * @param concurrency the expected number of parallel operations, where 0 is
+ * taken as 1
+ * @return true if the capacity is not more than a cache can hold
+ */
+EXTERNAL bool fiftyoneDegreesCacheIsCapacityValid(
+	uint32_t capacity,
+	uint16_t concurrency);
+
+/**
  * Frees the cache structure, all allocated nodes and their data.
  * @param cache to be freed
  */

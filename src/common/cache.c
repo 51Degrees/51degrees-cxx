@@ -122,6 +122,37 @@ static uint32_t cacheShardCapacity(uint32_t capacity, uint16_t shardCount) {
 }
 
 /**
+ * Works out the shards of a cache. Each shard holds a node for every operation
+ * that can use the cache at the same time, as a node in use cannot be expelled
+ * and any operation can need any shard. So the cache holds at least that many
+ * nodes, and has fewer shards than the concurrency when it is too small for
+ * each to hold that many.
+ * @param capacity minimum capacity for the cache overall
+ * @param concurrency the expected number of parallel operations
+ * @param shardCount set to the number of shards
+ * @param shardCapacity set to the capacity of each shard
+ * @return true if the member of the cache that holds its capacity has room for
+ * all the shards
+ */
+static bool cacheGetShards(
+	uint32_t capacity,
+	uint16_t concurrency,
+	uint16_t *shardCount,
+	uint32_t *shardCapacity) {
+	if (concurrency == 0) {
+		concurrency = 1;
+	}
+	if (capacity < concurrency) {
+		capacity = concurrency;
+	}
+	*shardCount = capacity / concurrency < concurrency ?
+		(uint16_t)(capacity / concurrency) :
+		concurrency;
+	*shardCapacity = cacheShardCapacity(capacity, *shardCount);
+	return *shardCapacity <= (uint32_t)INT32_MAX / *shardCount;
+}
+
+/**
  * Initialises the cache by setting pointers for the linked list and binary
  * tree.
  * @param cache pointer to the cache to be initialised
@@ -349,6 +380,18 @@ static void cacheShardFree(CacheShard *shard) {
  * EXTERNAL CACHE METHODS
  */
 
+bool fiftyoneDegreesCacheIsCapacityValid(
+	uint32_t capacity,
+	uint16_t concurrency) {
+	uint32_t shardCapacity;
+	uint16_t shardCount;
+	return cacheGetShards(
+		capacity,
+		concurrency,
+		&shardCount,
+		&shardCapacity);
+}
+
 fiftyoneDegreesCache* fiftyoneDegreesCacheCreate(
 	uint32_t capacity,
 	uint16_t concurrency,
@@ -360,31 +403,23 @@ fiftyoneDegreesCache* fiftyoneDegreesCacheCreate(
 	uint16_t shardCount;
 	Cache *cache;
 
-	// Each shard holds a node for every operation that can use the cache at
-	// the same time, as a node in use cannot be expelled and any operation
-	// can need any shard. So the cache holds at least that many nodes, and
-	// has fewer shards than the concurrency when it is too small for each to
-	// hold that many.
-	if (concurrency == 0) {
-		concurrency = 1;
+	// There must be room for the capacity in the member of the cache that
+	// holds it.
+	if (cacheGetShards(
+		capacity,
+		concurrency,
+		&shardCount,
+		&shardCapacity) == false) {
+		return NULL;
 	}
-	if (capacity < concurrency) {
-		capacity = concurrency;
-	}
-	shardCount = capacity / concurrency < concurrency ?
-		(uint16_t)(capacity / concurrency) :
-		concurrency;
 
 	// Work out the total amount of memory used by the cache. Keep the list
 	// of nodes and header together so they're in the same continuous memory
 	// space and can be allocated and freed in a single operation.
 	shardsSize = sizeof(CacheShard) * shardCount;
-	shardCapacity = cacheShardCapacity(capacity, shardCount);
 
-	// There must be room for the capacity in the member of the cache that
-	// holds it, and for the size of the nodes in the size to allocate.
-	if (shardCapacity > (uint32_t)INT32_MAX / shardCount ||
-		(size_t)shardCapacity * shardCount >
+	// There must be room for the size of the nodes in the size to allocate.
+	if ((size_t)shardCapacity * shardCount >
 		(SIZE_MAX - sizeof(Cache) - shardsSize) / sizeof(CacheNode)) {
 		return NULL;
 	}

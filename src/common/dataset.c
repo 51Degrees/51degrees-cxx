@@ -69,13 +69,15 @@ static Exception* getReloadException(Exception *exception, Exception *own) {
  * Gets the status of the init method a reload called. That method returns
  * success for a failure only the exception shows, having stopped part way
  * through. An exception holding success was not cleared before the call, which
- * stops the method in the same way.
+ * stops the method in the same way. An exception that says there was not enough
+ * memory is the status whatever the methods in between made of it.
  */
 static StatusCode getReloadStatus(StatusCode status, Exception *exception) {
 #ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 	(void)exception;
 #else
-	if (status == SUCCESS && EXCEPTION_FAILED) {
+	if (EXCEPTION_FAILED &&
+		(status == SUCCESS || exception->status == INSUFFICIENT_MEMORY)) {
 		return exception->status == SUCCESS ? INVALID_INPUT : exception->status;
 	}
 #endif
@@ -209,9 +211,10 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetInitProperties(
 		getPropertyMethod,
 		getEvidencePropertiesMethod);
 
-	// Check the properties were initialised.
+	// The properties are only missing when there was no memory for them. Names
+	// that are not in the data source leave an empty list.
 	if (dataSet->available == NULL) {
-		return REQ_PROP_NOT_PRESENT;
+		return INSUFFICIENT_MEMORY;
 	}
 
 	// Check there are properties available for retrieval.
