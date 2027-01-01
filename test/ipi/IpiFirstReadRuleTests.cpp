@@ -41,6 +41,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <thread>
@@ -605,6 +606,21 @@ protected:
 		std::filesystem::resize_file(copyPath, cut);
 	}
 
+	/**
+	 * Puts back the bytes #initWithGraphsCut took off the end of the copy, so
+	 * that every read of a graph succeeds again.
+	 */
+	void restoreGraphs() {
+		const std::streamoff cut =
+			(std::streamoff)std::filesystem::file_size(copyPath);
+		std::ifstream from(smallFilePath, std::ios::binary);
+		std::ofstream to(copyPath, std::ios::binary | std::ios::app);
+		from.seekg(cut);
+		to << from.rdbuf();
+		ASSERT_TRUE(from.good() && to.good()) <<
+			"The copy of the data file was not put back.";
+	}
+
 	/** Removes the copy of the data file, if one was made. */
 	void removeCopy() {
 		if (copyPath.empty() == false) {
@@ -619,8 +635,7 @@ protected:
 	 * returning no results or setting the exception, or every answer must be
 	 * the one given with no allocation failing, as when the memory was for a
 	 * cache the results can do without. Nothing may crash, and nothing may be
-	 * left allocated. Once a failure is reported the results are freed, as a
-	 * component whose walk failed reads as having no profile.
+	 * left allocated. Once a failure is reported the results are freed.
 	 */
 	void expectEveryAllocationFailureReported(
 		fiftyoneDegreesPropertiesRequired properties) {
@@ -1042,11 +1057,11 @@ TEST_F(IpiFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
 }
 
 /**
- * With no properties named, populating the results reads no graph, the first
- * read of a property reports the failed graph read, and the component is not
- * walked again for the results.
+ * With no properties named, populating the results reads no graph. Every read
+ * of a property whose graph cannot be read reports it, not only the first,
+ * and the graph is walked once it can be read.
  */
-TEST_F(IpiFirstReadRuleTests, NoneNamed_GraphCannotBeRead_FirstReadReportsIt) {
+TEST_F(IpiFirstReadRuleTests, NoneNamed_GraphCannotBeRead_EveryReadReportsIt) {
 	Manager m;
 	ASSERT_NO_FATAL_FAILURE(
 		initWithGraphsCut(m, fiftyoneDegreesPropertiesDefault));
@@ -1060,14 +1075,42 @@ TEST_F(IpiFirstReadRuleTests, NoneNamed_GraphCannotBeRead_FirstReadReportsIt) {
 		exception);
 	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) <<
 		"Populating the results read a graph.";
+	const int position = 0;
 	FIFTYONE_DEGREES_EXCEPTION_CLEAR;
-	fiftyoneDegreesResultsIpiGetValues(results, 0, exception);
+	fiftyoneDegreesResultsIpiGetValues(results, position, exception);
 	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) <<
 		"The first read did not report the failed graph read.";
-	FIFTYONE_DEGREES_EXCEPTION_CLEAR;
-	fiftyoneDegreesResultsIpiGetHasValues(results, 0, exception);
-	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) <<
-		"A later read walked the graph again.";
+
+	// Every later read of the component needs the same graph.
+	const fiftyoneDegreesPropertiesAvailable* available =
+		dataSetOf(results)->b.b.available;
+	for (int i = 0; i < positionCount(results); i++) {
+		if (available->items[i].componentIndex !=
+			available->items[position].componentIndex) {
+			continue;
+		}
+		const char* name =
+			FIFTYONE_DEGREES_STRING(available->items[i].name.data.ptr);
+		FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+		EXPECT_FALSE(fiftyoneDegreesResultsIpiGetHasValues(
+			results,
+			i,
+			exception)) << name;
+		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) << name <<
+			" read as having no value, and not as a failed graph read.";
+		FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+		readAt(results, i, exception);
+		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) << name <<
+			" was read without its graph.";
+	}
+
+	// Once the graphs can be read, the same results answer as new ones do.
+	ASSERT_NO_FATAL_FAILURE(restoreGraphs());
+	const std::vector<std::string> values = describeAll(results);
+	fiftyoneDegreesResultsIpiFree(results);
+	results = fiftyoneDegreesResultsIpiCreate(&m.manager);
+	populate(results, addresses[0]);
+	EXPECT_EQ(describeAll(results), values);
 	fiftyoneDegreesResultsIpiFree(results);
 	m.release();
 	removeCopy();

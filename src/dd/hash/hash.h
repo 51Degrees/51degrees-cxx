@@ -784,9 +784,8 @@ EXTERNAL void fiftyoneDegreesResultsHashFree(
  * When no properties were named, the first read of a property of a component
  * walks the component's graph, unless the property has an override value or
  * the evidence overrides the component's profile. A failure to read the graph
- * from the data file is reported by that read, and the component is not walked
- * again until the results are next populated, so its properties then read as
- * if it had no profile.
+ * from the data file is reported by that read, and by each later read that
+ * needs the graph until it can be read.
  * @param results pointer to the results to check
  * @param requiredPropertyIndex index of the property in the names given
  * when the data set was created, which a reload does not change. With no
@@ -810,8 +809,7 @@ EXTERNAL bool fiftyoneDegreesResultsHashGetHasValues(
  * profile. Then, when unmatched results are not allowed, every graph still to
  * be walked is walked, as the reason depends on the results the walks of other
  * components set. A failure to read a graph from the data file is reported by
- * that read, and the component is not walked again until the results are next
- * populated, so its properties then read as if it had no profile.
+ * that read, and by each later read that needs the graph until it can be read.
  * @param results pointer to the results to check
  * @param requiredPropertyIndex index of the property in the names given
  * when the data set was created, which a reload does not change. With no
@@ -845,9 +843,8 @@ EXTERNAL const char* fiftyoneDegreesResultsHashGetNoValueReasonMessage(
   * When no properties were named, the first read of a property of a component
   * walks the component's graph, unless the property has an override value or
   * the evidence overrides the component's profile. A failure to read the graph
-  * from the data file is reported by that read, and the component is not
-  * walked again until the results are next populated, so its properties then
-  * read as if it had no profile.
+  * from the data file is reported by that read, and by each later read that
+  * needs the graph until it can be read.
   * @param results pointer to the results structure to release
   * @param requiredPropertyIndex index of the property in the names given
   * when the data set was created, which a reload does not change. With no
