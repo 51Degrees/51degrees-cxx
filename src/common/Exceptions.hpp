@@ -157,6 +157,12 @@ namespace FiftyoneDegrees {
 			 * Default constructor.
 			 */
 			TooManyValuesException();
+
+			/**
+			 * Constructor with error message.
+			 * @param message the error message
+			 */
+			TooManyValuesException(const char *message);
 		};
 
 		/**

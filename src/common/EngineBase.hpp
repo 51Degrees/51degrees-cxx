@@ -220,14 +220,13 @@ namespace FiftyoneDegrees {
 			virtual Date getUpdateAvailableTime() const = 0;
 
 			/**
-			 * Get the name of the data set being used e.g. Pattern or Hash.
-			 * @return product name
+			 * Get the tier of the data set being used e.g. Lite or Enterprise.
+			 * @return the tier, which is the product in the data file's header
 			 */
 			virtual string getProduct() const = 0;
 
 			/**
-			 * Get the tier of the data set being used e.g. Premium or
-			 * Enterprise.
+			 * Get the type of the data set being used e.g. HashV41 or IPIV41.
 			 * @return data set type
 			 */
 			virtual string getType() const = 0;

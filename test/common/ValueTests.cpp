@@ -179,6 +179,58 @@ TEST_F(ValueTests, ExceptionMessage) {
 }
 
 /**
+ * Check that the message set is the one in the exception for the reasons a
+ * lookup gives when no profile or node matched.
+ */
+TEST_F(ValueTests, ExceptionMessage_NothingMatched) {
+	const char *expected = "some error message";
+	const fiftyoneDegreesResultsNoValueReason reasons[] = {
+		FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NULL_PROFILE,
+		FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NO_MATCHED_NODES
+	};
+	for (const fiftyoneDegreesResultsNoValueReason reason : reasons) {
+		Value<int> value;
+		value.setNoValueReason(reason, expected);
+		try {
+			value.getValue();
+			FAIL() << "No exception for reason " << reason;
+		}
+		catch (NoValuesAvailableException& e) {
+			EXPECT_STREQ(expected, e.what()) << "Reason " << reason;
+		}
+	}
+}
+
+/**
+ * Check the message of the exception when there is more than one value.
+ */
+TEST_F(ValueTests, ExceptionMessage_TooManyValues) {
+	const char *expected = "some error message";
+	Value<int> value;
+	value.setNoValueReason(
+		FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_TOO_MANY_VALUES,
+		expected);
+	try {
+		value.getValue();
+		FAIL() << "No exception for the first value.";
+	}
+	catch (TooManyValuesException& e) {
+		EXPECT_STREQ(expected, e.what());
+	}
+
+	value.setNoValueReason(
+		FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_TOO_MANY_VALUES,
+		nullptr);
+	try {
+		value.getValue();
+		FAIL() << "No exception for the second value.";
+	}
+	catch (TooManyValuesException& e) {
+		EXPECT_STRNE("", e.what());
+	}
+}
+
+/**
  * Check that behavior when using a complex type is the same.
  */
 TEST_F(ValueTests, ComplexType) {

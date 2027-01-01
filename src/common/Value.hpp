@@ -142,14 +142,14 @@ namespace FiftyoneDegrees {
 							throw InvalidPropertyException();
 						}
 					case FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_TOO_MANY_VALUES:
-						throw TooManyValuesException();
+						throw TooManyValuesException(noValueMessage);
 					case FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_DIFFERENCE:
 					case FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NO_RESULT_FOR_PROPERTY:
 					case FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NO_RESULTS:
 					case FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_UNKNOWN:
 						throw NoValuesAvailableException(noValueMessage);
 					default:
-						throw NoValuesAvailableException();
+						throw NoValuesAvailableException(noValueMessage);
 					}
 				}
 			}
