@@ -68,3 +68,11 @@ TEST_F(ExampleTestReloadFromFile, AsnDataFile) {
     requiredProperties = "RegisteredName,AsnName";
     runExample(fiftyoneDegreesIpiInMemoryConfig);
 }
+
+// The hash code of a property is that of the text of its values.
+TEST_F(ExampleTestReloadFromFile, HashCodeOfValues) {
+    if (dataFilePath.empty()) {
+        GTEST_SKIP() << "No data file is present.";
+    }
+    expectHashOfValueText(getHashCode, generateHash);
+}

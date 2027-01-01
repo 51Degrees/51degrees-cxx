@@ -127,6 +127,74 @@ protected:
         }
         dataFilePath = path;
     }
+
+    /**
+     * Expects the hash code a reload example gets from the results for an
+     * address to be that of the text of the values, for each of the properties
+     * named that is in the data file. Skips the test when none of them is.
+     */
+    void expectHashOfValueText(
+        unsigned long (*getHashCode)(fiftyoneDegreesResultsIpi*),
+        unsigned long (*generateHash)(unsigned char*)) {
+        static const char* const names[] = {
+            "RegisteredName", "RegisteredCountry", "AsnName", "AsnNumber",
+            "IpRangeStart", "IpRangeEnd" };
+        static const char* const addresses[] =
+            { "1.1.1.1", "8.8.8.8", "185.28.167.77", "223.255.255.254" };
+        // Bytes for the text, which are more than any of the values takes.
+        static const size_t textSize = 1024;
+        bool found = false;
+        for (const char* const name : names) {
+            FIFTYONE_DEGREES_EXCEPTION_CREATE;
+            fiftyoneDegreesResourceManager manager;
+            fiftyoneDegreesConfigIpi config =
+                fiftyoneDegreesIpiLowMemoryConfig;
+            fiftyoneDegreesPropertiesRequired properties =
+                fiftyoneDegreesPropertiesDefault;
+            properties.string = name;
+            const fiftyoneDegreesStatusCode status =
+                fiftyoneDegreesIpiInitManagerFromFile(
+                    &manager,
+                    &config,
+                    &properties,
+                    dataFilePath.c_str(),
+                    exception);
+            if (status == FIFTYONE_DEGREES_STATUS_REQ_PROP_NOT_PRESENT) {
+                continue;
+            }
+            ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, status) << name;
+            found = true;
+            fiftyoneDegreesResultsIpi* const results =
+                fiftyoneDegreesResultsIpiCreate(&manager);
+            for (const char* const address : addresses) {
+                fiftyoneDegreesResultsIpiFromIpAddressString(
+                    results,
+                    address,
+                    strlen(address),
+                    exception);
+                char text[textSize] = "";
+                fiftyoneDegreesResultsIpiGetValuesStringByRequiredPropertyIndex(
+                    results,
+                    0,
+                    text,
+                    sizeof(text),
+                    ",",
+                    exception);
+                EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) << address;
+                EXPECT_STRNE("", text) << name << " for " << address;
+                EXPECT_EQ(
+                    generateHash((unsigned char*)text),
+                    getHashCode(results)) <<
+                    name << " " << text << " for " << address;
+            }
+            fiftyoneDegreesResultsIpiFree(results);
+            fiftyoneDegreesResourceManagerFree(&manager);
+        }
+        if (found == false) {
+            GTEST_SKIP() << "'" << dataFilePath <<
+                "' has none of the properties.";
+        }
+    }
 };
 
 
