@@ -41,7 +41,7 @@ public:
 	};
 	void SetUp() override {
 		EngineIpIntelligenceTests::SetUp();
-		if (IsSkipped() || HasFatalFailure()) {
+		if (isStopped()) {
 			return;
 		}
 		engine = new EngineIpi(fullName, config, requiredProperties);
@@ -53,8 +53,8 @@ public:
 	 * A refresh holds the data set it loaded and the new one at once. With
 	 * the HighPerformance or InMemory config, which hold the whole file in
 	 * memory, the engine is built again from one of _IpiTwoCopiesFileNames,
-	 * which off Windows is the Lite file. Skips the test when none of them
-	 * is present.
+	 * which off Windows is the Lite file. Skips the test when that file is
+	 * needed and not present.
 	 */
 	void useTwoCopiesFile() {
 #ifndef _WIN32
@@ -77,8 +77,9 @@ public:
 			}
 		}
 		if (status != FIFTYONE_DEGREES_STATUS_SUCCESS) {
-			GTEST_SKIP() << "No Lite data file was found in '" << directory <<
-				"'. Run data/get-data-files.sh or .ps1 to download it.";
+			SKIP_NO_DATA_FILE() << "No Lite data file was found in '" <<
+				directory << "'. Run data/get-data-files.sh or .ps1 to "
+				"download it.";
 		}
 		delete engine;
 		engine = new EngineIpi(fullName, config, requiredProperties);
@@ -86,7 +87,7 @@ public:
 	}
 	void reload() { 
 		useTwoCopiesFile();
-		if (IsSkipped() || HasFatalFailure()) {
+		if (isStopped()) {
 			return;
 		}
 		reloadFile();
@@ -123,6 +124,9 @@ public:
 	}
 };
 
+// The googletest of the Visual Studio projects has no skip.
+#ifdef GTEST_SKIP_
+
 /**
  * A test of an engine built from a file that is never present.
  */
@@ -145,5 +149,7 @@ public:
 TEST_F(EngineIpiTestsFileNoFile, IsSkipped) {
 	FAIL() << "The test ran with no data file.";
 }
+
+#endif
 
 ENGINE_FILE_TESTS(Ipi)

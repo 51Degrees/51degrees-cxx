@@ -88,11 +88,20 @@ void EngineIpIntelligenceTests::SetUp() {
 		found = GetFilePath(directory, fileNames[i]).empty() == false;
 	}
 	if (found == false) {
-		GTEST_SKIP() << "The file " << names << " was not found in '" <<
+		SKIP_NO_DATA_FILE() << "The file " << names << " was not found in '" <<
 			directory << "'. Run data/get-data-files.sh or .ps1 to download "
 			"the Lite file.";
 	}
 	EngineTests::SetUp();
+}
+
+bool EngineIpIntelligenceTests::isStopped() {
+#ifdef GTEST_SKIP_
+	if (IsSkipped()) {
+		return true;
+	}
+#endif
+	return HasFatalFailure();
 }
 
 void EngineIpIntelligenceTests::TearDown() {

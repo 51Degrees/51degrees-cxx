@@ -51,7 +51,7 @@ public:
 			dataFilePath = GetFilePath(_dataFolderName, _IpiFileNames[i]);
 		}
 		if (dataFilePath.empty()) {
-			GTEST_SKIP() << "No Enterprise or Lite data file was found in '" <<
+			SKIP_NO_DATA_FILE() << "No Enterprise or Lite data file was found in '" <<
 				_dataFolderName << "'. Run data/get-data-files.sh or .ps1 to "
 				"download the Lite file.";
 		}

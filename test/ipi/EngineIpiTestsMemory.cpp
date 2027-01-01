@@ -45,7 +45,7 @@ public:
 	};
 	void SetUp() override {
 		EngineIpIntelligenceTests::SetUp();
-		if (IsSkipped() || HasFatalFailure()) {
+		if (isStopped()) {
 			return;
 		}
 		if (fileReadToByteArray()) {
@@ -77,7 +77,7 @@ public:
 			fullName,
 			sizeof(fullName));
 		if (status != FIFTYONE_DEGREES_STATUS_SUCCESS) {
-			GTEST_SKIP() << "The file '" << _IpiReloadFromMemoryFileName <<
+			SKIP_NO_DATA_FILE() << "The file '" << _IpiReloadFromMemoryFileName <<
 				"' was not found in '" << directory << "'. Run "
 				"data/get-data-files.sh or .ps1 to download it.";
 		}
@@ -94,7 +94,7 @@ public:
 		// On Windows, SetUp has already read the Enterprise file, which is
 		// what this test costs there. It is freed before the Lite file loads.
 		useReloadFromMemoryFile();
-		if (IsSkipped() || HasFatalFailure()) {
+		if (isStopped()) {
 			return;
 		}
 		reloadMemory();
@@ -121,6 +121,9 @@ public:
 	}
 };
 
+// The googletest of the Visual Studio projects has no skip.
+#ifdef GTEST_SKIP_
+
 /**
  * A test of an engine built from memory whose data file is never present.
  */
@@ -143,5 +146,7 @@ public:
 TEST_F(EngineIpiTestsMemoryNoFile, IsSkipped) {
 	FAIL() << "The test ran with no data file.";
 }
+
+#endif
 
 ENGINE_MEMORY_TESTS(Ipi)

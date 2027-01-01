@@ -59,6 +59,15 @@
 #define TEST_THREAD_DONE nullptr
 #endif
 
+// Stops a test that has no data file, leaving the function the macro is used
+// in. The googletest of the Visual Studio projects has no skip that stops a
+// test from its set up, so the test fails there.
+#ifdef GTEST_SKIP_
+#define SKIP_NO_DATA_FILE() GTEST_SKIP()
+#else
+#define SKIP_NO_DATA_FILE() GTEST_FAIL()
+#endif
+
 #if defined(_DEBUG) && defined(_MSC_FULL_VER)
 #define _CRTDBG_MAP_ALLOC
 /* Sampled memory states used to check for memory leaks. */

@@ -130,9 +130,14 @@ public:
 	~EngineIpIntelligenceTests() override;
 	/**
 	 * Skips the test when none of its data files is present. A class that
-	 * sets up more after this checks IsSkipped first.
+	 * sets up more after this checks isStopped first.
 	 */
 	void SetUp() override;
+	/**
+	 * True when the test has been skipped or has failed, so nothing more is
+	 * set up for it.
+	 */
+	static bool isStopped();
 	void TearDown() override;
 	void verifyValueMetaDataIpAddress();
 	void metaData();
