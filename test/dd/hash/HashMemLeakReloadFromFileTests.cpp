@@ -263,7 +263,8 @@ void hashMemReloadRun(
 			reader.length,
 			exception);
 	}
-	EXCEPTION_THROW;
+	EXPECT_EQ(SUCCESS, status) << "The data set could not be loaded from '" <<
+		dataFilePath << "'";
 
 	// Free the memory used for the required properties if allocated.
 	if (requiredProperties != reqProps.string) {
