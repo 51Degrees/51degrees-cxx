@@ -323,7 +323,10 @@ private:
 		fiftyoneDegreesException* exception,
 		fiftyoneDegreesResourceManager* manager,
 		Use use) {
-		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+		EXPECT_EQ(
+			status == FIFTYONE_DEGREES_STATUS_SUCCESS ?
+				FIFTYONE_DEGREES_STATUS_NOT_SET : status,
+			exception->status);
 		if (status == FIFTYONE_DEGREES_STATUS_SUCCESS &&
 			FIFTYONE_DEGREES_EXCEPTION_OKAY) {
 			use(manager);

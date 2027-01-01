@@ -284,6 +284,9 @@ TEST_F(IpiLoadFailureTests, FromFile_CapacityTooLarge_IsInvalidConfig) {
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_INVALID_COLLECTION_CONFIG,
 			load(false, config, 0, exception, &left));
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_INVALID_COLLECTION_CONFIG,
+			exception->status);
 		EXPECT_EQ((size_t)0, left);
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_INVALID_COLLECTION_CONFIG,
@@ -322,17 +325,51 @@ TEST_F(IpiLoadFailureTests, CountNotInLength_IsCorruptData) {
 			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
 			load(true, fiftyoneDegreesIpiInMemoryConfig, 0, nullptr, &left));
 		EXPECT_EQ((size_t)0, left);
+		{
+			FIFTYONE_DEGREES_EXCEPTION_CREATE;
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+				load(
+					true,
+					fiftyoneDegreesIpiInMemoryConfig,
+					0,
+					exception,
+					&left));
+			EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status);
+		}
 		for (const auto &config : {
 			fiftyoneDegreesIpiInMemoryConfig,
 			fiftyoneDegreesIpiBalancedConfig,
 			fiftyoneDegreesIpiLowMemoryConfig }) {
+			FIFTYONE_DEGREES_EXCEPTION_CREATE;
 			EXPECT_EQ(
 				FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
-				load(false, config, 0, nullptr, &left));
+				load(false, config, 0, exception, &left));
+			EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status);
 			EXPECT_EQ((size_t)0, left);
 		}
 		memcpy(data.data() + item.offset, &original, sizeof(original));
 	}
+}
+
+/**
+ * Test that the exception holds the status of an open of a file that is not
+ * there, and that an exception the caller has set keeps its own status.
+ */
+TEST_F(IpiLoadFailureTests, FromFile_Missing_SetsException) {
+	ASSERT_EQ(0, remove(path.c_str()));
+	size_t left;
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
+		load(false, fiftyoneDegreesIpiBalancedConfig, 0, exception, &left));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND, exception->status);
+	EXPECT_EQ((size_t)0, left);
+	FIFTYONE_DEGREES_EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_COLLECTION_FAILURE);
+	EXPECT_NE(
+		FIFTYONE_DEGREES_STATUS_SUCCESS,
+		load(false, fiftyoneDegreesIpiBalancedConfig, 0, exception, &left));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_COLLECTION_FAILURE, exception->status);
 }
 
 #if SIZE_MAX == UINT32_MAX
