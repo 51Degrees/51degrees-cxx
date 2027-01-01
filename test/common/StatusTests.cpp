@@ -105,7 +105,7 @@ TEST(Status, Get_CorruptDataMessage) {
 
 /**
  * Check that a message is returned for an 'invalid collection config' status
- * and that it names both of the causes the status can report.
+ * and that it names a capacity no cache can hold as a cause.
  */
 TEST(Status, Get_InvalidCollectionConfigMessage) {
 	const char *message = fiftyoneDegreesStatusGetMessage(
@@ -113,7 +113,7 @@ TEST(Status, Get_InvalidCollectionConfigMessage) {
 		NULL);
 	assertValidMessage(message);
 	assertContains(message, "configuration");
-	assertContains(message, "lack of memory");
+	assertContains(message, "more than a cache can hold");
 	free((void*)message);
 }
 

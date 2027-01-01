@@ -28,7 +28,10 @@
  */
 
 #include "../common/Base.hpp"
+#include <cstddef>
 #include <cstdio>
+#include <cstring>
+#include <fstream>
 #include <string>
 #include <vector>
 #include "Constants.hpp"
@@ -135,8 +138,9 @@ protected:
 	}
 
 	/**
-	 * Expects every allocation of a load failing in turn to be shown in the
-	 * status, with an exception and with none, and to leave nothing.
+	 * Expects every allocation of a load failing in turn to give insufficient
+	 * memory as the status, with an exception and with none, and to leave
+	 * nothing.
 	 */
 	void expectEveryLoadFailureReported(
 		const bool fromMemory,
@@ -149,13 +153,17 @@ protected:
 		ASSERT_EQ((size_t)0, left);
 		for (int n = 1; n <= calls; n++) {
 			FIFTYONE_DEGREES_EXCEPTION_CREATE;
-			EXPECT_NE(
-				FIFTYONE_DEGREES_STATUS_SUCCESS,
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
 				load(fromMemory, config, n, exception, &left)) <<
 				"Allocation " << n << " of " << calls;
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+				exception->status) <<
+				"Allocation " << n << " of " << calls;
 			EXPECT_EQ((size_t)0, left) << "Allocation " << n << " of " << calls;
-			EXPECT_NE(
-				FIFTYONE_DEGREES_STATUS_SUCCESS,
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
 				load(fromMemory, config, n, nullptr, &left)) <<
 				"Allocation " << n << " of " << calls << " with no exception";
 			EXPECT_EQ((size_t)0, left) <<
@@ -165,8 +173,9 @@ protected:
 
 	/**
 	 * Expects every allocation of a reload of the original file failing in
-	 * turn to be shown in the status, with an exception and with none, to
-	 * keep the data set in use, and to leave nothing more allocated.
+	 * turn to give insufficient memory as the status, with an exception and
+	 * with none, to keep the data set in use, and to leave nothing more
+	 * allocated.
 	 */
 	void expectEveryReloadFailureKeepsActive(fiftyoneDegreesConfigIpi config) {
 		fiftyoneDegreesResourceManager manager;
@@ -202,7 +211,7 @@ protected:
 						&manager,
 						withException ? exception : nullptr);
 				stopCounting();
-				EXPECT_NE(FIFTYONE_DEGREES_STATUS_SUCCESS, status) <<
+				EXPECT_EQ(FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY, status) <<
 					"Allocation " << n << " of " << calls <<
 					(withException ? "" : " with no exception");
 				EXPECT_EQ(active, (const void*)manager.active) <<
@@ -253,3 +262,100 @@ TEST_F(
 	Reload_Balanced_EveryAllocationFails_KeepsActive) {
 	expectEveryReloadFailureKeepsActive(fiftyoneDegreesIpiBalancedConfig);
 }
+
+/**
+ * Test that a cache capacity no cache can have is reported as a fault in the
+ * configuration, for a collection of the data set and for those of each graph.
+ */
+TEST_F(IpiLoadFailureTests, FromFile_CapacityTooLarge_IsInvalidConfig) {
+	fiftyoneDegreesConfigIpi strings = fiftyoneDegreesIpiLowMemoryConfig;
+	strings.strings.capacity = UINT32_MAX;
+	strings.strings.concurrency = 1;
+	fiftyoneDegreesConfigIpi graph = fiftyoneDegreesIpiLowMemoryConfig;
+	graph.graph.capacity = UINT32_MAX;
+	graph.graph.concurrency = 1;
+	// The cache rounds the capacity up to fill each of its two shards.
+	fiftyoneDegreesConfigIpi rounded = fiftyoneDegreesIpiLowMemoryConfig;
+	rounded.strings.capacity = INT32_MAX;
+	rounded.strings.concurrency = 2;
+	for (const auto &config : { strings, graph, rounded }) {
+		size_t left;
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_INVALID_COLLECTION_CONFIG,
+			load(false, config, 0, exception, &left));
+		EXPECT_EQ((size_t)0, left);
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_INVALID_COLLECTION_CONFIG,
+			load(false, config, 0, nullptr, &left));
+		EXPECT_EQ((size_t)0, left);
+	}
+}
+
+/**
+ * Test that a header whose count does not fit its length is reported as
+ * corrupt data from memory and from a file, and not as a lack of memory.
+ */
+TEST_F(IpiLoadFailureTests, CountNotInLength_IsCorruptData) {
+#define HEADER(n) { #n, offsetof(fiftyoneDegreesDataSetIpiHeader, n) }
+	const struct { const char *name; size_t offset; } headers[] = {
+		HEADER(maps),
+		HEADER(properties),
+		HEADER(values),
+		HEADER(graphs),
+		HEADER(profileGroups),
+		HEADER(propertyTypes),
+		HEADER(profileOffsets) };
+#undef HEADER
+	for (const auto &item : headers) {
+		SCOPED_TRACE(item.name);
+		fiftyoneDegreesCollectionHeader original;
+		memcpy(&original, data.data() + item.offset, sizeof(original));
+		fiftyoneDegreesCollectionHeader damaged = original;
+		damaged.count = damaged.length + 1;
+		memcpy(data.data() + item.offset, &damaged, sizeof(damaged));
+		ASSERT_EQ(
+			FIFTYONE_DEGREES_STATUS_SUCCESS,
+			fiftyoneDegreesFileWrite(path.c_str(), data.data(), data.size()));
+		size_t left;
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+			load(true, fiftyoneDegreesIpiInMemoryConfig, 0, nullptr, &left));
+		EXPECT_EQ((size_t)0, left);
+		for (const auto &config : {
+			fiftyoneDegreesIpiInMemoryConfig,
+			fiftyoneDegreesIpiBalancedConfig,
+			fiftyoneDegreesIpiLowMemoryConfig }) {
+			EXPECT_EQ(
+				FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+				load(false, config, 0, nullptr, &left));
+			EXPECT_EQ((size_t)0, left);
+		}
+		memcpy(data.data() + item.offset, &original, sizeof(original));
+	}
+}
+
+#if SIZE_MAX == UINT32_MAX
+/**
+ * Test that a file larger than a 32 bit process can ask memory for is reported
+ * in the status and in the exception. The file is made longer by writing one
+ * byte past 4 GiB.
+ */
+TEST_F(IpiLoadFailureTests, FromFile_TooLargeForMemory_IsReported) {
+	{
+		std::fstream file(
+			path,
+			std::ios::binary | std::ios::in | std::ios::out);
+		file.seekp((std::streamoff)1 << 32);
+		file.put('\0');
+		ASSERT_TRUE(file.good());
+	}
+	size_t left;
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_TOO_LARGE,
+		load(false, fiftyoneDegreesIpiInMemoryConfig, 0, exception, &left));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_TOO_LARGE, exception->status);
+	EXPECT_EQ((size_t)0, left);
+}
+#endif

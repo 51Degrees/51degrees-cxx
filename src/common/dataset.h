@@ -257,8 +257,8 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetInitFromFile(
 
 /**
  * True if initialising the data set failed with FILE_NOT_FOUND from a
- * temporary file while the master file can still be opened. That is how it
- * fails when the temporary file is deleted during the load. Another data set
+ * temporary file while the original data file can still be opened. That is how
+ * it fails when the temporary file is deleted during the load. Another data set
  * that used the same temporary file deletes it when it is freed, and a load
  * deletes the temporary files that no data set has open. The data set can be
  * initialised again, which finds or creates another temporary file. A

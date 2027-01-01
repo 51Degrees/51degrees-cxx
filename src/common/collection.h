@@ -522,6 +522,52 @@ EXTERNAL fiftyoneDegreesCollection* fiftyoneDegreesCollectionCreateFromFile(
 	fiftyoneDegreesCollectionFileRead read);
 
 /**
+ * As #fiftyoneDegreesCollectionCreateFromFile, and says why when it fails.
+ * @param file a file handle positioned at the start of the collection
+ * @param reader a pool of file handles to use operationally to retrieve data
+ * from the file after the collection has been created
+ * @param config settings for the implementation of the collection to be used
+ * @param header containing collection structure, with the length in offset
+ * units
+ * @param read a pointer to a function to read an item into the collection
+ * @param offsetShift number of bits to shift a stored offset left to convert
+ * it to bytes, or zero for byte offsets. Only a build for large data files
+ * uses it.
+ * @param status set to the reason when NULL is returned, and only then of use.
+ * It must not be NULL.
+ * @return pointer to the new collection, or NULL if something went wrong
+ */
+EXTERNAL fiftyoneDegreesCollection*
+fiftyoneDegreesCollectionCreateFromFileWithStatus(
+	FILE *file,
+	fiftyoneDegreesFilePool *reader,
+	const fiftyoneDegreesCollectionConfig *config,
+	fiftyoneDegreesCollectionHeader header,
+	fiftyoneDegreesCollectionFileRead read,
+	byte offsetShift,
+	fiftyoneDegreesStatusCode *status);
+
+/**
+ * As #fiftyoneDegreesCollectionCreateFromMemory, and says why when it fails.
+ * @param reader with access to the allocated memory
+ * @param header containing collection structure, with the length in offset
+ * units
+ * @param offsetShift number of bits to shift a stored offset left to convert
+ * it to bytes, or zero for byte offsets. Only a build for large data files
+ * uses it.
+ * @param status set to the reason when NULL is returned, and only then of use.
+ * It must not be NULL.
+ * @return pointer to the memory collection, or NULL if the collection could
+ * not be created
+ */
+EXTERNAL fiftyoneDegreesCollection*
+fiftyoneDegreesCollectionCreateFromMemoryWithStatus(
+	fiftyoneDegreesMemoryReader *reader,
+	fiftyoneDegreesCollectionHeader header,
+	byte offsetShift,
+	fiftyoneDegreesStatusCode *status);
+
+/**
  * Creates the collection from a memory reader where the collection maps to
  * the memory allocated to the reader. The resulting collection does not
  * free the memory used to store the data. This method is used where the entire

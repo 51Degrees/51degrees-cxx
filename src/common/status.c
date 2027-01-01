@@ -103,7 +103,8 @@ static StatusMessage messages[] = {
 		"characters are valid. File: '%s'." },
 	{ INVALID_COLLECTION_CONFIG,
 		"The configuration provided could not be used to create a valid "
-		"collection. This can be caused by a lack of memory."},
+		"collection. This can be caused by a capacity that is more than a "
+		"cache can hold." },
 	{ INVALID_CONFIG,
 		"The configuration provided was not valid, and has caused a failure "
 		"while building the resource it configures." },
