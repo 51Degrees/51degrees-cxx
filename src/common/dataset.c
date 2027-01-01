@@ -84,6 +84,21 @@ static StatusCode getReloadStatus(StatusCode status, Exception *exception) {
 	return status;
 }
 
+/**
+ * Sets the exception to the status of a reload that failed, where nothing has
+ * set it. A caller can look at the exception alone.
+ */
+static StatusCode showReloadStatus(StatusCode status, Exception *exception) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)exception;
+#else
+	if (status != SUCCESS && EXCEPTION_OKAY) {
+		EXCEPTION_SET(status);
+	}
+#endif
+	return status;
+}
+
 static StatusCode initWithTempFile(
 	DataSetBase *dataSet,
 	FileOffset bytesToCompare) {
@@ -385,7 +400,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 			Free(source);
 		}
 		DataSetRelease(existing);
-		return status;
+		return showReloadStatus(status, exception);
 	}
 
 	// There is no memory to free with the data set until initDataSet sets it,
@@ -408,7 +423,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 		// can fail, so it is safe on a partially initialised data set.
 		freeDataSet(replacement);
 		DataSetRelease(existing);
-		return status;
+		return showReloadStatus(status, exception);
 	}
 
 	// Memory has no file name, so the replacement keeps the name of the file
@@ -421,7 +436,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 
 	status = replace(manager, replacement, freeDataSet);
 	DataSetRelease(existing);
-	return status;
+	return showReloadStatus(status, exception);
 }
 
 fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
@@ -454,7 +469,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
 		status = allocate(&replacement, dataSetSize);
 		if (status != SUCCESS) {
 			DataSetRelease(existing);
-			return status;
+			return showReloadStatus(status, exception);
 		}
 
 		// Initialise the new data set with the properties of the current one.
@@ -477,7 +492,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
 			freeDataSet(replacement);
 			if (lost == false) {
 				DataSetRelease(existing);
-				return status;
+				return showReloadStatus(status, exception);
 			}
 			EXCEPTION_CLEAR;
 		}
@@ -485,5 +500,5 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
 
 	status = replace(manager, replacement, freeDataSet);
 	DataSetRelease(existing);
-	return status;
+	return showReloadStatus(status, exception);
 }

@@ -214,6 +214,10 @@ protected:
 				EXPECT_EQ(FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY, status) <<
 					"Allocation " << n << " of " << calls <<
 					(withException ? "" : " with no exception");
+				if (withException) {
+					EXPECT_EQ(status, exception->status) <<
+						"Allocation " << n << " of " << calls;
+				}
 				EXPECT_EQ(active, (const void*)manager.active) <<
 					"Allocation " << n << " of " << calls <<
 					(withException ? "" : " with no exception");

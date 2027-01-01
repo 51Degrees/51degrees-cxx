@@ -158,7 +158,11 @@ static StatusCode reload(
 			reader->length,
 			exception);
 	}
-	EXCEPTION_THROW;
+	if (status != SUCCESS) {
+		// The caller counts the failure, and the next reload needs an
+		// exception that is not set.
+		EXCEPTION_CLEAR;
+	}
 	return status;
 }
 
