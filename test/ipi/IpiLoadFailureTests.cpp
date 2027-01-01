@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <string>
 #include <vector>
 #include "Constants.hpp"
@@ -333,3 +334,28 @@ TEST_F(IpiLoadFailureTests, CountNotInLength_IsCorruptData) {
 		memcpy(data.data() + item.offset, &original, sizeof(original));
 	}
 }
+
+#if SIZE_MAX == UINT32_MAX
+/**
+ * Test that a file larger than a 32 bit process can ask memory for is reported
+ * in the status and in the exception. The file is made longer by writing one
+ * byte past 4 GiB.
+ */
+TEST_F(IpiLoadFailureTests, FromFile_TooLargeForMemory_IsReported) {
+	{
+		std::fstream file(
+			path,
+			std::ios::binary | std::ios::in | std::ios::out);
+		file.seekp((std::streamoff)1 << 32);
+		file.put('\0');
+		ASSERT_TRUE(file.good());
+	}
+	size_t left;
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_TOO_LARGE,
+		load(false, fiftyoneDegreesIpiInMemoryConfig, 0, exception, &left));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_TOO_LARGE, exception->status);
+	EXPECT_EQ((size_t)0, left);
+}
+#endif
