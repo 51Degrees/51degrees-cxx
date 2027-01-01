@@ -157,6 +157,8 @@ protected:
 				FIFTYONE_DEGREES_STATUS_SUCCESS,
 				load(fromMemory, config, required, n, exception, &left)) <<
 				"Allocation " << n << " of " << calls;
+			EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) <<
+				"Allocation " << n << " of " << calls;
 			EXPECT_EQ((size_t)0, left) << "Allocation " << n << " of " << calls;
 			EXPECT_NE(
 				FIFTYONE_DEGREES_STATUS_SUCCESS,

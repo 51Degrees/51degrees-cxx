@@ -3308,6 +3308,21 @@ static StatusCode getFailureStatus(
 	return status;
 }
 
+/**
+ * Sets the exception to the status of an open that failed, where nothing has
+ * set it. A caller can look at the exception alone.
+ */
+static void showFailure(StatusCode status, Exception *exception) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)status;
+	(void)exception;
+#else
+	if (EXCEPTION_OKAY) {
+		EXCEPTION_SET(status);
+	}
+#endif
+}
+
 static StatusCode initDataSetPost(
 	DataSetHash *dataSet, 
 	Exception *exception) {
@@ -4104,6 +4119,7 @@ fiftyoneDegreesHashInitManagerFromFileWithIndexedProperties(
 	if (config != NULL &&
 		config->usePerformanceGraph == false &&
 		config->usePredictiveGraph == false) {
+		showFailure(INVALID_CONFIG, exception);
 		return INVALID_CONFIG;
 	}
 
@@ -4147,6 +4163,7 @@ fiftyoneDegreesHashInitManagerFromFileWithIndexedProperties(
 			// it along with the file pool's open handles.
 			freeDataSet(dataSet);
 			if (lost == false) {
+				showFailure(status, exception);
 				return status;
 			}
 			EXCEPTION_CLEAR;
@@ -4156,6 +4173,7 @@ fiftyoneDegreesHashInitManagerFromFileWithIndexedProperties(
 	if (dataSet->b.b.handle == NULL) {
 		freeDataSet(dataSet);
 		status = INSUFFICIENT_MEMORY;
+		showFailure(status, exception);
 	}
 	return status;
 }
@@ -4358,6 +4376,7 @@ fiftyoneDegreesHashInitManagerFromMemoryWithIndexedProperties(
 	if (config != NULL &&
 		config->usePerformanceGraph == false &&
 		config->usePredictiveGraph == false) {
+		showFailure(INVALID_CONFIG, exception);
 		return INVALID_CONFIG;
 	}
 
@@ -4392,6 +4411,7 @@ fiftyoneDegreesHashInitManagerFromMemoryWithIndexedProperties(
 		// it is not freed with what the data set allocated.
 		dataSet->b.b.memoryToFree = NULL;
 		freeDataSet(dataSet);
+		showFailure(status, exception);
 		return status;
 	}
 	ResourceManagerInit(manager, dataSet, &dataSet->b.b.handle, freeDataSet);
@@ -4400,6 +4420,7 @@ fiftyoneDegreesHashInitManagerFromMemoryWithIndexedProperties(
 		dataSet->b.b.memoryToFree = NULL;
 		freeDataSet(dataSet);
 		status = INSUFFICIENT_MEMORY;
+		showFailure(status, exception);
 	}
 	return status;
 }

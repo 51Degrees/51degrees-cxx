@@ -276,6 +276,42 @@ TEST_F(HashInitFailureTests, InitFromFile_NullConfig_ReturnsFileNotFound) {
 			&properties,
 			missingFile,
 			exception));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND, exception->status);
+}
+
+/**
+ * Test that a configuration with neither graph sets the exception to the
+ * status it returns, from a file and from memory.
+ */
+TEST_F(HashInitFailureTests, Init_NoGraph_SetsException) {
+	TestMemory memory = emptyDataSet();
+	fiftyoneDegreesConfigHash config = fiftyoneDegreesHashBalancedConfig;
+	config.usePerformanceGraph = false;
+	config.usePredictiveGraph = false;
+	fiftyoneDegreesResourceManager manager;
+	fiftyoneDegreesPropertiesRequired properties =
+		fiftyoneDegreesPropertiesDefault;
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_INVALID_CONFIG,
+		fiftyoneDegreesHashInitManagerFromFile(
+			&manager,
+			&config,
+			&properties,
+			missingFile,
+			exception));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_INVALID_CONFIG, exception->status);
+	FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_INVALID_CONFIG,
+		fiftyoneDegreesHashInitManagerFromMemory(
+			&manager,
+			&config,
+			&properties,
+			memory.data(),
+			(long)memory.size(),
+			exception));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_INVALID_CONFIG, exception->status);
 }
 
 /**
@@ -297,6 +333,7 @@ TEST_F(HashInitFailureTests, InitFromMemory_NullConfig_ReturnsNotPresent) {
 			memory.data(),
 			(long)memory.size(),
 			exception));
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_REQ_PROP_NOT_PRESENT, exception->status);
 }
 
 /**
