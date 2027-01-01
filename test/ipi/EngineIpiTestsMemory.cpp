@@ -45,6 +45,9 @@ public:
 	};
 	void SetUp() override {
 		EngineIpIntelligenceTests::SetUp();
+		if (isStopped()) {
+			return;
+		}
 		if (fileReadToByteArray()) {
 			engine = new EngineIpi(
 				data.current,
@@ -59,7 +62,8 @@ public:
 	}
 	/**
 	 * Builds the engine again from _IpiReloadFromMemoryFileName, freeing the
-	 * data it was built from first.
+	 * data it was built from first. Skips the test when that file is not
+	 * present.
 	 */
 	void useReloadFromMemoryFile() {
 		delete engine;
@@ -72,9 +76,11 @@ public:
 			_IpiReloadFromMemoryFileName,
 			fullName,
 			sizeof(fullName));
-		ASSERT_EQ(status, FIFTYONE_DEGREES_STATUS_SUCCESS) << "No '" <<
-			_IpiReloadFromMemoryFileName << "' was found in directory '" <<
-			directory << "'";
+		if (status != FIFTYONE_DEGREES_STATUS_SUCCESS) {
+			SKIP_NO_DATA_FILE() << "The file '" << _IpiReloadFromMemoryFileName <<
+				"' was not found in '" << directory << "'. Run "
+				"data/get-data-files.sh or .ps1 to download it.";
+		}
 		fileName = _IpiReloadFromMemoryFileName;
 		ASSERT_TRUE(fileReadToByteArray()) << "'" << fullName <<
 			"' could not be read into memory";
@@ -88,7 +94,7 @@ public:
 		// On Windows, SetUp has already read the Enterprise file, which is
 		// what this test costs there. It is freed before the Lite file loads.
 		useReloadFromMemoryFile();
-		if (HasFatalFailure()) {
+		if (isStopped()) {
 			return;
 		}
 		reloadMemory();
@@ -114,5 +120,33 @@ public:
 		}
 	}
 };
+
+// The googletest of the Visual Studio projects has no skip.
+#ifdef GTEST_SKIP_
+
+/**
+ * A test of an engine built from memory whose data file is never present.
+ */
+class EngineIpiTestsMemoryNoFile : public EngineIpiTestsMemory {
+public:
+	EngineIpiTestsMemoryNoFile() : EngineIpiTestsMemory(
+		new ConfigIpi(),
+		new RequiredPropertiesConfig(),
+		_dataFolderName,
+		_IpiFileNames,
+		_IpiFileNamesLength,
+		_evidenceFileName) {
+		static const char* const missing[] = { "not-present.ipi" };
+		fileNames = missing;
+		fileNamesLength = 1;
+	}
+};
+
+/** Test that set up skips the test, so its body does not run. */
+TEST_F(EngineIpiTestsMemoryNoFile, IsSkipped) {
+	FAIL() << "The test ran with no data file.";
+}
+
+#endif
 
 ENGINE_MEMORY_TESTS(Ipi)

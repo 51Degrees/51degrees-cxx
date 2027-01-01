@@ -181,6 +181,7 @@ TEST_F(ExampleCPPTestGettingStartedWeb, Page) {
 	if (canRun() == false) {
 		return;
 	}
+	SKIP_WITHOUT_DATA_FILE();
 	GettingStartedWeb example(dataFilePath);
 	const std::string page = example.page(
 		ExampleBase::ipv4Address, "127.0.0.1");
@@ -213,6 +214,7 @@ TEST_F(ExampleCPPTestGettingStartedWeb, Page_EncodesTheRequest) {
 	if (canRun() == false) {
 		return;
 	}
+	SKIP_WITHOUT_DATA_FILE();
 	GettingStartedWeb example(dataFilePath);
 	const std::string page = example.page("<script>", "127.0.0.1");
 	EXPECT_EQ(std::string::npos, page.find("<script>")) << page;
@@ -227,6 +229,7 @@ TEST_F(ExampleCPPTestGettingStartedWeb, Run_WebServer) {
 	if (canRun() == false) {
 		return;
 	}
+	SKIP_WITHOUT_DATA_FILE();
 	WebVariable gateway("GATEWAY_INTERFACE", "CGI/1.1");
 	WebVariable forwardedFor("HTTP_X_FORWARDED_FOR", "203.0.113.7");
 	WebVariable remoteAddr("REMOTE_ADDR", "192.0.2.1");
@@ -248,6 +251,7 @@ TEST_F(ExampleCPPTestGettingStartedWeb, Run_Console) {
 	if (canRun() == false) {
 		return;
 	}
+	SKIP_WITHOUT_DATA_FILE();
 	WebVariable gateway("GATEWAY_INTERFACE", "");
 	WebVariable method("REQUEST_METHOD", "");
 	testing::internal::CaptureStdout();

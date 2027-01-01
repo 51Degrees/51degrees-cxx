@@ -50,6 +50,11 @@ public:
 			i++) {
 			dataFilePath = GetFilePath(_dataFolderName, _IpiFileNames[i]);
 		}
+		if (dataFilePath.empty()) {
+			SKIP_NO_DATA_FILE() << "No Enterprise or Lite data file was found in '" <<
+				_dataFolderName << "'. Run data/get-data-files.sh or .ps1 to "
+				"download the Lite file.";
+		}
 		config = new Ipi::ConfigIpi();
 		// Balanced rather than the in memory default, so a test does not
 		// hold the whole data file, which is several gigabytes for the

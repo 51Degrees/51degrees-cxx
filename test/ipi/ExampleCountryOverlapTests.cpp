@@ -62,6 +62,8 @@ static const int testFirstChunk = 256;
 class ExampleTestCountryOverlap : public ExampleIpIntelligenceTest {
 public:
     void run(fiftyoneDegreesConfigIpi config) {
+        SKIP_WITHOUT_DATA_FILE();
+
         // Capture stdout for the test.
         testing::internal::CaptureStdout();
 
@@ -170,6 +172,7 @@ TEST_F(ExampleTestCountryOverlap, UnwritableOutputFails) {
     if (fiftyoneDegreesCollectionGetIsMemoryOnly() == true) {
         GTEST_SKIP() << "Requires a file based configuration.";
     }
+    SKIP_WITHOUT_DATA_FILE();
     testing::internal::CaptureStdout();
     const int result = fiftyoneDegreesIpiCountryOverlap(
         dataFilePath.c_str(),

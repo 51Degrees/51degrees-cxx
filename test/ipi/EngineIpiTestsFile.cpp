@@ -41,6 +41,9 @@ public:
 	};
 	void SetUp() override {
 		EngineIpIntelligenceTests::SetUp();
+		if (isStopped()) {
+			return;
+		}
 		engine = new EngineIpi(fullName, config, requiredProperties);
 	};
 	void TearDown() override {
@@ -50,7 +53,8 @@ public:
 	 * A refresh holds the data set it loaded and the new one at once. With
 	 * the HighPerformance or InMemory config, which hold the whole file in
 	 * memory, the engine is built again from one of _IpiTwoCopiesFileNames,
-	 * which off Windows is the Lite file.
+	 * which off Windows is the Lite file. Skips the test when that file is
+	 * needed and not present.
 	 */
 	void useTwoCopiesFile() {
 #ifndef _WIN32
@@ -72,15 +76,18 @@ public:
 				fileName = _IpiTwoCopiesFileNames[i];
 			}
 		}
-		ASSERT_EQ(status, FIFTYONE_DEGREES_STATUS_SUCCESS) << "No Lite "
-			"data file was found in directory '" << directory << "'";
+		if (status != FIFTYONE_DEGREES_STATUS_SUCCESS) {
+			SKIP_NO_DATA_FILE() << "No Lite data file was found in '" <<
+				directory << "'. Run data/get-data-files.sh or .ps1 to "
+				"download it.";
+		}
 		delete engine;
 		engine = new EngineIpi(fullName, config, requiredProperties);
 #endif
 	}
 	void reload() { 
 		useTwoCopiesFile();
-		if (HasFatalFailure()) {
+		if (isStopped()) {
 			return;
 		}
 		reloadFile();
@@ -116,5 +123,33 @@ public:
 		}
 	}
 };
+
+// The googletest of the Visual Studio projects has no skip.
+#ifdef GTEST_SKIP_
+
+/**
+ * A test of an engine built from a file that is never present.
+ */
+class EngineIpiTestsFileNoFile : public EngineIpiTestsFile {
+public:
+	EngineIpiTestsFileNoFile() : EngineIpiTestsFile(
+		new ConfigIpi(),
+		new RequiredPropertiesConfig(),
+		_dataFolderName,
+		_IpiFileNames,
+		_IpiFileNamesLength,
+		_evidenceFileName) {
+		static const char* const missing[] = { "not-present.ipi" };
+		fileNames = missing;
+		fileNamesLength = 1;
+	}
+};
+
+/** Test that set up skips the test, so its body does not run. */
+TEST_F(EngineIpiTestsFileNoFile, IsSkipped) {
+	FAIL() << "The test ran with no data file.";
+}
+
+#endif
 
 ENGINE_FILE_TESTS(Ipi)
