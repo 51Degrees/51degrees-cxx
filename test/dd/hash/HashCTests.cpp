@@ -1280,6 +1280,25 @@ protected:
 		return names;
 	}
 
+	/*
+	 * The names of the properties that a script measures in the browser, such
+	 * as the width of the screen, and sends back as evidence.
+	 */
+	vector<string> getMeasuredNames() {
+		vector<string> names;
+		DataSetHash* dataSet = (DataSetHash*)DataSetGet(&manager);
+		for (const string& name : getOverridableNamesNotEmptied()) {
+			const string script = name + "JavaScript";
+			if (PropertiesGetRequiredPropertyIndexFromName(
+				dataSet->b.b.available,
+				script.c_str()) >= 0) {
+				names.push_back(name);
+			}
+		}
+		DataSetHashRelease(dataSet);
+		return names;
+	}
+
 	string dataFilePath;
 	PropertiesRequired properties = PropertiesDefault;
 	ConfigHash configHash = HashDefaultConfig;
@@ -1384,7 +1403,7 @@ TEST_F(HashCOverridesTests, EveryJavaScriptPropertyCanBeOverridden) {
  */
 TEST_F(HashCOverridesTests, EveryValueTheEvidenceCarriesIsApplied) {
 	EXCEPTION_CREATE;
-	vector<string> names = getOverridableNamesNotEmptied();
+	vector<string> names = getMeasuredNames();
 	if (names.empty()) {
 		GTEST_SKIP() << "The data file offers no properties that evidence can "
 			"override without the engine emptying them again, so there is "
