@@ -94,36 +94,14 @@ protected:
 		}
 		return first;
 	}
-
-	/** True when the property is mandatory with a default value. */
-	static bool mandatoryWithDefault(
-		fiftyoneDegreesDataSetIpi* dataSet,
-		int requiredPropertyIndex) {
-		FIFTYONE_DEGREES_EXCEPTION_CREATE;
-		fiftyoneDegreesCollectionItem item;
-		fiftyoneDegreesDataReset(&item.data);
-		const fiftyoneDegreesProperty* property = fiftyoneDegreesPropertyGet(
-			dataSet->properties,
-			dataSet->b.b.available->items[requiredPropertyIndex].propertyIndex,
-			&item,
-			exception);
-		FIFTYONE_DEGREES_EXCEPTION_THROW;
-		const bool result = property != nullptr &&
-			property->isMandatory &&
-			property->defaultValueIndex != UINT32_MAX;
-		FIFTYONE_DEGREES_COLLECTION_RELEASE(dataSet->properties, &item);
-		return result;
-	}
 };
 
 /**
  * With the low memory profile every graph is read from the file, and here the
  * properties, values and strings are held in memory. Populating the results
- * reads no graph, the first read of a property reports the failed graph read,
- * and the component is not walked again for the results, so later reads find
- * no profile, giving no value or the default value of a mandatory property.
+ * reads no graph, and each read of a property reports the failed graph read.
  */
-TEST_F(IpiFirstReadFileTests, LowMemory_FailedGraphReadShowsAtFirstRead) {
+TEST_F(IpiFirstReadFileTests, LowMemory_FailedGraphReadShowsAtEachRead) {
 	fiftyoneDegreesResourceManager manager;
 	fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiLowMemoryConfig;
 	config.properties.loaded = true;
@@ -145,7 +123,6 @@ TEST_F(IpiFirstReadFileTests, LowMemory_FailedGraphReadShowsAtFirstRead) {
 		fiftyoneDegreesDataSetIpiGet(&manager);
 	const uint64_t cut = firstGraphByte(dataSet);
 	const int property = 0;
-	const bool hasDefault = mandatoryWithDefault(dataSet, property);
 	fiftyoneDegreesDataSetIpiRelease(dataSet);
 	if (cut == UINT64_MAX) {
 		fiftyoneDegreesResourceManagerFree(&manager);
@@ -169,19 +146,14 @@ TEST_F(IpiFirstReadFileTests, LowMemory_FailedGraphReadShowsAtFirstRead) {
 		"The first read did not report the failed graph read.";
 
 	FIFTYONE_DEGREES_EXCEPTION_CLEAR;
-	EXPECT_EQ(
-		hasDefault,
-		fiftyoneDegreesResultsIpiGetHasValues(results, property, exception)) <<
-		"A later read did not read as if the component had no profile.";
-	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) <<
-		"A later read walked the graph again.";
-	EXPECT_EQ(
-		FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NULL_PROFILE,
-		fiftyoneDegreesResultsIpiGetNoValueReason(
-			results,
-			property,
-			exception));
-	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+	EXPECT_FALSE(
+		fiftyoneDegreesResultsIpiGetHasValues(results, property, exception));
+	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) <<
+		"A later read did not report the failed graph read.";
+	FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+	fiftyoneDegreesResultsIpiGetNoValueReason(results, property, exception);
+	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) <<
+		"Asking for the reason did not report the failed graph read.";
 
 	fiftyoneDegreesResultsIpiFree(results);
 	fiftyoneDegreesResourceManagerFree(&manager);

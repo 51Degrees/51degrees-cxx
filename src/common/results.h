@@ -49,16 +49,18 @@
  * ## First read
  *
  * When the caller named the properties the data set was created with,
- * populating the results walks the graph of each component they answer for,
- * as #fiftyoneDegreesResultsWalkWhenPopulated decides, and the call that
+ * populating the results walks the graph of each component they answer for, as
+ * #fiftyoneDegreesResultsWalkWhenPopulated decides, and the call that
  * populates them reports a walk that fails. Otherwise populating the results
- * walks no graph. Each component the results answer for is marked pending,
- * and the first read of one of its properties walks the component's graph
- * against the data set the results hold. A component is walked at most once
- * each time the results are populated, so a walk that fails is not repeated,
- * and the component's properties then read as if it had no profile. Anything
- * that depends on every component, such as a value made from all of them or
- * the items of the results read directly, needs
+ * walks no graph. Each component the results answer for is marked pending, and
+ * the first read of one of its properties walks the component's graph against
+ * the data set the results hold. A component is walked until one walk
+ * succeeds, and then not again until the results are next populated. Each read
+ * that needs a walk that fails reports it in the exception, and costs a walk,
+ * so a caller that reads many properties can stop at the first failure. With
+ * no exception a failure can't be known, and the component counts as walked.
+ * Anything that depends on every component, such as a value made from all of
+ * them or the items of the results read directly, needs
  * #fiftyoneDegreesResultsEvaluateAll first, which walks nothing when the
  * results walked every graph as they were populated.
  *
@@ -239,9 +241,10 @@ FIFTYONE_DEGREES_RESULTS_INLINE bool fiftyoneDegreesResultsWalkWhenPopulated(
 }
 
 /**
- * Walks the component's graph if it is pending, and marks it walked whether
- * or not the walk succeeds, so a failed walk is not repeated. Called before
- * a read of a property of the component.
+ * Walks the component's graph if it is pending. The component is marked
+ * walked only if the walk succeeds, so after a failure each later read walks
+ * again, and reports the failure if there is one, rather than reading as if
+ * there were no profile. Called before a read of a property of the component.
  * @param results pointer to the results
  * @param componentIndex index of the component in the data set
  * @param exception pointer to an exception data structure to be used if an
@@ -254,9 +257,14 @@ FIFTYONE_DEGREES_RESULTS_INLINE void fiftyoneDegreesResultsEvaluate(
 	uint32_t *word = &results->pending[componentIndex >> 5];
 	const uint32_t bit = (uint32_t)1 << (componentIndex & 31);
 	if ((*word & bit) != 0) {
+		// Cleared before the walk, as the walk itself can ask for the result
+		// of the component.
 		*word &= ~bit;
 		if (results->evaluate != NULL) {
 			results->evaluate(results, componentIndex, exception);
+			if (FIFTYONE_DEGREES_EXCEPTION_FAILED) {
+				*word |= bit;
+			}
 		}
 	}
 }
