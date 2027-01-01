@@ -5124,7 +5124,7 @@ static void resultsHashFromEvidence_extractOverrides(
 	Exception* const exception) {
 
 	// Extract any property value overrides from the evidence.
-	OverridesExtractFromEvidence(
+	fiftyoneDegreesOverridesExtractForLookup(
 		state->dataSet->b.b.overridable,
 		state->results->b.b.overrides,
 		state->evidence);
@@ -5157,7 +5157,7 @@ static void resultsHashFromEvidence_extractOverrides(
 				exception) ==
 				FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_JAVASCRIPT &&
 				EXCEPTION_OKAY) {
-				OverridesAdd(
+				fiftyoneDegreesOverridesAddForLookup(
 					state->results->b.b.overrides,
 					overridingPropertyIndex,
 					"");
@@ -5613,6 +5613,7 @@ static void resultsHashReset(ResultsHash* results) {
 		hashResultReset(dataSet, &results->items[i]);
 	}
 	results->count = 0;
+	fiftyoneDegreesOverrideValuesStartLookup(results->b.b.overrides);
 	ResultsPendingClear(&results->b.b);
 	if (results->evidence != NULL) {
 		results->evidence->count = 0;

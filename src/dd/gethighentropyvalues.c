@@ -343,7 +343,7 @@ void fiftyoneDegreesGhevDeviceDetectionOverride(
     fiftyoneDegreesResultsDeviceDetection *results,
 	fiftyoneDegreesException *exception) {
     (void)exception; // to suppress C4100 warning
-    OverridesAdd(
+    fiftyoneDegreesOverridesAddForLookup(
         results->b.overrides,
         dataSet->ghevAvailableIndex,
         "");

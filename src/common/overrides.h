@@ -99,6 +99,8 @@ typedef struct fiftyone_degrees_override_value_t {
 	uint32_t requiredPropertyIndex; /**< Index in the available properties
 									structure */
 	fiftyoneDegreesData string; /**< Overridden value */
+	bool isOfLookup; /**< True if a lookup supplied the value, and false if the
+					 caller added it */
 } fiftyoneDegreesOverrideValue;
 
 FIFTYONE_DEGREES_ARRAY_TYPE(
@@ -203,6 +205,19 @@ EXTERNAL uint32_t fiftyoneDegreesOverridesExtractFromEvidence(
 	fiftyoneDegreesEvidenceKeyValuePairArray *evidence);
 
 /**
+ * Extracts override values as #fiftyoneDegreesOverridesExtractFromEvidence
+ * does, and tags each as supplied by a lookup.
+ * @param properties which can be overridden
+ * @param values array to populate with the override values
+ * @param evidence to extract any overrides from
+ * @return the number of cookie and query evidence items read
+ */
+uint32_t fiftyoneDegreesOverridesExtractForLookup(
+	fiftyoneDegreesOverridePropertyArray *properties,
+	fiftyoneDegreesOverrideValueArray *values,
+	fiftyoneDegreesEvidenceKeyValuePairArray *evidence);
+
+/**
  * Gets whether or not the override values contain an override relating to the
  * property identified by the required property index. Note that the required
  * property index MUST be valid when calling this method, so should be checked
@@ -247,7 +262,28 @@ EXTERNAL bool fiftyoneDegreesOverridesAdd(
 	fiftyoneDegreesOverrideValueArray *values,
 	int requiredPropertyIndex,
 	const char *value);
-	
+
+/**
+ * Adds a value as #fiftyoneDegreesOverridesAdd does, and tags it as supplied
+ * by a lookup.
+ * @param values the override values array to add the value to
+ * @param requiredPropertyIndex the index in the dataset's required properties
+ * of the property to override the value of
+ * @param value the value string override
+ * @return true if the value was stored, otherwise false
+ */
+bool fiftyoneDegreesOverridesAddForLookup(
+	fiftyoneDegreesOverrideValueArray *values,
+	int requiredPropertyIndex,
+	const char *value);
+
+/**
+ * Prepares the array for a lookup. Values that the caller added are kept.
+ * @param values the override values array
+ */
+void fiftyoneDegreesOverrideValuesStartLookup(
+	fiftyoneDegreesOverrideValueArray *values);
+
 /**
  * Returns the first value for the required property index or NULL of no value
  * exists for the property index.
