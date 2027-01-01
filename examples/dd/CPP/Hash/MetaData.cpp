@@ -24,6 +24,7 @@
 // which requires to be included before 'malloc.h'.
 #include "../../C/Hash/ExampleBase.h"
 #include "ExampleBase.hpp"
+#include <map>
 
 /**
  * This example's source file, which every link it prints names as its
@@ -93,6 +94,21 @@ the engine's underlying data set.
 delete properties;
 ```
 
+6. Get the evidence keys the engine accepts. The list belongs to the engine, so
+it is not deleted. The components and the profiles are fetched and iterated
+over in the same way as the properties.
+```
+using namespace FiftyoneDegrees;
+
+for (const string &key : *engine->getKeys()) {
+	cout << key << "\n";
+}
+Common::Collection<byte, Common::ComponentMetaData> *components =
+	engine->getMetaData()->getComponents();
+Common::Collection<uint32_t, Common::ProfileMetaData> *profiles =
+	engine->getMetaData()->getProfiles();
+```
+
 7. Finally release the memory used by the engine.
 ```
 delete engine;
@@ -115,6 +131,61 @@ namespace FiftyoneDegrees {
 				{};
 
 				/**
+				 * Prints each component, such as the hardware or the browser,
+				 * with its properties, the number of profiles the data file
+				 * has for it and the profile used when nothing else matches.
+				 */
+				void printComponents() {
+					// Count the profiles of each component in one pass.
+					std::map<int, uint32_t> profileCounts;
+					std::unique_ptr<Collection<uint32_t, ProfileMetaData>>
+						profiles(engine->getMetaData()->getProfiles());
+					for (uint32_t i = 0; i < profiles->getSize(); i++) {
+						std::unique_ptr<ProfileMetaData> profile(
+							profiles->getByIndex(i));
+						profileCounts[(int)profile->getComponentId()]++;
+					}
+
+					cout << "\nComponents\n";
+					std::unique_ptr<Collection<byte, ComponentMetaData>>
+						components(engine->getMetaData()->getComponents());
+					for (uint32_t i = 0; i < components->getSize(); i++) {
+						std::unique_ptr<ComponentMetaData> component(
+							components->getByIndex(i));
+						cout << "   " << component->getName() << "\n";
+						cout << "      Profiles: " <<
+							profileCounts[component->getComponentIdAsInt()] <<
+							"\n";
+						cout << "      Default profile: " <<
+							component->getDefaultProfileId() << "\n";
+						cout << "      Properties:";
+						std::unique_ptr<Collection<string, PropertyMetaData>>
+							componentProperties(engine->getMetaData()->
+								getPropertiesForComponent(component.get()));
+						for (uint32_t j = 0;
+							j < componentProperties->getSize();
+							j++) {
+							std::unique_ptr<PropertyMetaData> property(
+								componentProperties->getByIndex(j));
+							cout << (j == 0 ? " " : ", ") <<
+								property->getName();
+						}
+						cout << "\n";
+					}
+				}
+
+				/**
+				 * Prints the keys the engine accepts as evidence. Evidence
+				 * with any other key is ignored.
+				 */
+				void printEvidenceKeys() {
+					cout << "\nAccepted evidence keys\n";
+					for (const string &key : *engine->getKeys()) {
+						cout << "   " << key << "\n";
+					}
+				}
+
+				/**
 				 * @copydoc ExampleBase::run
 				 */
 				void run() {
@@ -129,6 +200,10 @@ namespace FiftyoneDegrees {
 							localProperties->getByIndex(i));
 						cout << property->getName() << " - " << property->getDescription() << "\n";
 					}
+
+					printComponents();
+					printEvidenceKeys();
+					cout << "\n";
 
 					// On the free Lite data file, say what the Enterprise data
 					// file adds and where to ask for a copy.

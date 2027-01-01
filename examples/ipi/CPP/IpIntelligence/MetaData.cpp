@@ -22,6 +22,8 @@
 
 #include <string>
 #include <iostream>
+#include <iomanip>
+#include <sstream>
 #include <cstdlib>
 #include "../../../../src/ipi/EngineIpi.hpp"
 #include "ExampleBase.hpp"
@@ -44,7 +46,8 @@ Meta data example of using 51Degrees IP intelligence.
 The example shows how to retrieve meta data from 51Degrees on-premise
 IP intelligence. This feature can be used to get information such as
 the category that a property belons to or the possible values a property
-can have.
+can have, as well as the evidence keys the engine accepts, the components the
+data file holds and the date and tier of the data file.
 
 This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/ipi/CPP/IpIntelligence/MetaData.cpp).
 
@@ -109,6 +112,22 @@ the engine's underlying data set.
 delete properties;
 ```
 
+6. Get the published date and the tier of the data file, and the evidence keys
+the engine accepts. The list of keys belongs to the engine, so it is not
+deleted. The components are fetched and iterated over in the same way as the
+properties.
+```
+using namespace FiftyoneDegrees;
+
+Common::Date published = engine->getPublishedTime();
+string tier = engine->getProduct();
+for (const string &key : *engine->getKeys()) {
+	cout << key << "\n";
+}
+Common::Collection<byte, Common::ComponentMetaData> *components =
+	engine->getMetaData()->getComponents();
+```
+
 7. Finally release the memory used by the engine.
 ```
 delete engine;
@@ -142,6 +161,58 @@ namespace FiftyoneDegrees {
 				MetaDataExample(string dataFilePath)
 					: ExampleBase(dataFilePath, FIFTYONE_DEGREES_EXAMPLE_FILE)
 				{};
+
+				/**
+				 * Prints the tier, format, and dates of the data file.
+				 */
+				void printDataFile() const {
+					cout << "\nData file\n";
+					cout << "   Tier: " << engine->getProduct() << "\n";
+					cout << "   Format: " << engine->getType() << "\n";
+					cout << "   Published: " <<
+						dateAsString(engine->getPublishedTime()) << "\n";
+					cout << "   Next update: " <<
+						dateAsString(engine->getUpdateAvailableTime()) << "\n";
+				}
+
+				/**
+				 * Prints each component and the properties it has. A
+				 * component is a part of what an IP address tells, such as
+				 * its network or its location.
+				 */
+				void printComponents() const {
+					cout << "\nComponents\n";
+					auto const components = std::unique_ptr<Collection<::byte, ComponentMetaData>>(
+						engine->getMetaData()->getComponents());
+					for (uint32_t i = 0; i < components->getSize(); i++) {
+						auto const component = std::unique_ptr<ComponentMetaData>(components->getByIndex(i));
+						if (!component) {
+							continue;
+						}
+						cout << "   " << component->getName() << " [id = " <<
+							component->getComponentIdAsInt() << "]:";
+						auto const componentProperties = std::unique_ptr<Collection<string, PropertyMetaData>>(
+							engine->getMetaData()->getPropertiesForComponent(component.get()));
+						for (uint32_t j = 0; j < componentProperties->getSize(); j++) {
+							auto const property = std::unique_ptr<PropertyMetaData>(componentProperties->getByIndex(j));
+							if (property) {
+								cout << (j == 0 ? " " : ", ") << property->getName();
+							}
+						}
+						cout << "\n";
+					}
+				}
+
+				/**
+				 * Prints the keys the engine accepts as evidence. Evidence
+				 * with any other key is ignored.
+				 */
+				void printEvidenceKeys() const {
+					cout << "\nAccepted evidence keys\n";
+					for (const string &key : *engine->getKeys()) {
+						cout << "   " << key << "\n";
+					}
+				}
 
 				/**
 				 * @copydoc ExampleBase::run
@@ -180,10 +251,32 @@ namespace FiftyoneDegrees {
 							<< " - " << value->getDescription() << "\n";
 					}
 
+					printDataFile();
+					printComponents();
+					printEvidenceKeys();
+
 					// On a free data file, say what the Enterprise data file
 					// adds and where to ask for a copy.
 					offerEnterprise(
 						"https://51degrees.com/contact-us?utm_source=code&utm_medium=example&utm_campaign=51degrees-cxx&utm_content=examples-cpp-ipintelligence-metadata.cpp&utm_term=free-data-file");
+				}
+
+			private:
+				/**
+				 * Writes a date as year, month, and day.
+				 * @param date to write
+				 * @return the date, such as 2027-01-31, or that there is none
+				 * when the data file holds no valid date
+				 */
+				static string dateAsString(const Date &date) {
+					if (date.getYear() == 0) {
+						return "not in the data file";
+					}
+					ostringstream text;
+					text << setfill('0') << setw(4) << date.getYear() << "-" <<
+						setw(2) << date.getMonth() << "-" <<
+						setw(2) << date.getDay();
+					return text.str();
 				}
 			};
 		}
