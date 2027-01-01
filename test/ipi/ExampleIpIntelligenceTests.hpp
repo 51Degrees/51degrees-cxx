@@ -45,6 +45,17 @@ inline bool shouldSkipTempFileTestOnCI(fiftyoneDegreesConfigIpi config) {
     return isRunningOnCI() && config.b.useTempFile;
 }
 
+/**
+ * Skips an example test when its data file is not present, leaving the
+ * function the macro is used in.
+ */
+#define SKIP_WITHOUT_DATA_FILE()                                        \
+    if (dataFilePath.empty()) {                                         \
+        GTEST_SKIP() << "No Enterprise or Lite data file was found in " \
+            "'" << _dataFolderName << "'. Run data/get-data-files.sh "  \
+            "or .ps1 to download the Lite file.";                       \
+    }
+
 class ExampleIpIntelligenceTest : public ExampleTests {
 public:
     ExampleIpIntelligenceTest();

@@ -27,6 +27,8 @@
 class ExampleTestGettingStarted : public ExampleIpIntelligenceTest {
 public:
     void run(fiftyoneDegreesConfigIpi config) {
+      SKIP_WITHOUT_DATA_FILE();
+
       // Capture stdout for the test.
       testing::internal::CaptureStdout();
 

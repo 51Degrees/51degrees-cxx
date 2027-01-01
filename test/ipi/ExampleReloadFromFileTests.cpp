@@ -34,6 +34,7 @@ public:
                 GTEST_SKIP() << "The Lite data file is not present.";
             }
         }
+        SKIP_WITHOUT_DATA_FILE();
         runExample(config);
     }
 

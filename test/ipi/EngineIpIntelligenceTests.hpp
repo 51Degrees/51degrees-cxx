@@ -128,6 +128,10 @@ public:
 		int fileNamesLength,
 		const char *evidenceFileName);
 	~EngineIpIntelligenceTests() override;
+	/**
+	 * Skips the test when none of its data files is present. A class that
+	 * sets up more after this checks IsSkipped first.
+	 */
 	void SetUp() override;
 	void TearDown() override;
 	void verifyValueMetaDataIpAddress();

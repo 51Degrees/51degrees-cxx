@@ -43,6 +43,7 @@ public:
 };
 
 TEST_F(ExampleTestPerformance, All) {
+    SKIP_WITHOUT_DATA_FILE();
     run();
 }
 

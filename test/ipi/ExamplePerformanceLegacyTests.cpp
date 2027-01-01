@@ -40,10 +40,12 @@ public:
 };
 
 TEST_F(ExampleTestPerformanceLegacy, InMemory) {
+    SKIP_WITHOUT_DATA_FILE();
     run(fiftyoneDegreesIpiInMemoryConfig); 
 }
 TEST_F(ExampleTestPerformanceLegacy, LowMemory) {
     if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+        SKIP_WITHOUT_DATA_FILE();
         run(fiftyoneDegreesIpiLowMemoryConfig);
     }
 }

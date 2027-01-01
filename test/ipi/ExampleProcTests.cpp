@@ -36,6 +36,8 @@ static void writeIpAddress(const char *ipAddress, void *state) {
 class ExampleTestProc : public ExampleIpIntelligenceTest {
 public:
     void run(fiftyoneDegreesConfigIpi config) {
+        SKIP_WITHOUT_DATA_FILE();
+
         string line;
         int lines = 0;
 

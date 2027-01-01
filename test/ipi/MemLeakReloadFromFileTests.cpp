@@ -320,6 +320,7 @@ public:	\
 			}	\
 			requiredProperties = "RegisteredName,AsnName";	\
 		}	\
+		SKIP_WITHOUT_DATA_FILE();	\
 		MemoryTrackingReset();	\
 		Malloc = MemoryTrackingMalloc;	\
 		MallocAligned = MemoryTrackingMallocAligned;	\
