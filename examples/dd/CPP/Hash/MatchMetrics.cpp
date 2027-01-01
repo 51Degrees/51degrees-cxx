@@ -24,6 +24,7 @@
 // which requires to be included before 'malloc.h'.
 #include "../../C/Hash/ExampleBase.h"
 #include "ExampleBase.hpp"
+#include <chrono>
 
 /**
  * This example's source file, which every link it prints names as its
@@ -36,6 +37,12 @@ using namespace FiftyoneDegrees::Examples::Hash;
 /**
 @example Hash/MatchMetrics.cpp
 Getting started example of using 51Degrees device detection.
+
+The example also shows that asking for fewer properties can make detection
+faster. Each property belongs to a component, such as the hardware or the
+browser, and only the components of the required properties are matched. So when
+the properties asked for all belong to one component the detection needs fewer
+iterations, and less time, than when they belong to several.
 
 The example shows how to:
 
@@ -164,6 +171,66 @@ namespace FiftyoneDegrees {
 				}
 
 				/**
+				 * Processes the example User-Agents and prints the iterations
+				 * and the time they took with the properties the engine was
+				 * created with.
+				 * @param timedEngine engine to process the User-Agents with
+				 */
+				static void printDetectionCost(const EngineHash &timedEngine) {
+					// Number of times each User-Agent is processed.
+					const int passes = 1000;
+					const std::vector<const char*> userAgents {
+						mobileUserAgent, desktopUserAgent, mediaHubUserAgent };
+					int iterations = 0;
+					EvidenceDeviceDetection evidence;
+					const auto start = std::chrono::steady_clock::now();
+					for (int pass = 0; pass < passes; pass++) {
+						iterations = 0;
+						for (const char *userAgent : userAgents) {
+							evidence["header.user-agent"] = userAgent;
+							std::unique_ptr<DeviceDetection::Hash::ResultsHash>
+								results(timedEngine.process(&evidence));
+							// Getting the metric completes the match of every
+							// component.
+							iterations += results->getIterations();
+						}
+					}
+					const std::chrono::duration<double, std::milli> elapsed =
+						std::chrono::steady_clock::now() - start;
+					cout << "   Properties:  ";
+					bool first = true;
+					for (const string &name :
+						timedEngine.getRequiredProperties()) {
+						cout << (first ? "" : ",") << name;
+						first = false;
+					}
+					cout << "\n   Iterations:  " << iterations << "\n" <<
+						"   Average ms per detection: " << elapsed.count() /
+						((double)passes * userAgents.size()) << "\n";
+				}
+
+				/**
+				 * Shows that asking for fewer properties can reduce the time
+				 * for detection, by processing the same User-Agents with the
+				 * properties the example used and then with one property.
+				 */
+				void compareRequiredProperties() const {
+					cout << "\n\nAsking for fewer properties can make "
+						"detection faster, as only the components they belong "
+						"to are matched.\n";
+					printDetectionCost(*engine);
+
+					// The required properties are set when the engine is
+					// created, so a second one is needed to change them.
+					RequiredPropertiesConfig fewer("IsMobile");
+					const EngineHash fewerEngine(
+						engine->getDataFilePath(),
+						config.get(),
+						&fewer);
+					printDetectionCost(fewerEngine);
+				}
+
+				/**
 				 * @copydoc ExampleBase::run
 				 */
 				void run() {
@@ -229,6 +296,10 @@ namespace FiftyoneDegrees {
 						"   Method:      " <<
 						getMethodString(results->getMethod()) << "\n" <<
 						"   Sub Strings: " << results->getUserAgent(0);
+
+					// Show the effect of the number of properties on the time
+					// taken.
+					compareRequiredProperties();
 
 					// On the free Lite data file, say what the Enterprise data
 					// file adds and where to ask for a copy.
