@@ -20,6 +20,7 @@
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
 
+#include <cstdint>
 #include "EngineIpIntelligenceTests.hpp"
 
 class EngineIpiTestsMemory : public EngineIpIntelligenceTests {
@@ -93,8 +94,10 @@ public:
 	void reload() {
 #if SIZE_MAX == UINT32_MAX
 		// The reload holds four copies of the data file. For the Lite file
-		// that is about 1.9 GB, and a 32 bit process on Windows has 2 GB for
-		// everything.
+		// that is about 1.9 GB, which a 32 bit process may not have. The
+		// tests in ExampleReloadFromMemoryTests.cpp and
+		// ExampleCPPReloadFromMemoryTests.cpp reload from memory in these
+		// builds too.
 		GTEST_SKIP() << "Four copies of '" << _IpiReloadFromMemoryFileName <<
 			"' do not fit in the memory a 32 bit process has.";
 #else
