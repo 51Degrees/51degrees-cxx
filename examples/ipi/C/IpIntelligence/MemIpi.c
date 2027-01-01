@@ -439,9 +439,9 @@ int main(int argc, char* argv[]) {
 	printf("\t#                  the peak memory usage.                   #\n");
 	printf("\t#                                                           #\n");
 	printf("\t# Command line arguments should be a IP Intelligence format #\n");
-	printf("\t#data file and a CSV file containing a list of IP Addresses.#\n");
-	printf("\t#      A test file of 1 million can be downloaded from      #\n");
-	printf("\t#            http://51degrees.com/million.zip               #\n");
+	printf("\t#  data file and a YAML evidence file holding IP Addresses. #\n");
+	printf("\t#  Without them the free data file and evidence.yml, in the #\n");
+	printf("\t#           data/ip-intelligence folder, are used.          #\n");
 	printf("\t#                                                           #\n");
 	printf("\t#############################################################\n");
 
