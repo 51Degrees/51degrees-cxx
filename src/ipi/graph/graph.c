@@ -1198,6 +1198,7 @@ static Collection* ipiGraphCreateFromFile(
 	CollectionHeader header,
 	void* state,
 	Exception* exception) {
+	(void)exception; // Not used when exceptions are disabled.
 	FileCollection * const s = (FileCollection*)state;
 	static const fiftyoneDegreesCollectionConfig readFromFile = { false, 0, 0 };
 	const bool useConfig = s->requiredComponentIds == NULL ||
@@ -1242,6 +1243,7 @@ static Collection* ipiGraphCreateFromMemory(
 	CollectionHeader header, 
 	void* state,
 	Exception* exception) {
+	(void)exception; // Not used when exceptions are disabled.
 	MemoryReader* const reader = (MemoryReader*)state;
 	byte* const current = reader->current;
 	if (header.startPosition >
