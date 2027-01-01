@@ -45,9 +45,9 @@ Meta data example of using 51Degrees IP intelligence.
 
 The example shows how to retrieve meta data from 51Degrees on-premise
 IP intelligence. This feature can be used to get information such as
-the category that a property belons to or the possible values a property
+the category that a property belongs to or the possible values a property
 can have, as well as the evidence keys the engine accepts, the components the
-data file holds and the date and tier of the data file.
+data file holds, and the date and tier of the data file.
 
 This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/ipi/CPP/IpIntelligence/MetaData.cpp).
 
@@ -62,9 +62,9 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.ipi";
+string dataFilePath = "51Degrees-LiteV41.ipi";
 string propertiesString = "IpRangeStart,IpRangeEnd,"
-	"RegisteredCountry,CityName,AccuracyRadiusMin";
+	"RegisteredCountry,Town,AccuracyRadiusMin";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
 IpIntelligence::ConfigIpi *config =
@@ -88,7 +88,7 @@ engine's data set.
 ```
 using namespace FiftyoneDegrees;
 
-Common::Collection<string, Common::PropertyMetaData> *properties =
+Common::Collection<string, Common::PropertyMetaData> *allProperties =
 	engine->getMetaData()->getProperties();
 ```
 
@@ -99,8 +99,8 @@ responsibility of the caller to delete it once it is no longer needed.
 ```
 using namespace FiftyoneDegrees;
 
-for (uint32_t i = 0; i < properties->getSize(); i++){
-	Common::PropertyMetaData *property = properties->getByIndex(i);
+for (uint32_t i = 0; i < allProperties->getSize(); i++){
+	Common::PropertyMetaData *property = allProperties->getByIndex(i);
 	cout << property->getName() << " - " << property->getDescription() << "\n";
 	delete property;
 }
@@ -109,13 +109,13 @@ for (uint32_t i = 0; i < properties->getSize(); i++){
 5. Release the memory used by the properties collection, and its reference to
 the engine's underlying data set.
 ```
-delete properties;
+delete allProperties;
 ```
 
 6. Get the published date and the tier of the data file, and the evidence keys
 the engine accepts. The list of keys belongs to the engine, so it is not
-deleted. The components are fetched and iterated over in the same way as the
-properties.
+deleted. The components are fetched, iterated over, and released in the same way
+as the properties.
 ```
 using namespace FiftyoneDegrees;
 
@@ -124,8 +124,9 @@ string tier = engine->getProduct();
 for (const string &key : *engine->getKeys()) {
 	cout << key << "\n";
 }
-Common::Collection<byte, Common::ComponentMetaData> *components =
+Common::Collection<unsigned char, Common::ComponentMetaData> *components =
 	engine->getMetaData()->getComponents();
+delete components;
 ```
 
 7. Finally release the memory used by the engine.
@@ -133,15 +134,31 @@ Common::Collection<byte, Common::ComponentMetaData> *components =
 delete engine;
 ```
 
-Expected output:
+Expected output with the free data file:
 ```
 ...
-ConnectivityTypes - The connectivity type
-MCC - Mobile country code. Only valid if type = mobile
-MNC - Mobile network code. Only valid if type = mobile
+RegisteredCountry - Country code of the registered range. [cat = Network, type = string]
+   -> default value = 'Unknown', description = ''
 ...
 Get specific property value
-IpRangeStart - 0.0.0.0 -
+IpRangeStart - needs the Enterprise data file
+
+Data file
+   Tier: IPIV4Lite
+   Format: IPIV41
+   Published: 2026-12-01
+   Next update: 2026-12-02
+
+Components
+   Network [id = 1]: RegisteredCountry, RegisteredName, RegisteredOwner
+
+Accepted evidence keys
+   query.true-client-ip-51d
+   server.true-client-ip-51d
+   query.client-ip-51d
+   server.client-ip-51d
+   query.client-ip
+   server.client-ip
 ...
 ```
 

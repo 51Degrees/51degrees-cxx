@@ -42,14 +42,14 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.hash";
+string dataFilePath = "51Degrees-LiteV4.1.hash";
 string propertiesString = 	
 	"ScreenPixelsWidth,IsMobile,BrowserName,PlatformName,PlatformVersion,"
 	"SetHeaderPlatformAccept-CH";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
-DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash *config =
-	new DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash();
+DeviceDetection::Hash::ConfigHash *config =
+	new DeviceDetection::Hash::ConfigHash();
 ```
 
 2. Construct a new engine from the specified data file with the required
@@ -64,7 +64,7 @@ DeviceDetection::Hash::EngineHash *engine =
 	properties);
 ```
 
-3a. Create a evidence instance and add a single HTTP User-Agent string to be
+3a. Create an evidence instance and add a single HTTP User-Agent string to be
 processed.
 ```
 using namespace FiftyoneDegrees;
@@ -75,15 +75,11 @@ evidence->operator[]("header.user-agent") = userAgent;
 ```
 
 3b. Where UACH headers are being used add evidence for the Sec-CH-UA-Platform 
-and Sec-CH-UA-Platform-Version HTTP header values.
+and Sec-CH-UA-Platform-Version HTTP header values to the same instance.
 
 ```
-using namespace FiftyoneDegrees;
-
-DeviceDetection::EvidenceDeviceDetection *evidence =
-	new DeviceDetection::EvidenceDeviceDetection();
 evidence->operator[]("header.Sec-CH-UA-Platform") = uachPlatform;
-evidence->operator[]("header.Sec-CH-UA-Platform-Version")= uachPlatformVersion;
+evidence->operator[]("header.Sec-CH-UA-Platform-Version") = uachPlatformVersion;
 ```
 
 4. Process the evidence using the engine to retrieve the values associated
@@ -91,25 +87,29 @@ with the User-Agent for the selected properties.
 ```
 using namespace FiftyoneDegrees;
 
-DeviceDetection::Hash::DeviceDetection::Hash::ResultsHash *results = engine->process(evidence);
+DeviceDetection::Hash::ResultsHash *results = engine->process(evidence);
 ```
 
 5a. Extract the value of the IsMobile property as a string from the results.
 ```
-Value<string> value = results->getValueAsString("IsMobile");
+using namespace FiftyoneDegrees;
+
+Common::Value<string> value = results->getValueAsString("IsMobile");
 if (value.hasValue()) {
-    string value = *value;
+	string isMobile = *value;
 }
 ```
 
 5b. If using UACH example then get the platform name and version. 
 ```
-Value<string> value = results->getValueAsString("PlatformName");
+value = results->getValueAsString("PlatformName");
 if (value.hasValue()) {
-	string value = *value;
-Value<string> value = results->getValueAsString("PlatformVersion");
+	string platformName = *value;
+}
+value = results->getValueAsString("PlatformVersion");
 if (value.hasValue()) {
-	string value = *value;
+	string platformVersion = *value;
+}
 ```
 
 6. Release the memory used by the results and the evidence.

@@ -41,7 +41,7 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.hash";
+string dataFilePath = "51Degrees-LiteV4.1.hash";
 string propertiesString = "ScreenPixelsWidth,HardwareModel,IsMobile,BrowserName";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
@@ -61,7 +61,7 @@ DeviceDetection::Hash::EngineHash *engine =
 		properties);
 ```
 
-3. Create a evidence instance and add a single HTTP User-Agent string to be
+3. Create an evidence instance and add a single HTTP User-Agent string to be
 processed.
 ```
 using namespace FiftyoneDegrees;
@@ -81,7 +81,9 @@ DeviceDetection::Hash::ResultsHash *results = engine->process(evidence);
 
 5. Extract the value of a property as a boolean from the results.
 ```
-Value<bool> value = results->getValueAsBool("IsMobile");
+using namespace FiftyoneDegrees;
+
+Common::Value<bool> value = results->getValueAsBool("IsMobile");
 if (value.hasValue()) {
     bool isMobile = *value;
 }

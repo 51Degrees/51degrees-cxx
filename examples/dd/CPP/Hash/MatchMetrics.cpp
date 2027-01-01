@@ -51,12 +51,12 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.hash";
+string dataFilePath = "51Degrees-LiteV4.1.hash";
 string propertiesString = "ScreenPixelsWidth,HardwareModel,IsMobile,BrowserName";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
-DeviceDetection::Hash DeviceDetection::Hash::ConfigHash *config =
-	new DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash();
+DeviceDetection::Hash::ConfigHash *config =
+	new DeviceDetection::Hash::ConfigHash();
 ```
 
 2. Construct a new engine from the specified data file with the required
@@ -71,7 +71,7 @@ DeviceDetection::Hash::EngineHash *engine =
 		properties);
 ```
 
-3. Create a evidence instance and add a single HTTP User-Agent string to be
+3. Create an evidence instance and add a single HTTP User-Agent string to be
 processed.
 ```
 using namespace FiftyoneDegrees;
@@ -86,7 +86,7 @@ with the User-Agent for the selected properties.
 ```
 using namespace FiftyoneDegrees;
 
-DeviceDetection::Hash::DeviceDetection::Hash::ResultsHash *results = engine->process(evidence);
+DeviceDetection::Hash::ResultsHash *results = engine->process(evidence);
 ```
 
 5. Obtain the drift, which is the largest number of characters a matched
@@ -95,7 +95,6 @@ over the results, one for each component. The maximum drift to allow when
 finding a match can be set through the configuration structure.
 ```
 int drift = results->getDrift();
-
 ```
 
 6. Obtain the difference, which is the total difference in hash code values
@@ -120,7 +119,7 @@ please see:
 <a href="https://51degrees.com/documentation/_device_detection__hash.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-cxx&utm_content=examples-cpp-hash-matchmetrics.cpp&utm_term=header">
 How device detection works</a>.
 ```
-fiftyoneDegreesHashMatchMethod method = results->getMethod();
+int method = results->getMethod();
 ```
 
 9. Obtain the matched User-Agent of the first result, which holds the matched

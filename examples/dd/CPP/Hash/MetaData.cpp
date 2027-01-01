@@ -45,12 +45,12 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.hash";
+string dataFilePath = "51Degrees-LiteV4.1.hash";
 string propertiesString = "ScreenPixelsWidth,HardwareModel,IsMobile,BrowserName";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
-DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash *config =
-	new DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash();
+DeviceDetection::Hash::ConfigHash *config =
+	new DeviceDetection::Hash::ConfigHash();
 ```
 
 2. Construct a new engine from the specified data file with the required
@@ -70,7 +70,7 @@ engine's data set.
 ```
 using namespace FiftyoneDegrees;
 
-Common::Collection<string, Common::PropertyMetaData> *properties =
+Common::Collection<string, Common::PropertyMetaData> *allProperties =
 	engine->getMetaData()->getProperties();
 ```
 
@@ -81,8 +81,8 @@ responsibility of the caller to delete it once it is no longer needed.
 ```
 using namespace FiftyoneDegrees;
 
-for (uint32_t i = 0; i < properties->getSize(); i++){
-	Common::PropertyMetaData *property = properties->getByIndex(i);
+for (uint32_t i = 0; i < allProperties->getSize(); i++){
+	Common::PropertyMetaData *property = allProperties->getByIndex(i);
 	cout << property->getName() << " - " << property->getDescription() << "\n";
 	delete property;
 }
@@ -91,22 +91,24 @@ for (uint32_t i = 0; i < properties->getSize(); i++){
 5. Release the memory used by the properties collection, and its reference to
 the engine's underlying data set.
 ```
-delete properties;
+delete allProperties;
 ```
 
 6. Get the evidence keys the engine accepts. The list belongs to the engine, so
-it is not deleted. The components and the profiles are fetched and iterated
-over in the same way as the properties.
+it is not deleted. The components and the profiles are fetched, iterated over,
+and released in the same way as the properties.
 ```
 using namespace FiftyoneDegrees;
 
 for (const string &key : *engine->getKeys()) {
 	cout << key << "\n";
 }
-Common::Collection<byte, Common::ComponentMetaData> *components =
+Common::Collection<unsigned char, Common::ComponentMetaData> *components =
 	engine->getMetaData()->getComponents();
 Common::Collection<uint32_t, Common::ProfileMetaData> *profiles =
 	engine->getMetaData()->getProfiles();
+delete profiles;
+delete components;
 ```
 
 7. Finally release the memory used by the engine.
