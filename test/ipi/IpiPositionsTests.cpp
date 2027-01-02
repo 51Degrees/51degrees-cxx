@@ -525,7 +525,8 @@ TEST_F(IpiPositionsTests, Cxx_NothingNamedReadsByIndex) {
 
 /**
  * The reason and message of a text where a property has several values. The
- * result of the lookup is given twice, so each property has twice the values.
+ * result of the lookup is given twice, so a property with a value there has
+ * two. One that takes its default still has one.
  */
 TEST_F(IpiPositionsTests, Cxx_SeveralValuesGiveAReason) {
 	auto manager = std::make_shared<fiftyoneDegreesResourceManager>();
@@ -539,8 +540,8 @@ TEST_F(IpiPositionsTests, Cxx_SeveralValuesGiveAReason) {
 		ResultsIpi results(c, manager);
 		fiftyoneDegreesResultsIpiFromIpAddressString(
 			c,
-			positionAddresses[1],
-			strlen(positionAddresses[1]),
+			positionAddresses[0],
+			strlen(positionAddresses[0]),
 			exception);
 		ASSERT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
 		ASSERT_EQ(1u, c->count);
