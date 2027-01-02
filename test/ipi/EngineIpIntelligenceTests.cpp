@@ -81,16 +81,21 @@ EngineIpIntelligenceTests::~EngineIpIntelligenceTests() {
 EngineBase* EngineIpIntelligenceTests::getEngine() { return (EngineBase*)engine; }
 
 void EngineIpIntelligenceTests::SetUp() {
-	string names;
-	bool found = false;
-	for (int i = 0; i < fileNamesLength && found == false; i++) {
-		names += (i == 0 ? "'" : " or '") + string(fileNames[i]) + "'";
-		found = GetFilePath(directory, fileNames[i]).empty() == false;
-	}
-	if (found == false) {
-		SKIP_NO_DATA_FILE() << "The file " << names << " was not found in '" <<
-			directory << "'. Run data/get-data-files.sh or .ps1 to download "
-			"the Lite file.";
+	{
+		// The names are freed at the end of this block, as a block of memory
+		// held when EngineTests::SetUp takes the memory checkpoint and freed
+		// later is a difference that fails the test.
+		string names;
+		bool found = false;
+		for (int i = 0; i < fileNamesLength && found == false; i++) {
+			names += (i == 0 ? "'" : " or '") + string(fileNames[i]) + "'";
+			found = GetFilePath(directory, fileNames[i]).empty() == false;
+		}
+		if (found == false) {
+			SKIP_NO_DATA_FILE() << "The file " << names <<
+				" was not found in '" << directory << "'. Run "
+				"data/get-data-files.sh or .ps1 to download the Lite file.";
+		}
 	}
 	EngineTests::SetUp();
 }
