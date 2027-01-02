@@ -46,6 +46,7 @@ class EngineIpiProcessTests : public Base {};
 
 // With no memory for the results the caller gets an exception, not a crash.
 TEST_F(EngineIpiProcessTests, noMemoryForResultsThrows) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const std::string path = GetFilePath(_dataFolderName, processAsnFileName);
 	if (path.empty()) {
 		GTEST_SKIP() << "The file '" << processAsnFileName << "' was not found.";

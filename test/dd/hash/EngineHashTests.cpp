@@ -168,7 +168,6 @@ public:
 	}
 
 	void headers() {
-		FIFTYONE_DEGREES_EXCEPTION_CREATE
 		bool found;
 		fiftyoneDegreesHeaderPtrs* headers;
 		fiftyoneDegreesHeaders* uniques;

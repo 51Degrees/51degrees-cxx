@@ -215,7 +215,7 @@ protected:
 					"Allocation " << n << " of " << calls <<
 					(withException ? "" : " with no exception");
 				if (withException) {
-					EXPECT_EQ(status, exception->status) <<
+					EXPECT_EQ(status, exceptionStatus(exception)) <<
 						"Allocation " << n << " of " << calls;
 				}
 				EXPECT_EQ(active, (const void*)manager.active) <<
@@ -242,6 +242,7 @@ protected:
 TEST_F(
 	HashLoadFailureTests,
 	FromMemory_EveryProperty_EveryAllocationFails_IsReported) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	fiftyoneDegreesConfigHash config = fiftyoneDegreesHashInMemoryConfig;
 	{
 		// Each structure must be in the data file for its allocations to be
@@ -274,6 +275,7 @@ TEST_F(
  * Test a load from a file in a profile that caches what it reads.
  */
 TEST_F(HashLoadFailureTests, FromFile_Balanced_EveryAllocationFails_IsReported) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	expectEveryLoadFailureReported(
 		false,
 		fiftyoneDegreesHashBalancedConfig,
@@ -287,6 +289,7 @@ TEST_F(HashLoadFailureTests, FromFile_Balanced_EveryAllocationFails_IsReported) 
 TEST_F(
 	HashLoadFailureTests,
 	FromFile_LowMemory_EveryAllocationFails_IsReported) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	expectEveryLoadFailureReported(
 		false,
 		fiftyoneDegreesHashLowMemoryConfig,
@@ -299,6 +302,7 @@ TEST_F(
 TEST_F(
 	HashLoadFailureTests,
 	Reload_Balanced_EveryAllocationFails_KeepsActive) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	expectEveryReloadFailureKeepsActive(
 		fiftyoneDegreesHashBalancedConfig,
 		oneProperty);

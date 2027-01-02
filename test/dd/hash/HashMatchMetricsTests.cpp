@@ -231,6 +231,7 @@ void failWalk(
 	fiftyoneDegreesResultsBase*,
 	unsigned char,
 	fiftyoneDegreesException* exception) {
+	(void)exception;
 	FIFTYONE_DEGREES_EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
 }
 
@@ -548,6 +549,7 @@ TEST_F(HashMatchMetricsCTests, Readers_WalkEveryGraphNotYetWalked) {
  * is none and there is no matched User-Agent.
  */
 TEST_F(HashMatchMetricsCTests, Readers_GiveNothingWhenAWalkFails) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (managerReady == false) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}

@@ -414,6 +414,7 @@ TEST_F(EngineHashInitTests, Garbage_Memory_FreesCopy) {
  * the exception, and so reports as the status.
  */
 TEST_F(EngineHashInitTests, ComponentMissing_Memory_FreesCopy) {
+    SKIP_WITHOUT_EXCEPTIONS();
     TestMemory memory = emptyDataSet();
     setCollection(
         memory,

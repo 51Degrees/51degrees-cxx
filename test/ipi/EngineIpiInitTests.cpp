@@ -119,6 +119,7 @@ TEST_F(EngineIpiInitTests, Garbage_Memory_FreesCopy) {
  * in the exception, and so reports as the status.
  */
 TEST_F(EngineIpiInitTests, ComponentMissing_Memory_FreesCopy) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	TestMemory memory = emptyDataSet();
 	setCollection(
 		memory,

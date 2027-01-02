@@ -307,7 +307,9 @@ public:
 			&item,
 			exception), nullptr) << "Returned pointer should always be "
 			"null if out of range";
+#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED);
+#endif
 		EXPECT_EQ(item.data.ptr, nullptr) << "Item data pointer should be "
 			"null when an invalid index or offset is provided";
 		EXPECT_EQ(item.data.allocated, 0u) << "Item data allocation should be "

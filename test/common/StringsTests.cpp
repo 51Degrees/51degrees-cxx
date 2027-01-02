@@ -595,6 +595,7 @@ TEST_F(Strings, StringBuilder_AddStringValue_Valid) {
 }
 
 TEST_F(Strings, StringBuilder_AddStringValue_Invalid) {
+    SKIP_WITHOUT_EXCEPTIONS();
     EXCEPTION_CREATE;
     {
         EXCEPTION_CLEAR;
@@ -606,7 +607,7 @@ TEST_F(Strings, StringBuilder_AddStringValue_Invalid) {
             0,
             exception);
         EXPECT_FALSE(EXCEPTION_OKAY) << "Exception not thrown";
-        EXPECT_EQ(exception->status, INCORRECT_IP_ADDRESS_FORMAT);
+        EXPECT_EQ(exceptionStatus(exception), INCORRECT_IP_ADDRESS_FORMAT);
     }
 }
 

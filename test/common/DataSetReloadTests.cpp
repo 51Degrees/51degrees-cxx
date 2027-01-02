@@ -28,6 +28,7 @@
 
 #include "pch.h"
 #include <vector>
+#include "Base.hpp"
 #include "../../src/common/config.h"
 #include "../../src/common/exceptions.h"
 #include "../../src/common/file.h"
@@ -283,7 +284,9 @@ TEST(DataSetReloadFailureTests, NoMemoryForTheHandle) {
 				exception));
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
-			exception->status);
+			exceptionStatusOr(
+				exception,
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY));
 	}
 	ASSERT_EQ(1u, memoryFreed.size());
 	EXPECT_NE(nullptr, memoryFreed[0]) << "The file's memory wasn't freed.";
@@ -302,7 +305,9 @@ TEST(DataSetReloadFailureTests, NoMemoryForTheHandle) {
 				exception));
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
-			exception->status);
+			exceptionStatusOr(
+				exception,
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY));
 	}
 	ASSERT_EQ(2u, memoryFreed.size());
 	EXPECT_EQ(passed, memoryFreed[1]) << "The memory passed wasn't freed.";

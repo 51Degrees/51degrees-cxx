@@ -36,6 +36,12 @@ static bool isSkipped() {
 }
 #endif
 
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+bool exceptionsAreDisabled() {
+	return true;
+}
+#endif
+
 bool Base::checkpointTaken = false;
 
 /**

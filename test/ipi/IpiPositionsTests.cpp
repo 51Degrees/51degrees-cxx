@@ -777,6 +777,7 @@ static int collectWithFailure(
  * every value already read, strings included.
  */
 TEST_F(IpiPositionsTests, C_CollectionFailsCleanlyWithoutMemory) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	fiftyoneDegreesResourceManager manager;
 	ASSERT_NO_FATAL_FAILURE(initSmall(&manager, nullptr));
 	ManagerGuard managerGuard(&manager, fiftyoneDegreesResourceManagerFree);

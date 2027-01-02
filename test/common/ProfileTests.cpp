@@ -279,7 +279,7 @@ void ProfileTests::assessValue(const fiftyoneDegreesValue *value, int i) {
     COLLECTION_RELEASE(item.collection, &item);
 #else
     EXPECT_EQ(description, nullptr);
-    ASSERT_TRUE(EXCEPTION_CHECK(NOT_IMPLEMENTED));
+    ASSERT_EQ(NOT_IMPLEMENTED, exceptionStatusOr(exception, NOT_IMPLEMENTED));
     EXCEPTION_CLEAR;
 #endif
 
@@ -508,7 +508,6 @@ int ProfileTests::propertyIndexFromPropertyName(std::string &propertyName) {
 fiftyoneDegreesPropertyAvailableArray *ProfileTests::createAvailableProperties(std::vector<std::string> &propertyNames) {
     //random set of 5 available properties
     fiftyoneDegreesPropertyAvailableArray * FIFTYONE_DEGREES_ARRAY_CREATE(fiftyoneDegreesPropertyAvailable, propertiesAvailable, N_PROPERTIES);
-    EXCEPTION_CREATE
     for (size_t j=0;j<propertyNames.size();++j) {
         string &propertyName = propertyNames[j];
         int propIdx = propertyIndexFromPropertyName(propertyName);
@@ -631,6 +630,7 @@ TEST_F(ProfileTests, profileIterateForUnknownProperty) {
  * type is, and the exception is set when there is one.
  */
 TEST_F(ProfileTests, storedTypePastTheEndIsAString) {
+    SKIP_WITHOUT_EXCEPTIONS();
     std::vector<fiftyoneDegreesPropertyTypeRecord> records;
     records.push_back({ 0, FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_WKB });
     FixedSizeCollection<fiftyoneDegreesPropertyTypeRecord> types(records);
@@ -747,6 +747,7 @@ private:
  * many releases as reads that gave an item.
  */
 TEST_F(ProfileTests, profileIterateCountsReadsAndReleases) {
+    SKIP_WITHOUT_EXCEPTIONS();
     std::vector<fiftyoneDegreesPropertyTypeRecord> records;
     for (uint32_t i = 0; i < N_PROPERTIES; i++) {
         records.push_back({
@@ -804,7 +805,7 @@ TEST_F(ProfileTests, profileIterateCountsReadsAndReleases) {
             else {
                 EXPECT_EQ(
                     FIFTYONE_DEGREES_STATUS_COLLECTION_FILE_READ_FAIL,
-                    exception->status) <<
+                    exceptionStatus(exception)) <<
                     "collection " << chosen << " read " << read;
                 EXPECT_EQ(read, all[chosen]->reads) <<
                     "collection " << chosen << " reads";
@@ -859,6 +860,7 @@ TEST_F(ProfileTests, profileIterateWithAnotherExtractor) {
  * Records too small for what the extractor reads from them are corrupt data.
  */
 TEST_F(ProfileTests, profileIterateWithSmallOffsetRecords) {
+    SKIP_WITHOUT_EXCEPTIONS();
     const std::pair<fiftyoneDegreesProfileOffsetValueExtractor, size_t>
         extractors[] = {
             { fiftyoneDegreesProfileOffsetToPureOffset,
@@ -883,7 +885,9 @@ TEST_F(ProfileTests, profileIterateWithSmallOffsetRecords) {
                 &profiles,
                 iterateProfiles,
                 exception);
-            EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status)
+            EXPECT_EQ(
+                FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+                exceptionStatus(exception))
                 << bytes << " of " << extractor.second << " bytes";
         }
     }
@@ -1133,6 +1137,7 @@ TEST_F(ProfileTests, iterateValueForPropertyWithIndex) {
 #endif
 
 TEST_F(ProfileTests, unhappyPaths) {
+    SKIP_WITHOUT_EXCEPTIONS();
     //NULL profileId
     uint32_t profileOffset;
     EXCEPTION_CREATE

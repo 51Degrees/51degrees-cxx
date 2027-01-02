@@ -89,7 +89,7 @@ protected:
 			memory,
 			size,
 			exception);
-		return exception->status;
+		return exceptionStatus(exception);
 	}
 
 	static fiftyoneDegreesStatusCode sizeStatus(Memory &memory) {
@@ -130,6 +130,7 @@ protected:
  * Test that no memory at all is reported.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, NoMemory_ReportsNullPointer) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NULL_POINTER, sizeStatus(nullptr, 0));
 }
 
@@ -137,6 +138,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, NoMemory_ReportsNullPointer) {
  * Test that a size of zero is reported.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, NoBytes_ReportsCorruptData) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory(1, 1);
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
@@ -147,6 +149,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, NoBytes_ReportsCorruptData) {
  * Test that memory far too short to hold a header is reported.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, ThreeBytes_ReportsCorruptData) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory(3, 1);
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, sizeStatus(memory));
 }
@@ -155,6 +158,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, ThreeBytes_ReportsCorruptData) {
  * Test that memory one byte too short to hold a header is reported.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, OneByteShort_ReportsCorruptData) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory(sizeof(Header) - 1, 1);
 	setVersion(memory);
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, sizeStatus(memory));
@@ -165,6 +169,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, OneByteShort_ReportsCorruptData) {
  * start, is reported.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, NegativeSize_ReportsCorruptData) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory(1, 1);
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
@@ -175,6 +180,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, NegativeSize_ReportsCorruptData) {
  * Test that memory holding garbage is reported.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, Garbage_ReportsIncorrectVersion) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = garbage(64 * 1024);
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_INCORRECT_VERSION, sizeStatus(memory));
 }
@@ -183,6 +189,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, Garbage_ReportsIncorrectVersion) {
  * Test that a shift the header cannot declare is reported.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, ShiftAboveLimit_ReportsIncorrectVersion) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	setInt32(memory, offsetof(Header, profilesOffsetShift), 9);
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_INCORRECT_VERSION, sizeStatus(memory));
@@ -192,6 +199,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, ShiftAboveLimit_ReportsIncorrectVersion) {
  * Test that garbage after the version the engine reads is reported.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, GarbageWithVersion_ReportsCorruptData) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = garbage(64 * 1024);
 	setVersion(memory);
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, sizeStatus(memory));
@@ -202,6 +210,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, GarbageWithVersion_ReportsCorruptData) {
  * reported, after collections have been allocated.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, CollectionOutOfStep_ReportsCorruptData) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	setCollection(memory, offsetof(Header, maps), sizeof(Header) + 1, 0);
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, sizeStatus(memory));
@@ -212,6 +221,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, CollectionOutOfStep_ReportsCorruptData) {
  * have been allocated.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, CollectionTooLong_ReportsCorruptData) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	setCollection(memory, offsetof(Header, values), sizeof(Header), 1024);
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, sizeStatus(memory));
@@ -222,6 +232,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, CollectionTooLong_ReportsCorruptData) {
  * the collections have been allocated.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, BytesLeftOver_ReportsOutOfBounds) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	memory.resize(memory.size() + 16);
 	EXPECT_EQ(
@@ -234,6 +245,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, BytesLeftOver_ReportsOutOfBounds) {
  * method finds this failure in the exception.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, GraphTooLong_ReportsCorruptData) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = graphTooLong();
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, sizeStatus(memory));
 }
@@ -243,6 +255,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, GraphTooLong_ReportsCorruptData) {
  * exception.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, ComponentMissing_ReportsOutOfRange) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	setCollection(memory, offsetof(Header, components), sizeof(Header), 0, 1);
 	EXPECT_EQ(
@@ -255,6 +268,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, ComponentMissing_ReportsOutOfRange) {
  * failure reached without a data file.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, NoProperties_ReportsNotPresent) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_REQ_PROP_NOT_PRESENT,
@@ -266,6 +280,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, NoProperties_ReportsNotPresent) {
  * as far as reporting the status.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, NullConfig_ReportsNotPresent) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	fiftyoneDegreesPropertiesRequired properties =
 		fiftyoneDegreesPropertiesDefault;
@@ -278,7 +293,9 @@ TEST_F(IpiSizeManagerFromMemoryTests, NullConfig_ReportsNotPresent) {
 		memory.data(),
 		(fiftyoneDegreesFileOffset)memory.size(),
 		exception);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_REQ_PROP_NOT_PRESENT, exception->status);
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_REQ_PROP_NOT_PRESENT,
+		exceptionStatus(exception));
 }
 
 /**
@@ -286,6 +303,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, NullConfig_ReportsNotPresent) {
  * temporary file, which freeing a data set tries to delete.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, EveryConfig_ReportsNotPresent) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	const fiftyoneDegreesConfigIpi * const configs[] = {
 		&fiftyoneDegreesIpiInMemoryConfig,
@@ -336,6 +354,7 @@ TEST_F(IpiSizeManagerFromMemoryTests, NoException_RestoresAllocators) {
  * which fails if the method has freed it already.
  */
 TEST_F(IpiSizeManagerFromMemoryTests, FreeData_SizeLeavesMemoryWithCaller) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	Memory memory = emptyDataSet();
 	const Memory before = memory;
 	fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiInMemoryConfig;

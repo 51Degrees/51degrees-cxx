@@ -91,6 +91,7 @@ static int compareOrFail(
 	fiftyoneDegreesCollectionKey key,
 	fiftyoneDegreesException *exception) {
 	(void)key;
+	(void)exception;
 	const uint32_t value = *(const uint32_t*)item->data.ptr;
 	const uint32_t failAt = *(const uint32_t*)state;
 	if (value == failAt) {
@@ -119,7 +120,9 @@ TEST(CollectionItemTests, Search_ComparerFails_ItemIsReleased) {
 			&failAt,
 			compareOrFail,
 			exception);
-		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status);
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+			exceptionStatusOr(exception, FIFTYONE_DEGREES_STATUS_CORRUPT_DATA));
 		EXPECT_EQ(0, counter.held) << "Failed at " << failAt;
 	}
 }
@@ -301,7 +304,7 @@ public:
 			FIFTYONE_DEGREES_EXCEPTION_CREATE;
 			const void *ptr =
 				collection->get(collection, &key, &item, exception);
-			EXPECT_EQ(status, exception->status) << message;
+			EXPECT_EQ(status, exceptionStatusOr(exception, status)) << message;
 			if (status == FIFTYONE_DEGREES_STATUS_NOT_SET) {
 				ASSERT_NE(nullptr, ptr) << message;
 				EXPECT_EQ(0, memcmp(memory.get() + start, ptr, itemBytes)) <<
