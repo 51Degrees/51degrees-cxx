@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -105,7 +105,7 @@ TEST(Status, Get_CorruptDataMessage) {
 
 /**
  * Check that a message is returned for an 'invalid collection config' status
- * and that it names both of the causes the status can report.
+ * and that it names a capacity no cache can hold as a cause.
  */
 TEST(Status, Get_InvalidCollectionConfigMessage) {
 	const char *message = fiftyoneDegreesStatusGetMessage(
@@ -113,7 +113,7 @@ TEST(Status, Get_InvalidCollectionConfigMessage) {
 		NULL);
 	assertValidMessage(message);
 	assertContains(message, "configuration");
-	assertContains(message, "lack of memory");
+	assertContains(message, "more than a cache can hold");
 	free((void*)message);
 }
 

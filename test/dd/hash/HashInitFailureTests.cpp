@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -163,7 +163,9 @@ protected:
 			"With an exception";
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
-			exception->status);
+			exceptionStatusOr(
+				exception,
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY));
 		EXPECT_EQ((size_t)0, allocated);
 	}
 
@@ -217,6 +219,7 @@ TEST_F(HashInitFailureTests, SizeFromFile_NoException_RestoresAllocators) {
  * up.
  */
 TEST_F(HashInitFailureTests, SizeFromFile_ComponentMissing_ReportsOutOfRange) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	TestMemory memory = emptyDataSet();
 	setCollection(
 		memory,
@@ -238,7 +241,7 @@ TEST_F(HashInitFailureTests, SizeFromFile_ComponentMissing_ReportsOutOfRange) {
 		exception);
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_COLLECTION_OFFSET_OUT_OF_RANGE,
-		exception->status);
+		exceptionStatus(exception));
 }
 
 /**
@@ -246,6 +249,7 @@ TEST_F(HashInitFailureTests, SizeFromFile_ComponentMissing_ReportsOutOfRange) {
  * as far as reporting the status.
  */
 TEST_F(HashInitFailureTests, SizeFromFile_NullConfig_ReportsFileNotFound) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	fiftyoneDegreesPropertiesRequired properties =
 		fiftyoneDegreesPropertiesDefault;
 	FIFTYONE_DEGREES_EXCEPTION_CREATE;
@@ -256,7 +260,9 @@ TEST_F(HashInitFailureTests, SizeFromFile_NullConfig_ReportsFileNotFound) {
 		&properties,
 		missingFile,
 		exception);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND, exception->status);
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
+		exceptionStatus(exception));
 }
 
 /**
@@ -276,6 +282,54 @@ TEST_F(HashInitFailureTests, InitFromFile_NullConfig_ReturnsFileNotFound) {
 			&properties,
 			missingFile,
 			exception));
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
+		exceptionStatusOr(
+			exception,
+			FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND));
+}
+
+/**
+ * Test that a configuration with neither graph sets the exception to the
+ * status it returns, from a file and from memory.
+ */
+TEST_F(HashInitFailureTests, Init_NoGraph_SetsException) {
+	TestMemory memory = emptyDataSet();
+	fiftyoneDegreesConfigHash config = fiftyoneDegreesHashBalancedConfig;
+	config.usePerformanceGraph = false;
+	config.usePredictiveGraph = false;
+	fiftyoneDegreesResourceManager manager;
+	fiftyoneDegreesPropertiesRequired properties =
+		fiftyoneDegreesPropertiesDefault;
+	FIFTYONE_DEGREES_EXCEPTION_CREATE;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_INVALID_CONFIG,
+		fiftyoneDegreesHashInitManagerFromFile(
+			&manager,
+			&config,
+			&properties,
+			missingFile,
+			exception));
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_INVALID_CONFIG,
+		exceptionStatusOr(
+			exception,
+			FIFTYONE_DEGREES_STATUS_INVALID_CONFIG));
+	FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_INVALID_CONFIG,
+		fiftyoneDegreesHashInitManagerFromMemory(
+			&manager,
+			&config,
+			&properties,
+			memory.data(),
+			(long)memory.size(),
+			exception));
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_INVALID_CONFIG,
+		exceptionStatusOr(
+			exception,
+			FIFTYONE_DEGREES_STATUS_INVALID_CONFIG));
 }
 
 /**
@@ -297,6 +351,11 @@ TEST_F(HashInitFailureTests, InitFromMemory_NullConfig_ReturnsNotPresent) {
 			memory.data(),
 			(long)memory.size(),
 			exception));
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_REQ_PROP_NOT_PRESENT,
+		exceptionStatusOr(
+			exception,
+			FIFTYONE_DEGREES_STATUS_REQ_PROP_NOT_PRESENT));
 }
 
 /**
@@ -324,7 +383,7 @@ TEST_F(HashInitFailureTests, InitFromMemory_NullConfig_Loads) {
 	}
 	const size_t allocated = fiftyoneDegreesUnsetMemoryTracking();
 	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, status);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 	EXPECT_EQ((size_t)0, allocated);
 }
 

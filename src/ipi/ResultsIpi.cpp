@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -605,12 +605,13 @@ IpIntelligence::ResultsIpi::valueAsUTF8StringAt(
                 byteVector.assign(firstByte, firstByte + valueAsString.size());
             }
         },
-        [&result, &byteVector, &itemsCount] {
+        [this, &result, &byteVector, &itemsCount] {
             switch (itemsCount) {
                 case 0:
                     result.setNoValueReason(
                         FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NO_RESULTS,
-                        nullptr);
+                        getNoValueMessageInternal(
+                            FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NO_RESULTS));
                     break;
                 case 1:
                     result.setValue(byteVector);
@@ -618,7 +619,8 @@ IpIntelligence::ResultsIpi::valueAsUTF8StringAt(
                 default:
                     result.setNoValueReason(
                         FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_TOO_MANY_VALUES,
-                        nullptr);
+                        getNoValueMessageInternal(
+                            FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_TOO_MANY_VALUES));
                     break;
             }
         });

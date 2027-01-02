@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -44,6 +44,7 @@
 #include "../../src/common/Exceptions.hpp"
 #include "../../src/common/memory.h"
 #include "../../src/common/file.h"
+#include "../../src/common/collection.h"
 
 /*
  * The return type of a test thread routine, and the value it returns, so that
@@ -57,6 +58,15 @@
 #else
 #define TEST_THREAD_RESULT void*
 #define TEST_THREAD_DONE nullptr
+#endif
+
+// Stops a test that has no data file, leaving the function the macro is used
+// in. The googletest of the Visual Studio projects has no skip that stops a
+// test from its set up, so the test fails there.
+#ifdef GTEST_SKIP_
+#define SKIP_NO_DATA_FILE() GTEST_SKIP()
+#else
+#define SKIP_NO_DATA_FILE() GTEST_FAIL()
 #endif
 
 #if defined(_DEBUG) && defined(_MSC_FULL_VER)
@@ -80,8 +90,73 @@ if (c->release != NULL) {\
     FIFTYONE_DEGREES_COLLECTION_RELEASE(c, &i);\
 }
 
+/**
+ * Skips a test that needs the data file to be read after it has loaded. A
+ * memory only build always loads the whole of the file, so it has no other
+ * kind of collection, no cache and no pool of file handles.
+ */
+#define SKIP_IN_MEMORY_ONLY_BUILD() \
+if (fiftyoneDegreesCollectionGetIsMemoryOnly()) {\
+    GTEST_SKIP() << "A memory only build loads the whole data file.";\
+}
+
 using std::stringstream;
 using std::cout;
+
+/**
+ * Returns the status an exception holds. A build with exceptions disabled has
+ * none to hold, so there the status is always the one of an exception that was
+ * never set.
+ * @param exception to get the status of
+ * @return the status
+ */
+static inline fiftyoneDegreesStatusCode exceptionStatus(
+	const fiftyoneDegreesException *exception) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)exception;
+	return FIFTYONE_DEGREES_STATUS_NOT_SET;
+#else
+	return exception->status;
+#endif
+}
+
+/**
+ * Returns the status an exception holds, for a test that has more to check
+ * than the exception. A build with exceptions disabled has none to hold, so
+ * there it returns the status expected and the test goes on.
+ * @param exception to get the status of
+ * @param expected status the test looks for
+ * @return the status
+ */
+static inline fiftyoneDegreesStatusCode exceptionStatusOr(
+	const fiftyoneDegreesException *exception,
+	const fiftyoneDegreesStatusCode expected) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)exception;
+	return expected;
+#else
+	(void)expected;
+	return exception->status;
+#endif
+}
+
+/**
+ * Skips a test that fails unless an exception is set, which never happens in a
+ * build with exceptions disabled.
+ */
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+/**
+ * Always true. It's in Base.cpp, so a test is compiled without knowing that,
+ * and there's no warning that the rest of it is unreachable.
+ */
+bool exceptionsAreDisabled();
+#define SKIP_WITHOUT_EXCEPTIONS() \
+if (exceptionsAreDisabled()) {\
+    GTEST_SKIP() << "Exceptions are disabled, so none is set.";\
+}
+#else
+#define SKIP_WITHOUT_EXCEPTIONS()
+#endif
 
 /**
  * Returns the name with this process's id added. ctest runs each test in its

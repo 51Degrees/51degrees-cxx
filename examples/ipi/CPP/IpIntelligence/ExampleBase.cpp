@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -34,7 +34,7 @@ const char *ExampleBase::ipv6Address = "2001:db8::";
 const char *ExampleBase::needsEnterprise =
 	FIFTYONE_DEGREES_EXAMPLE_NEEDS_ENTERPRISE;
 
-ExampleBase::ExampleBase(::byte *data, FileOffset length, const std::shared_ptr<FiftyoneDegrees::IpIntelligence::ConfigIpi> &config) {
+ExampleBase::ExampleBase(::byte *data, FileOffset length, const std::shared_ptr<FiftyoneDegrees::IpIntelligence::ConfigIpi> &config, const char *example, FILE *output) {
 	this->config = config;
 	
 	// Set the properties to be returned for each Ip Address. AsnName is for
@@ -45,9 +45,12 @@ ExampleBase::ExampleBase(::byte *data, FileOffset length, const std::shared_ptr<
 	
 	// Initialise the engine for IP intelligence.
 	engine = std::make_unique<EngineIpi>(data, length, config.get(), properties.get());
+
+	// Start with the data file in use and how old it is.
+	reportDataFile(example, output);
 }
 
-ExampleBase::ExampleBase(const string& dataFilePath, const std::shared_ptr<FiftyoneDegrees::IpIntelligence::ConfigIpi> &config) {
+ExampleBase::ExampleBase(const string& dataFilePath, const std::shared_ptr<FiftyoneDegrees::IpIntelligence::ConfigIpi> &config, const char *example, FILE *output) {
 	this->config = config;
 	
 	// Set the properties to be returned for each Ip Address. AsnName is for
@@ -58,10 +61,13 @@ ExampleBase::ExampleBase(const string& dataFilePath, const std::shared_ptr<Fifty
 
 	// Initialise the engine for ip intelligence.
 	engine = std::make_unique<EngineIpi>(dataFilePath, config.get(), properties.get());
+
+	// Start with the data file in use and how old it is.
+	reportDataFile(example, output);
 }
 
-ExampleBase::ExampleBase(const string& dataFilePath)
-    : ExampleBase(dataFilePath, std::make_unique<FiftyoneDegrees::IpIntelligence::ConfigIpi>()) {}
+ExampleBase::ExampleBase(const string& dataFilePath, const char *example, FILE *output)
+    : ExampleBase(dataFilePath, std::make_unique<FiftyoneDegrees::IpIntelligence::ConfigIpi>(), example, output) {}
 
 ExampleBase::~ExampleBase() = default;
 
@@ -141,6 +147,21 @@ void ExampleBase::offerEnterprise(const char *contactUs) const {
 			"data file adds the location, range and connection properties. "
 			"Contact us for a copy at " << contactUs << "\n";
 	}
+}
+
+void ExampleBase::reportDataFile(const char *example, FILE *output) const {
+	const Date published = engine->getPublishedTime();
+	const fiftyoneDegreesDate date = {
+		(int16_t)published.getYear(),
+		(::byte)published.getMonth(),
+		(::byte)published.getDay() };
+	cout.flush();
+	fiftyoneDegreesExampleReportDataFile(
+		output,
+		engine->getProduct().c_str(),
+		date,
+		engine->getDataFilePath().c_str(),
+		example);
 }
 
 unsigned long ExampleBase::generateHash(unsigned char *value) {

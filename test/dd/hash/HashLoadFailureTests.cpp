@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -157,6 +157,8 @@ protected:
 				FIFTYONE_DEGREES_STATUS_SUCCESS,
 				load(fromMemory, config, required, n, exception, &left)) <<
 				"Allocation " << n << " of " << calls;
+			EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) <<
+				"Allocation " << n << " of " << calls;
 			EXPECT_EQ((size_t)0, left) << "Allocation " << n << " of " << calls;
 			EXPECT_NE(
 				FIFTYONE_DEGREES_STATUS_SUCCESS,
@@ -212,6 +214,10 @@ protected:
 				EXPECT_NE(FIFTYONE_DEGREES_STATUS_SUCCESS, status) <<
 					"Allocation " << n << " of " << calls <<
 					(withException ? "" : " with no exception");
+				if (withException) {
+					EXPECT_EQ(status, exceptionStatus(exception)) <<
+						"Allocation " << n << " of " << calls;
+				}
 				EXPECT_EQ(active, (const void*)manager.active) <<
 					"Allocation " << n << " of " << calls <<
 					(withException ? "" : " with no exception");
@@ -236,6 +242,7 @@ protected:
 TEST_F(
 	HashLoadFailureTests,
 	FromMemory_EveryProperty_EveryAllocationFails_IsReported) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	fiftyoneDegreesConfigHash config = fiftyoneDegreesHashInMemoryConfig;
 	{
 		// Each structure must be in the data file for its allocations to be
@@ -268,6 +275,7 @@ TEST_F(
  * Test a load from a file in a profile that caches what it reads.
  */
 TEST_F(HashLoadFailureTests, FromFile_Balanced_EveryAllocationFails_IsReported) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	expectEveryLoadFailureReported(
 		false,
 		fiftyoneDegreesHashBalancedConfig,
@@ -281,6 +289,7 @@ TEST_F(HashLoadFailureTests, FromFile_Balanced_EveryAllocationFails_IsReported) 
 TEST_F(
 	HashLoadFailureTests,
 	FromFile_LowMemory_EveryAllocationFails_IsReported) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	expectEveryLoadFailureReported(
 		false,
 		fiftyoneDegreesHashLowMemoryConfig,
@@ -293,6 +302,7 @@ TEST_F(
 TEST_F(
 	HashLoadFailureTests,
 	Reload_Balanced_EveryAllocationFails_KeepsActive) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	expectEveryReloadFailureKeepsActive(
 		fiftyoneDegreesHashBalancedConfig,
 		oneProperty);

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -53,7 +53,8 @@ const char* ExampleBase::uachPlatformVersion = ("\"14.0.0\"");
 ExampleBase::ExampleBase(
 	byte *data,
 	long length,
-	DeviceDetection::Hash::ConfigHash *config) : config(config) {
+	DeviceDetection::Hash::ConfigHash *config,
+	const char *example) : config(config) {
 
 	// Set the properties to be returned for each User-Agent.
 	properties.reset(new RequiredPropertiesConfig(RequiredProperties));
@@ -64,11 +65,15 @@ ExampleBase::ExampleBase(
 		length,
 		config,
 		properties.get()));
+
+	// Start with the data file in use and how old it is.
+	reportDataFile(example);
 }
 
 ExampleBase::ExampleBase(
 	string dataFilePath,
-	DeviceDetection::Hash::ConfigHash *config) : config(config) {
+	DeviceDetection::Hash::ConfigHash *config,
+	const char *example) : config(config) {
 
 	// Set the properties to be returned for each User-Agent.
 	properties.reset(new RequiredPropertiesConfig(RequiredProperties));
@@ -78,6 +83,9 @@ ExampleBase::ExampleBase(
 		dataFilePath,
 		config,
 		properties.get()));
+
+	// Start with the data file in use and how old it is.
+	reportDataFile(example);
 }
 
 ExampleBase::ExampleBase(string dataFilePath)
@@ -144,6 +152,21 @@ void ExampleBase::offerEnterprise(const char *contactUs) const {
 			"HardwareVendor, HardwareName and DeviceType. Contact us for a "
 			"copy at " << contactUs << "\n";
 	}
+}
+
+void ExampleBase::reportDataFile(const char *example) const {
+	const Date published = engine->getPublishedTime();
+	const fiftyoneDegreesDate date = {
+		(int16_t)published.getYear(),
+		(byte)published.getMonth(),
+		(byte)published.getDay() };
+	cout.flush();
+	fiftyoneDegreesExampleReportDataFile(
+		stdout,
+		engine->getProduct().c_str(),
+		date,
+		engine->getDataFilePath().c_str(),
+		example);
 }
 
 unsigned long ExampleBase::generateHash(unsigned char *value) {

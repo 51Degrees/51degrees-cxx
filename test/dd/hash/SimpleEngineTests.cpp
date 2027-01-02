@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -698,6 +698,7 @@ bool ProcessAllocations::refuse = false;
 // Detection throws for null evidence, and the results it was given must not be
 // left behind.
 TEST_F(SimpleEngineTests, processThatThrowsFreesItsResults) {
+    SKIP_WITHOUT_EXCEPTIONS();
     ProcessAllocations allocations(false);
     EXPECT_THROW(
         getEngine()->process((EvidenceDeviceDetection*)nullptr),
@@ -706,6 +707,7 @@ TEST_F(SimpleEngineTests, processThatThrowsFreesItsResults) {
 }
 
 TEST_F(SimpleEngineTests, processBaseThatThrowsFreesItsResults) {
+    SKIP_WITHOUT_EXCEPTIONS();
     ProcessAllocations allocations(false);
     EXPECT_THROW(
         getEngine()->processBase(nullptr),
@@ -715,6 +717,7 @@ TEST_F(SimpleEngineTests, processBaseThatThrowsFreesItsResults) {
 
 // With no memory for the results the caller gets an exception, not a crash.
 TEST_F(SimpleEngineTests, processWithNoMemoryForResultsThrows) {
+    SKIP_WITHOUT_EXCEPTIONS();
     ProcessAllocations allocations(true);
     EXPECT_THROW(getEngine()->process("Mozilla"), FatalException);
     EXPECT_EQ(0, ProcessAllocations::live);

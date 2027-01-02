@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -49,12 +49,15 @@
 #define fiftyoneDegreesCacheGet ipi_fiftyoneDegreesCacheGet
 #define fiftyoneDegreesCacheHash32 ipi_fiftyoneDegreesCacheHash32
 #define fiftyoneDegreesCacheHash64 ipi_fiftyoneDegreesCacheHash64
+#define fiftyoneDegreesCacheIsCapacityValid ipi_fiftyoneDegreesCacheIsCapacityValid
 #define fiftyoneDegreesCacheRelease ipi_fiftyoneDegreesCacheRelease
 #define fiftyoneDegreesCollectionBinarySearch ipi_fiftyoneDegreesCollectionBinarySearch
 #define fiftyoneDegreesCollectionCreateFromFile ipi_fiftyoneDegreesCollectionCreateFromFile
 #define fiftyoneDegreesCollectionCreateFromFileWithOffsetShift ipi_fiftyoneDegreesCollectionCreateFromFileWithOffsetShift
+#define fiftyoneDegreesCollectionCreateFromFileWithStatus ipi_fiftyoneDegreesCollectionCreateFromFileWithStatus
 #define fiftyoneDegreesCollectionCreateFromMemory ipi_fiftyoneDegreesCollectionCreateFromMemory
 #define fiftyoneDegreesCollectionCreateFromMemoryWithOffsetShift ipi_fiftyoneDegreesCollectionCreateFromMemoryWithOffsetShift
+#define fiftyoneDegreesCollectionCreateFromMemoryWithStatus ipi_fiftyoneDegreesCollectionCreateFromMemoryWithStatus
 #define fiftyoneDegreesCollectionGetInteger32 ipi_fiftyoneDegreesCollectionGetInteger32
 #define fiftyoneDegreesCollectionGetIsMemoryOnly ipi_fiftyoneDegreesCollectionGetIsMemoryOnly
 #define fiftyoneDegreesCollectionHeaderFromFile ipi_fiftyoneDegreesCollectionHeaderFromFile
@@ -88,6 +91,7 @@
 #define fiftyoneDegreesDataSetInitFromFile ipi_fiftyoneDegreesDataSetInitFromFile
 #define fiftyoneDegreesDataSetInitHeaders ipi_fiftyoneDegreesDataSetInitHeaders
 #define fiftyoneDegreesDataSetInitInMemory ipi_fiftyoneDegreesDataSetInitInMemory
+#define fiftyoneDegreesDataSetIsTempFileLost ipi_fiftyoneDegreesDataSetIsTempFileLost
 #define fiftyoneDegreesDataSetInitProperties ipi_fiftyoneDegreesDataSetInitProperties
 #define fiftyoneDegreesDataSetRelease ipi_fiftyoneDegreesDataSetRelease
 #define fiftyoneDegreesDataSetReloadManagerFromFile ipi_fiftyoneDegreesDataSetReloadManagerFromFile
@@ -189,7 +193,10 @@
 #define fiftyoneDegreesOverrideValuesFree ipi_fiftyoneDegreesOverrideValuesFree
 #define fiftyoneDegreesOverrideValuesGetFirst ipi_fiftyoneDegreesOverrideValuesGetFirst
 #define fiftyoneDegreesOverrideValuesReset ipi_fiftyoneDegreesOverrideValuesReset
+#define fiftyoneDegreesOverrideValuesStartLookup ipi_fiftyoneDegreesOverrideValuesStartLookup
 #define fiftyoneDegreesOverridesAdd ipi_fiftyoneDegreesOverridesAdd
+#define fiftyoneDegreesOverridesAddForLookup ipi_fiftyoneDegreesOverridesAddForLookup
+#define fiftyoneDegreesOverridesExtractForLookup ipi_fiftyoneDegreesOverridesExtractForLookup
 #define fiftyoneDegreesOverridesExtractFromEvidence ipi_fiftyoneDegreesOverridesExtractFromEvidence
 #define fiftyoneDegreesOverridesGetOverridingRequiredPropertyIndex ipi_fiftyoneDegreesOverridesGetOverridingRequiredPropertyIndex
 #define fiftyoneDegreesPoolFree ipi_fiftyoneDegreesPoolFree

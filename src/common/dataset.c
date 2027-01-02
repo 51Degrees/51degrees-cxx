@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -69,14 +69,31 @@ static Exception* getReloadException(Exception *exception, Exception *own) {
  * Gets the status of the init method a reload called. That method returns
  * success for a failure only the exception shows, having stopped part way
  * through. An exception holding success was not cleared before the call, which
- * stops the method in the same way.
+ * stops the method in the same way. An exception that says there was not enough
+ * memory is the status whatever the methods in between made of it.
  */
 static StatusCode getReloadStatus(StatusCode status, Exception *exception) {
 #ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 	(void)exception;
 #else
-	if (status == SUCCESS && EXCEPTION_FAILED) {
+	if (EXCEPTION_FAILED &&
+		(status == SUCCESS || exception->status == INSUFFICIENT_MEMORY)) {
 		return exception->status == SUCCESS ? INVALID_INPUT : exception->status;
+	}
+#endif
+	return status;
+}
+
+/**
+ * Sets the exception to the status of a reload that failed, where nothing has
+ * set it. A caller can look at the exception alone.
+ */
+static StatusCode showReloadStatus(StatusCode status, Exception *exception) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)exception;
+#else
+	if (status != SUCCESS && EXCEPTION_OKAY) {
+		EXCEPTION_SET(status);
 	}
 #endif
 	return status;
@@ -209,9 +226,10 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetInitProperties(
 		getPropertyMethod,
 		getEvidencePropertiesMethod);
 
-	// Check the properties were initialised.
+	// The properties are only missing when there was no memory for them. Names
+	// that are not in the data source leave an empty list.
 	if (dataSet->available == NULL) {
-		return REQ_PROP_NOT_PRESENT;
+		return INSUFFICIENT_MEMORY;
 	}
 
 	// Check there are properties available for retrieval.
@@ -309,6 +327,25 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetInitFromFile(
 	return SUCCESS;
 }
 
+bool fiftyoneDegreesDataSetIsTempFileLost(
+	const fiftyoneDegreesDataSetBase *dataSet,
+	fiftyoneDegreesStatusCode status) {
+	FILE *file;
+	if (status != FILE_NOT_FOUND ||
+		dataSet->config == NULL ||
+		CONFIG(dataSet)->useTempFile == false) {
+		return false;
+	}
+	// The status is the same for a temporary file that could not be opened for
+	// another reason, and the init methods delete the file when they fail, so
+	// the two can't be told apart here.
+	if (FileOpen(dataSet->masterFileName, &file) != SUCCESS) {
+		return false;
+	}
+	fclose(file);
+	return true;
+}
+
 fiftyoneDegreesStatusCode fiftyoneDegreesDataSetInitInMemory(
 	fiftyoneDegreesDataSetBase *dataSet,
 	fiftyoneDegreesMemoryReader *reader) {
@@ -363,7 +400,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 			Free(source);
 		}
 		DataSetRelease(existing);
-		return status;
+		return showReloadStatus(status, exception);
 	}
 
 	// There is no memory to free with the data set until initDataSet sets it,
@@ -386,7 +423,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 		// can fail, so it is safe on a partially initialised data set.
 		freeDataSet(replacement);
 		DataSetRelease(existing);
-		return status;
+		return showReloadStatus(status, exception);
 	}
 
 	// Memory has no file name, so the replacement keeps the name of the file
@@ -399,7 +436,7 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromMemory(
 
 	status = replace(manager, replacement, freeDataSet);
 	DataSetRelease(existing);
-	return status;
+	return showReloadStatus(status, exception);
 }
 
 fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
@@ -423,32 +460,45 @@ fiftyoneDegreesStatusCode fiftyoneDegreesDataSetReloadManagerFromFile(
 	properties.existing = existing->available;
 	config = existing->config;
 
-	// Allocate memory for the replacement dataset.
-	StatusCode status = allocate(&replacement, dataSetSize);
-	if (status != SUCCESS) {
-		DataSetRelease(existing);
-		return status;
-	}
+	// Initialise again if the temporary file is deleted during the load.
+	StatusCode status;
+	int attempts = 0;
+	bool lost;
+	do {
+		// Allocate memory for the replacement dataset.
+		status = allocate(&replacement, dataSetSize);
+		if (status != SUCCESS) {
+			DataSetRelease(existing);
+			return showReloadStatus(status, exception);
+		}
 
-	// Initialise the new data set with the properties of the current one.
-	status = initDataSet(
-		replacement,
-		config,
-		&properties,
-		fileName,
-		exception);
-	status = getReloadStatus(status, exception);
-	if (status != SUCCESS) {
-		// The engine's free method releases everything the partial
-		// initialisation allocated, the file pool's open handles included.
-		// Every init method resets the data set's pointers before anything
-		// can fail, so it is safe on a partially initialised data set.
-		freeDataSet(replacement);
-		DataSetRelease(existing);
-		return status;
-	}
+		// Initialise the new data set with the properties of the current one.
+		status = initDataSet(
+			replacement,
+			config,
+			&properties,
+			fileName,
+			exception);
+		status = getReloadStatus(status, exception);
+		attempts++;
+		lost = DataSetIsTempFileLost(replacement, status) &&
+			attempts < FIFTYONE_DEGREES_DATASET_TEMP_FILE_ATTEMPTS;
+		if (status != SUCCESS) {
+			// The engine's free method releases everything the partial
+			// initialisation allocated, the file pool's open handles
+			// included. Every init method resets the data set's pointers
+			// before anything can fail, so it is safe on a partially
+			// initialised data set.
+			freeDataSet(replacement);
+			if (lost == false) {
+				DataSetRelease(existing);
+				return showReloadStatus(status, exception);
+			}
+			EXCEPTION_CLEAR;
+		}
+	} while (lost);
 
 	status = replace(manager, replacement, freeDataSet);
 	DataSetRelease(existing);
-	return status;
+	return showReloadStatus(status, exception);
 }

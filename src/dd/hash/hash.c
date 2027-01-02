@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is the subject of the following patents and patent
@@ -3308,6 +3308,21 @@ static StatusCode getFailureStatus(
 	return status;
 }
 
+/**
+ * Sets the exception to the status of an open that failed, where nothing has
+ * set it. A caller can look at the exception alone.
+ */
+static void showFailure(StatusCode status, Exception *exception) {
+#ifdef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
+	(void)status;
+	(void)exception;
+#else
+	if (EXCEPTION_OKAY) {
+		EXCEPTION_SET(status);
+	}
+#endif
+}
+
 static StatusCode initDataSetPost(
 	DataSetHash *dataSet, 
 	Exception *exception) {
@@ -4104,6 +4119,7 @@ fiftyoneDegreesHashInitManagerFromFileWithIndexedProperties(
 	if (config != NULL &&
 		config->usePerformanceGraph == false &&
 		config->usePredictiveGraph == false) {
+		showFailure(INVALID_CONFIG, exception);
 		return INVALID_CONFIG;
 	}
 
@@ -4115,34 +4131,49 @@ fiftyoneDegreesHashInitManagerFromFileWithIndexedProperties(
 		EXCEPTION_CLEAR;
 	}
 
-	DataSetHash *dataSet = (DataSetHash*)Malloc(sizeof(DataSetHash));
-	if (dataSet == NULL) {
-		EXCEPTION_SET(INSUFFICIENT_MEMORY);
-		return INSUFFICIENT_MEMORY;
-	}
+	DataSetHash *dataSet;
+	StatusCode status;
+	int attempts = 0;
+	bool lost;
+	// Initialise again if the temporary file is deleted during the load.
+	do {
+		dataSet = (DataSetHash*)Malloc(sizeof(DataSetHash));
+		if (dataSet == NULL) {
+			EXCEPTION_SET(INSUFFICIENT_MEMORY);
+			return INSUFFICIENT_MEMORY;
+		}
 
-	StatusCode status = initDataSetFromFileIndexing(
-		dataSet,
-		config,
-		properties,
-		indexedProperties,
-		indexedPropertiesCount,
-		fileName,
-		exception);
-	if (status == SUCCESS) {
-		status = getFailureStatus(status, exception);
-	}
-	if (status != SUCCESS) {
-		// Nothing below has taken ownership of the data set, so it is freed
-		// here on every failure. Without this a failed initialisation leaks
-		// it along with the file pool's open handles.
-		freeDataSet(dataSet);
-		return status;
-	}
+		status = initDataSetFromFileIndexing(
+			dataSet,
+			config,
+			properties,
+			indexedProperties,
+			indexedPropertiesCount,
+			fileName,
+			exception);
+		if (status == SUCCESS) {
+			status = getFailureStatus(status, exception);
+		}
+		attempts++;
+		lost = DataSetIsTempFileLost(&dataSet->b.b, status) &&
+			attempts < FIFTYONE_DEGREES_DATASET_TEMP_FILE_ATTEMPTS;
+		if (status != SUCCESS) {
+			// Nothing below has taken ownership of the data set, so it is freed
+			// here on every failure. Without this a failed initialisation leaks
+			// it along with the file pool's open handles.
+			freeDataSet(dataSet);
+			if (lost == false) {
+				showFailure(status, exception);
+				return status;
+			}
+			EXCEPTION_CLEAR;
+		}
+	} while (lost);
 	ResourceManagerInit(manager, dataSet, &dataSet->b.b.handle, freeDataSet);
 	if (dataSet->b.b.handle == NULL) {
 		freeDataSet(dataSet);
 		status = INSUFFICIENT_MEMORY;
+		showFailure(status, exception);
 	}
 	return status;
 }
@@ -4345,6 +4376,7 @@ fiftyoneDegreesHashInitManagerFromMemoryWithIndexedProperties(
 	if (config != NULL &&
 		config->usePerformanceGraph == false &&
 		config->usePredictiveGraph == false) {
+		showFailure(INVALID_CONFIG, exception);
 		return INVALID_CONFIG;
 	}
 
@@ -4379,6 +4411,7 @@ fiftyoneDegreesHashInitManagerFromMemoryWithIndexedProperties(
 		// it is not freed with what the data set allocated.
 		dataSet->b.b.memoryToFree = NULL;
 		freeDataSet(dataSet);
+		showFailure(status, exception);
 		return status;
 	}
 	ResourceManagerInit(manager, dataSet, &dataSet->b.b.handle, freeDataSet);
@@ -4387,6 +4420,7 @@ fiftyoneDegreesHashInitManagerFromMemoryWithIndexedProperties(
 		dataSet->b.b.memoryToFree = NULL;
 		freeDataSet(dataSet);
 		status = INSUFFICIENT_MEMORY;
+		showFailure(status, exception);
 	}
 	return status;
 }
@@ -5111,7 +5145,7 @@ static void resultsHashFromEvidence_extractOverrides(
 	Exception* const exception) {
 
 	// Extract any property value overrides from the evidence.
-	OverridesExtractFromEvidence(
+	fiftyoneDegreesOverridesExtractForLookup(
 		state->dataSet->b.b.overridable,
 		state->results->b.b.overrides,
 		state->evidence);
@@ -5144,7 +5178,7 @@ static void resultsHashFromEvidence_extractOverrides(
 				exception) ==
 				FIFTYONE_DEGREES_PROPERTY_VALUE_TYPE_JAVASCRIPT &&
 				EXCEPTION_OKAY) {
-				OverridesAdd(
+				fiftyoneDegreesOverridesAddForLookup(
 					state->results->b.b.overrides,
 					overridingPropertyIndex,
 					"");
@@ -5600,6 +5634,7 @@ static void resultsHashReset(ResultsHash* results) {
 		hashResultReset(dataSet, &results->items[i]);
 	}
 	results->count = 0;
+	fiftyoneDegreesOverrideValuesStartLookup(results->b.b.overrides);
 	ResultsPendingClear(&results->b.b);
 	if (results->evidence != NULL) {
 		results->evidence->count = 0;

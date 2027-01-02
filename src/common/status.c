@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -103,7 +103,8 @@ static StatusMessage messages[] = {
 		"characters are valid. File: '%s'." },
 	{ INVALID_COLLECTION_CONFIG,
 		"The configuration provided could not be used to create a valid "
-		"collection. This can be caused by a lack of memory."},
+		"collection. This can be caused by a capacity that is more than a "
+		"cache can hold." },
 	{ INVALID_CONFIG,
 		"The configuration provided was not valid, and has caused a failure "
 		"while building the resource it configures." },

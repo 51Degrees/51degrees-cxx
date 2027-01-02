@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -308,12 +308,14 @@ static void run(
 				reader->startByte,
 				reader->length,
 				exception);
-			EXCEPTION_THROW;
 			if (status == SUCCESS) {
 				numberOfReloads++;
 			}
 			else {
+				// The data set in use stays, so carry on with it. Clear the
+				// exception, as the next call needs one that is not set.
 				numberOfReloadFails++;
+				EXCEPTION_CLEAR;
 			}
 #ifdef _MSC_VER
 			Sleep(50); // milliseconds
@@ -335,12 +337,14 @@ static void run(
 			reader->startByte,
 			reader->length,
 			exception);
-		EXCEPTION_THROW;
 		if (status == SUCCESS) {
 			numberOfReloads++;
 		}
 		else {
+			// The data set in use stays, so carry on with it. Clear the
+			// exception, as the next call needs one that is not set.
 			numberOfReloadFails++;
+			EXCEPTION_CLEAR;
 		}
 		runRequestsSingle(&state);
 	}

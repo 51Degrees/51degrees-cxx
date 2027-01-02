@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -304,6 +304,7 @@ TEST_F(MetaDataTextTests, PropertyTextsAbsent) {
 
 /** A text that is none of those a property has gives nothing. */
 TEST_F(MetaDataTextTests, PropertyTextNotKnown) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	EXCEPTION_CREATE;
 	char buffer[16];
 	EXPECT_EQ(nullptr, testPropertyGetTextFromInteger(
@@ -322,6 +323,7 @@ TEST_F(MetaDataTextTests, PropertyTextNotKnown) {
  * The names of the maps a property is in, and nothing past the last one.
  */
 TEST_F(MetaDataTextTests, PropertyMaps) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *expected[] = { "Lite", "Enterprise" };
 	for (uint32_t m = 0; m < 2; m++) {
 		for (size_t length : { (size_t)64, (size_t)2 }) {

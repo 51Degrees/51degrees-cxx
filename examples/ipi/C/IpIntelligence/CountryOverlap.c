@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,8 @@ border cannot be placed in a single country. This example measures how
 often that happens by checking every IPv4 address in the data file, and
 names the countries that share each country's address space. The results
 can be reproduced with any enterprise IP Intelligence data file.
+
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/ipi/C/IpIntelligence/CountryOverlap.c).
 
 ## What the example produces
 

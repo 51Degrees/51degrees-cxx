@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -137,6 +137,7 @@ static string hashMetaDataTake(
 	char *text,
 	const char *buffer,
 	fiftyoneDegreesException *exception) {
+	(void)exception;
 	EXPECT_TRUE(text == nullptr || EXCEPTION_OKAY);
 	string result = text == nullptr ? string("<null>") : string(text);
 	if (text != nullptr && text != buffer) {
@@ -968,6 +969,7 @@ TEST_F(HashMetaDataTests, ProfileValuesByNameOfEachDataFile) {
  * not have, gives no answer rather than one of another property.
  */
 TEST_F(HashMetaDataTests, NoPropertyPastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr);
 		HashMetaDataDataSet scope(manager.get());
@@ -1039,6 +1041,7 @@ TEST_F(HashMetaDataTests, NoPropertyPastTheEnd) {
  * gives no answer rather than another value.
  */
 TEST_F(HashMetaDataTests, NoValuePastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr);
 		HashMetaDataDataSet scope(manager.get());
@@ -1081,6 +1084,7 @@ TEST_F(HashMetaDataTests, NoValuePastTheEnd) {
  * not have, gives no answer rather than another component or profile.
  */
 TEST_F(HashMetaDataTests, NoComponentPastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr);
 		HashMetaDataDataSet scope(manager.get());
@@ -1265,6 +1269,7 @@ TEST_F(HashMetaDataTests, NullArgumentThrows) {
  * released, the same profile loads.
  */
 TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const uint32_t capacity = 4;
 	eachDataFile([capacity](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr, capacity);
@@ -1304,6 +1309,7 @@ TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
  * runtime_error, and they are given once the cache has room again.
  */
 TEST_F(HashMetaDataTests, ValuesForProfileFromAFullCache) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const uint32_t capacity = 4;
 	eachDataFile([capacity](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr, capacity);

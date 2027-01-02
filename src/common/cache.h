@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -223,6 +223,18 @@ EXTERNAL fiftyoneDegreesCache *fiftyoneDegreesCacheCreate(
 	fiftyoneDegreesCacheLoadMethod load,
 	fiftyoneDegreesCacheHashCodeMethod hash,
 	const void *state);
+
+/**
+ * True if a cache can hold the capacity, so that a cache which could not be
+ * created with it lacked the memory.
+ * @param capacity number of items that the cache should store
+ * @param concurrency the expected number of parallel operations, where 0 is
+ * taken as 1
+ * @return true if the capacity is not more than a cache can hold
+ */
+EXTERNAL bool fiftyoneDegreesCacheIsCapacityValid(
+	uint32_t capacity,
+	uint16_t concurrency);
 
 /**
  * Frees the cache structure, all allocated nodes and their data.

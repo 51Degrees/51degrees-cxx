@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -158,6 +158,12 @@ static int exitCode = 0;
 // #define CONFIG fiftyoneDegreesIpiBalancedTempConfig
 
 /**
+ * Bytes for the text of a property's values. Only the start of a longer text,
+ * such as that of a detailed area, is in the hash code.
+ */
+#define VALUE_TEXT_BYTES 4096
+
+/**
  * State containing the states for all threads running in the example.
  */
 typedef struct shared_state_t {
@@ -198,10 +204,9 @@ static unsigned long generateHash(unsigned char *value) {
  */
 static unsigned long getHashCode(ResultsIpi *results) {
 	EXCEPTION_CREATE;
-	const WeightedItem* valueItem;
 	unsigned long hashCode = 0;
 	uint32_t requiredPropertyIndex;
-	const char* valueName;
+	char valueText[VALUE_TEXT_BYTES] = "";
 	DataSetIpi* dataSet = (DataSetIpi*)results->b.dataSet;
 	for (requiredPropertyIndex = 0;
 		requiredPropertyIndex < PropertiesGetRequiredPropertyCount(
@@ -213,13 +218,16 @@ static unsigned long getHashCode(ResultsIpi *results) {
 			requiredPropertyIndex,
 			exception) == true) {
 			EXCEPTION_THROW;
-			valueItem = ResultsIpiGetValues(
+			// Hash the text of all the property's values.
+			ResultsIpiGetValuesStringByRequiredPropertyIndex(
 				results,
-				requiredPropertyIndex,
+				(int)requiredPropertyIndex,
+				valueText,
+				sizeof(valueText),
+				",",
 				exception);
 			EXCEPTION_THROW;
-			valueName = STRING(valueItem->item.data.ptr); // FIXME: value may not be a string
-			hashCode ^= generateHash((unsigned char*)(valueName));
+			hashCode ^= generateHash((unsigned char*)valueText);
 		}
 	}
 	return hashCode;
@@ -335,12 +343,14 @@ static void run(
 				reader->startByte,
 				reader->length,
 				exception);
-			EXCEPTION_THROW;
 			if (status == SUCCESS) {
 				numberOfReloads++;
 			}
 			else {
+				// The data set in use stays, so carry on with it. Clear the
+				// exception, as the next call needs one that is not set.
 				numberOfReloadFails++;
+				EXCEPTION_CLEAR;
 			}
 #ifdef _MSC_VER
 			Sleep(50); // milliseconds
@@ -362,12 +372,14 @@ static void run(
 			reader->startByte,
 			reader->length,
 			exception);
-		EXCEPTION_THROW;
 		if (status == SUCCESS) {
 			numberOfReloads++;
 		}
 		else {
+			// The data set in use stays, so carry on with it. Clear the
+			// exception, as the next call needs one that is not set.
 			numberOfReloadFails++;
+			EXCEPTION_CLEAR;
 		}
 		runRequestsSingle(&state);
 	}

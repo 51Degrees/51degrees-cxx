@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -524,6 +524,48 @@ TEST_F(IpiPositionsTests, Cxx_NothingNamedReadsByIndex) {
 }
 
 /**
+ * The reason and message of a text where a property has several values. The
+ * result of the lookup is given twice, so a property with a value there has
+ * two. One that takes its default still has one.
+ */
+TEST_F(IpiPositionsTests, Cxx_SeveralValuesGiveAReason) {
+	auto manager = std::make_shared<fiftyoneDegreesResourceManager>();
+	initSmall(manager.get(), NULL);
+	ASSERT_FALSE(HasFatalFailure());
+	{
+		FIFTYONE_DEGREES_EXCEPTION_CREATE;
+		fiftyoneDegreesResultsIpi * const c =
+			fiftyoneDegreesResultsIpiCreate(manager.get());
+		ASSERT_NE(nullptr, c);
+		ResultsIpi results(c, manager);
+		fiftyoneDegreesResultsIpiFromIpAddressString(
+			c,
+			positionAddresses[0],
+			strlen(positionAddresses[0]),
+			exception);
+		ASSERT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+		ASSERT_EQ(1u, c->count);
+		fiftyoneDegreesResultIpi twice[] = { c->items[0], c->items[0] };
+		fiftyoneDegreesResultIpi * const items = c->items;
+		c->items = twice;
+		c->count = 2;
+		int texts = 0;
+		for (const std::string &name : smallNames) {
+			const auto text = results.getValueAsUTF8String(name);
+			if (text.hasValue() == false && text.getNoValueReason() ==
+				FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_TOO_MANY_VALUES) {
+				texts++;
+				EXPECT_NE(nullptr, text.getNoValueMessage()) << name;
+			}
+		}
+		EXPECT_GT(texts, 0) << "No property had several texts.";
+		c->items = items;
+		c->count = 1;
+	}
+	fiftyoneDegreesResourceManagerFree(manager.get());
+}
+
+/**
  * The Go reload cases need the Enterprise data file as well.
  */
 class IpiPositionsReloadTests : public IpiPositionsTests {
@@ -735,6 +777,7 @@ static int collectWithFailure(
  * every value already read, strings included.
  */
 TEST_F(IpiPositionsTests, C_CollectionFailsCleanlyWithoutMemory) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	fiftyoneDegreesResourceManager manager;
 	ASSERT_NO_FATAL_FAILURE(initSmall(&manager, nullptr));
 	ManagerGuard managerGuard(&manager, fiftyoneDegreesResourceManagerFree);

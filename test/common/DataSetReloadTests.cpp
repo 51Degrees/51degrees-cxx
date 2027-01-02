@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -28,6 +28,7 @@
 
 #include "pch.h"
 #include <vector>
+#include "Base.hpp"
 #include "../../src/common/config.h"
 #include "../../src/common/exceptions.h"
 #include "../../src/common/file.h"
@@ -281,6 +282,11 @@ TEST(DataSetReloadFailureTests, NoMemoryForTheHandle) {
 				initFileWithMemory,
 				freeWithMemory,
 				exception));
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+			exceptionStatusOr(
+				exception,
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY));
 	}
 	ASSERT_EQ(1u, memoryFreed.size());
 	EXPECT_NE(nullptr, memoryFreed[0]) << "The file's memory wasn't freed.";
@@ -297,6 +303,11 @@ TEST(DataSetReloadFailureTests, NoMemoryForTheHandle) {
 				initWithMemoryPassed,
 				freeWithMemory,
 				exception));
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
+			exceptionStatusOr(
+				exception,
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY));
 	}
 	ASSERT_EQ(2u, memoryFreed.size());
 	EXPECT_EQ(passed, memoryFreed[1]) << "The memory passed wasn't freed.";

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -95,8 +95,14 @@ NoValuesAvailableException::NoValuesAvailableException(const char *message)
 		"No values are available for the property requested" : message) {
 }
 
-TooManyValuesException::TooManyValuesException() :	runtime_error(
-	"Type conversation only available for properties with a single value") {
+TooManyValuesException::TooManyValuesException()
+	: TooManyValuesException(nullptr) {
+}
+
+TooManyValuesException::TooManyValuesException(const char *message)
+	: runtime_error(message == nullptr ?
+		"Type conversion is only available for properties with a single value" :
+		message) {
 }
 
 EvidenceException::EvidenceException() : 

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -216,6 +216,7 @@ protected:
 };
 
 TEST_F(IpiConcurrentReadTests, LowMemory_MoreThreadsThanHandles_EveryReadCompletes) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
 		GTEST_SKIP() << "A single threaded build has no threads to share.";
 	}
@@ -228,6 +229,7 @@ TEST_F(IpiConcurrentReadTests, LowMemory_MoreThreadsThanHandles_EveryReadComplet
 }
 
 TEST_F(IpiConcurrentReadTests, Balanced_MoreThreadsThanHandles_EveryReadCompletes) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (fiftyoneDegreesThreadingGetIsThreadSafe() == false) {
 		GTEST_SKIP() << "A single threaded build has no threads to share.";
 	}

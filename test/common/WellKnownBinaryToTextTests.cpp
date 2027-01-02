@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -25,6 +25,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "Base.hpp"
 #include "../../src/common/fiftyone.h"
 #include "../../src/common/wkbtot.h"
 
@@ -1016,6 +1017,7 @@ TEST(WKBToT, WKBToT_SampleWKB_OsGeo_MultiPolygon)
 
 TEST(WKBToT, WKBToT_Exception_UnknownGeometryRoot)
 {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const byte wkbBytes[] = {
 		0x01,
 		0xd3, 0x00, 0x00, 0x00, // garbage?
@@ -1032,6 +1034,7 @@ TEST(WKBToT, WKBToT_Exception_UnknownGeometryRoot)
 
 TEST(WKBToT, WKBToT_Test_LineStringZ_ReservedGeometryEmbedded)
 {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const byte wkbBytes[] = {
 		0x01,
 		0x04, 0x00, 0x00, 0x00,
@@ -1099,6 +1102,7 @@ TEST(WKBToT, WKBToT_Reduced_LineString_BothByteOrders)
 
 TEST(WKBToT, WKBToT_Exception_UnknownCoordinateType)
 {
+	SKIP_WITHOUT_EXCEPTIONS();
 	// A type of 4000 or more has no coordinate mode.
 	const byte point[] = {
 		0x01,
@@ -1204,7 +1208,7 @@ static fiftyoneDegreesStatusCode writeOfSize(
 		exception);
 	fiftyoneDegreesStringBuilderComplete(&builder);
 	text = buffer.data();
-	return exception->status;
+	return exceptionStatus(exception);
 }
 
 /** A geometry collection holding one of each kind of geometry. */
@@ -1235,6 +1239,7 @@ static const char reducedMultiPolygonText[] =
  */
 TEST(WKBToT, WKBToT_OfSize_EveryShorterSizeIsRefused)
 {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const struct {
 		std::vector<byte> wkb;
 		WkbtotReductionMode reductionMode;
@@ -1293,7 +1298,11 @@ TEST(WKBToT, WKBToT_StoredValue_CountPastTheEndIsRefused)
 			3,
 			exception);
 		fiftyoneDegreesStringBuilderComplete(&builder);
-		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status) <<
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+			exceptionStatusOr(
+				exception,
+				FIFTYONE_DEGREES_STATUS_CORRUPT_DATA)) <<
 			count << " points";
 		EXPECT_STREQ("LINESTRING(", buffer);
 	}
@@ -1320,6 +1329,7 @@ static std::vector<byte> nestedCollections(const size_t depth) {
  */
 TEST(WKBToT, WKBToT_CollectionsCanBe32Deep)
 {
+	SKIP_WITHOUT_EXCEPTIONS();
 	std::string expected;
 	for (int i = 1; i < 32; i++) {
 		expected += "GEOMETRYCOLLECTION(";
@@ -1354,7 +1364,9 @@ TEST(WKBToT, WKBToT_CollectionsCanBe32Deep)
 			sizeof(buffer),
 			3,
 			exception);
-		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status) <<
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+			exceptionStatus(exception)) <<
 			depth << " deep";
 	}
 }
@@ -1467,6 +1479,7 @@ TEST(WKBToT, WKBToT_Stream_LongerThanEstimate)
 
 TEST(WKBToT, WKBToT_Stream_InvalidLargeValue)
 {
+	SKIP_WITHOUT_EXCEPTIONS();
 	std::vector<unsigned char> stored = makeStoredLineString(2000);
 	stored[3] = 99; // not a known geometry
 	FIFTYONE_DEGREES_EXCEPTION_CREATE;

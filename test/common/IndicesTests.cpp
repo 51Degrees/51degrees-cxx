@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -295,6 +295,7 @@ constexpr uint32_t IndicesTests::AVAILABLE_ORDER[INDICES_PROPERTIES];
  * profile offsets, which the index has room for.
  */
 TEST_F(IndicesTests, ProfileIdOutsideTheOffsetsIsRefused) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const uint32_t outside[] = { 0, 9, 14, 0x20000000, UINT32_MAX };
 	for (const uint32_t profileId : outside) {
 		std::vector<IndicesProfileContainer> profiles;
@@ -311,7 +312,9 @@ TEST_F(IndicesTests, ProfileIdOutsideTheOffsetsIsRefused) {
 				valuesCollection,
 				exception);
 		EXPECT_EQ(nullptr, created) << "Profile id " << profileId;
-		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, exception->status) <<
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
+			exceptionStatus(exception)) <<
 			"Profile id " << profileId;
 		if (created != NULL) {
 			fiftyoneDegreesIndicesPropertyProfileFree(created);

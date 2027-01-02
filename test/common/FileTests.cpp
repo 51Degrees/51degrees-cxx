@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -216,6 +216,25 @@ protected:
 TEST_F(File, PoolInit) {
 	int16_t concurrency = 4;
 	InitPool(concurrency);
+	fiftyoneDegreesFilePoolRelease(&pool);
+}
+
+/**
+ * Check that a file pool for a file that does not exist returns the status of
+ * the open, with an exception and without one, and can then be released.
+ */
+TEST_F(File, PoolInit_MissingFile) {
+	const std::string missing = testProcessName("missing-pool-file");
+	FIFTYONE_DEGREES_EXCEPTION_CREATE
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
+		fiftyoneDegreesFilePoolInit(&pool, missing.c_str(), 2, exception));
+	fiftyoneDegreesFilePoolRelease(&pool);
+	// With no exception the returned status is the only report, as it is when
+	// exceptions are disabled.
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
+		fiftyoneDegreesFilePoolInit(&pool, missing.c_str(), 2, NULL));
 	fiftyoneDegreesFilePoolRelease(&pool);
 }
 

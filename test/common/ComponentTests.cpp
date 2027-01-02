@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -104,7 +104,9 @@ TEST_F(ComponentTests, InitList_NoMemoryForList_SetsException) {
 		fiftyoneDegreesMalloc = fiftyoneDegreesMemoryTrackingMalloc;
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY,
-			exception->status);
+			exceptionStatusOr(
+				exception,
+				FIFTYONE_DEGREES_STATUS_INSUFFICIENT_MEMORY));
 		EXPECT_EQ((uint32_t)0, list.count);
 		fiftyoneDegreesListFree(&list);
 	}
@@ -167,7 +169,7 @@ TEST_F(ComponentTests, GetKeyValuePair_IndexEqualToCount_ReturnsNull) {
 	memcpy(&copy, pair, sizeof(copy));
 	EXPECT_EQ((uint32_t)7, copy.key);
 	EXPECT_EQ((uint32_t)9, copy.value);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 	pair = fiftyoneDegreesComponentGetKeyValuePair(
 		&component,
 		component.keyValuesCount,
@@ -175,7 +177,9 @@ TEST_F(ComponentTests, GetKeyValuePair_IndexEqualToCount_ReturnsNull) {
 	EXPECT_EQ(nullptr, pair);
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_COLLECTION_INDEX_OUT_OF_RANGE,
-		exception->status);
+		exceptionStatusOr(
+			exception,
+			FIFTYONE_DEGREES_STATUS_COLLECTION_INDEX_OUT_OF_RANGE));
 }
 
 /** Header names, the first and last differing only in case. */
@@ -241,7 +245,7 @@ TEST_F(ComponentTests, GetHeaders_CaseVariantKeys_FindOneHeader) {
 		container.headers,
 		exception);
 	ASSERT_NE(nullptr, headers);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 	ASSERT_EQ(3u, headers->count);
 	EXPECT_EQ(variants, headers->items[0]);
 	EXPECT_EQ(variants, headers->items[1]);
@@ -330,7 +334,9 @@ TEST_F(ComponentTests, GetHeaders_KeyNamesNoHeader_ReturnsNull) {
 			if (withException) {
 				EXPECT_EQ(
 					FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
-					exception->status);
+					exceptionStatusOr(
+						exception,
+						FIFTYONE_DEGREES_STATUS_CORRUPT_DATA));
 			}
 			if (headers != nullptr) {
 				fiftyoneDegreesFree(headers);

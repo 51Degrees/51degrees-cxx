@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -961,9 +961,7 @@ EXTERNAL void fiftyoneDegreesResultsIpiFromEvidence(
  *
  * When no properties were named, the first read of a property of a component
  * walks the component's graph for the results. If the walk fails the exception
- * is set, and the component is not walked again until the results are next
- * populated, so later reads of its properties read as if it had no profile for
- * the address.
+ * is set, and the next read of a property of the component walks it again.
  * @param results pointer to the results to check
  * @param requiredPropertyIndex index of the property in the names given
  * when the data set was created, which a reload does not change. With no
@@ -985,9 +983,7 @@ EXTERNAL bool fiftyoneDegreesResultsIpiGetHasValues(
  *
  * When no properties were named, the first read of a property of a component
  * walks the component's graph for the results. If the walk fails the exception
- * is set, and the component is not walked again until the results are next
- * populated, so later reads of its properties read as if it had no profile for
- * the address.
+ * is set, and the next read of a property of the component walks it again.
  * @param results pointer to the results to check
  * @param requiredPropertyIndex index of the property in the names given
  * when the data set was created, which a reload does not change. With no
@@ -1020,9 +1016,7 @@ EXTERNAL const char* fiftyoneDegreesResultsIpiGetNoValueReasonMessage(
  *
  * When no properties were named, the first read of a property of a component
  * walks the component's graph for the results. If the walk fails the exception
- * is set, and the component is not walked again until the results are next
- * populated, so later reads of its properties read as if it had no profile for
- * the address.
+ * is set, and the next read of a property of the component walks it again.
  * @param results pointer to the results structure to release
  * @param requiredPropertyIndex index of the property in the names given
  * when the data set was created, which a reload does not change. With no
@@ -1046,9 +1040,7 @@ EXTERNAL const fiftyoneDegreesProfilePercentage* fiftyoneDegreesResultsIpiGetVal
  *
  * When no properties were named, the first read of a property of a component
  * walks the component's graph for the results. If the walk fails the exception
- * is set, and the component is not walked again until the results are next
- * populated, so later reads of its properties read as if it had no profile for
- * the address.
+ * is set, and the next read of a property of the component walks it again.
  * @param results pointer to the results structure to release
  * @param propertyName name of the property to be used with the values
  * @param builder string builder to fill with values
@@ -1071,9 +1063,7 @@ EXTERNAL void fiftyoneDegreesResultsIpiAddValuesString(
  *
  * When no properties were named, the first read of a property of a component
  * walks the component's graph for the results. If the walk fails the exception
- * is set, and the component is not walked again until the results are next
- * populated, so later reads of its properties read as if it had no profile for
- * the address.
+ * is set, and the next read of a property of the component walks it again.
  * @param results pointer to the results structure to release
  * @param propertyName name of the property to be used with the values
  * @param buffer character buffer allocated by the caller
@@ -1100,9 +1090,7 @@ EXTERNAL size_t fiftyoneDegreesResultsIpiGetValuesString(
  *
  * When no properties were named, the first read of a property of a component
  * walks the component's graph for the results. If the walk fails the exception
- * is set, and the component is not walked again until the results are next
- * populated, so later reads of its properties read as if it had no profile for
- * the address.
+ * is set, and the next read of a property of the component walks it again.
  * @param results pointer to the results structure to release
  * @param requiredPropertyIndex index of the property in the names given
  * when the data set was created, which a reload does not change. With no

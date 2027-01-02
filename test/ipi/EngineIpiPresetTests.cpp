@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -442,6 +442,8 @@ static uint32_t presetExpectDefaultsInMemory(
 			continue;
 		}
 		fiftyoneDegreesDataReset(&item.data);
+		// A collection that is in memory leaves the handle as it was.
+		item.handle = nullptr;
 		const fiftyoneDegreesValue* value = fiftyoneDegreesValueGet(
 			dataSet->values,
 			index,
@@ -462,6 +464,7 @@ static uint32_t presetExpectDefaultsInMemory(
 			{ propertyIndex },
 			CollectionKeyType_PropertyTypeRecord };
 		fiftyoneDegreesDataReset(&item.data);
+		item.handle = nullptr;
 		const fiftyoneDegreesPropertyTypeRecord* record =
 			(const fiftyoneDegreesPropertyTypeRecord*)
 			dataSet->propertyTypes->get(
@@ -481,6 +484,7 @@ static uint32_t presetExpectDefaultsInMemory(
 		FIFTYONE_DEGREES_COLLECTION_RELEASE(dataSet->propertyTypes, &item);
 
 		fiftyoneDegreesDataReset(&item.data);
+		item.handle = nullptr;
 		const void* text = fiftyoneDegreesStoredBinaryValueGet(
 			dataSet->strings,
 			offset,
@@ -793,6 +797,7 @@ TEST_F(IpiPresetTests, PresetHoldsPropertyTypesAndProfileOffsetsInMemory) {
 }
 
 TEST_F(IpiPresetTests, HighPerformanceHoldsOnlyTheAsnGraphsWhenOnlyAsnIsNamed) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const char* required = "Asn,AsnName";
 	if (componentCount < 2 ||
 		find(allNames.begin(), allNames.end(), "Asn") == allNames.end() ||
@@ -810,6 +815,7 @@ TEST_F(IpiPresetTests, HighPerformanceHoldsOnlyTheAsnGraphsWhenOnlyAsnIsNamed) {
 }
 
 TEST_F(IpiPresetTests, HighPerformanceHoldsOnlyTheGraphsOfEachComponentOnItsOwn) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (componentCount < 2) {
 		GTEST_SKIP() << "The data file has one component.";
 	}
@@ -832,6 +838,7 @@ TEST_F(IpiPresetTests, HighPerformanceHoldsOnlyTheGraphsOfEachComponentOnItsOwn)
 // The check that the values are held makes the test fail where nothing is
 // held, as there everything is in memory and nothing allocates either.
 TEST_F(IpiPresetTests, HighPerformanceReadsNothingFromTheFileForTheNamedProperties) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (componentCount < 2) {
 		GTEST_SKIP() << "The data file has one component.";
 	}
@@ -875,6 +882,7 @@ TEST_F(IpiPresetTests, HighPerformanceLoadsEverythingWhenNothingOrEveryPropertyI
 }
 
 TEST_F(IpiPresetTests, HighPerformanceNamingOneComponentUsesLessMemoryThanNamingNone) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (componentCount < 2) {
 		GTEST_SKIP() << "The data file has one component.";
 	}
@@ -896,6 +904,7 @@ TEST_F(IpiPresetTests, HighPerformanceNamingOneComponentUsesLessMemoryThanNaming
 }
 
 TEST_F(IpiPresetTests, HighPerformanceLoadsACollectionNeededInFullAsAnyOther) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const string smallFile = GetFilePath(_dataFolderName, presetAsnFileName);
 	if (smallFile.empty()) {
 		GTEST_SKIP() << "The small data file was not found.";
@@ -915,6 +924,7 @@ TEST_F(IpiPresetTests, HighPerformanceLoadsACollectionNeededInFullAsAnyOther) {
 // data set is created, and released through them when it is freed, so the
 // strings stay held even when every one of them is needed.
 TEST_F(IpiPresetTests, HighPerformanceKeepsStringsNeededInFullHeld) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const string smallFile = GetFilePath(_dataFolderName, presetAsnFileName);
 	if (smallFile.empty()) {
 		GTEST_SKIP() << "The small data file was not found.";
@@ -929,6 +939,7 @@ TEST_F(IpiPresetTests, HighPerformanceKeepsStringsNeededInFullHeld) {
 }
 
 TEST_F(IpiPresetTests, NamingNothingKeepsThePreset) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	// The cache's capacity depends on the concurrency, which the preset leaves
 	// to the number of processors. A fixed concurrency of 64, which does not
 	// divide the capacity of 20000, gives the same answer on any machine.
@@ -1037,6 +1048,7 @@ TEST_F(IpiPresetTests, BalancedHoldsTheDefaultValuesWhateverIsNamed) {
 					continue;
 				}
 				fiftyoneDegreesDataReset(&item.data);
+				item.handle = nullptr;
 				ASSERT_NE(nullptr, fiftyoneDegreesValueGet(
 					dataSet->values,
 					index,
@@ -1064,7 +1076,10 @@ TEST_F(IpiPresetTests, OtherPresetsAreUnchangedByNaming) {
 	fiftyoneDegreesConfigIpi lowMemory = fiftyoneDegreesIpiLowMemoryConfig;
 	lowMemory.defaultValuesInMemory = false;
 	PresetManager low(dataFilePath, lowMemory, oneComponent.c_str());
-	EXPECT_EQ(file, presetTypes(&low.manager));
+	// A memory only build leaves nothing on file with any preset.
+	EXPECT_EQ(
+		fiftyoneDegreesCollectionGetIsMemoryOnly() ? memory : file,
+		presetTypes(&low.manager));
 	const string smallFile = GetFilePath(_dataFolderName, presetAsnFileName);
 	if (smallFile.empty() == false) {
 		PresetManager inMemory(
@@ -1110,6 +1125,7 @@ TEST_F(IpiPresetTests, HighPerformanceShapeWithoutTheFlagLoadsEverything) {
 }
 
 TEST_F(IpiPresetTests, BalancedShapeWithTheFlagHoldsOnlyTheAsnGraphsWhenOnlyAsnIsNamed) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const char* required = "Asn,AsnName";
 	if (componentCount < 2 ||
 		find(allNames.begin(), allNames.end(), "Asn") == allNames.end() ||
@@ -1141,6 +1157,7 @@ TEST_F(IpiPresetTests, BalancedShapeWithTheFlagHoldsOnlyTheAsnGraphsWhenOnlyAsnI
 }
 
 TEST_F(IpiPresetTests, BalancedShapeWithoutTheDefaultsFlagHoldsNoDefaults) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiBalancedConfig;
 	config.defaultValuesInMemory = false;
 	PresetManager manager(dataFilePath, config, nullptr);
@@ -1151,6 +1168,7 @@ TEST_F(IpiPresetTests, BalancedShapeWithoutTheDefaultsFlagHoldsNoDefaults) {
 }
 
 TEST_F(IpiPresetTests, LowMemoryHoldsTheDefaultValues) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const char* namings[] = { oneComponent.c_str(), nullptr };
 	for (const char* required : namings) {
 		PresetManager manager(
@@ -1300,10 +1318,13 @@ TEST_F(IpiPresetTests, CommonSetsGiveTheSameAnswersInLessMemory) {
 		}
 		if (present) {
 			tested++;
-			EXPECT_LT(
-				sizeOf(fiftyoneDegreesIpiHighPerformanceConfig, set) +
-					graphBytesLeftOnFile(set),
-				nothing) << set;
+			// A memory only build loads the whole file whatever is named.
+			if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+				EXPECT_LT(
+					sizeOf(fiftyoneDegreesIpiHighPerformanceConfig, set) +
+						graphBytesLeftOnFile(set),
+					nothing) << set;
+			}
 			EXPECT_NO_FATAL_FAILURE(expectSameAnswers(
 				fiftyoneDegreesIpiHighPerformanceConfig,
 				set));
@@ -1315,6 +1336,7 @@ TEST_F(IpiPresetTests, CommonSetsGiveTheSameAnswersInLessMemory) {
 }
 
 TEST_F(IpiPresetTests, StringsOfAreasStayOnFileUnlessNamed) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	if (find(allNames.begin(), allNames.end(), "Areas") == allNames.end() ||
 		find(allNames.begin(), allNames.end(), "Country") == allNames.end()) {
 		GTEST_SKIP() << "The data file does not have the properties.";
@@ -1358,6 +1380,7 @@ TEST_F(IpiPresetTests, StringsOfAreasStayOnFileUnlessNamed) {
 			const uint32_t offset = (uint32_t)value->nameOffset;
 			FIFTYONE_DEGREES_COLLECTION_RELEASE(allDataSet->values, &item);
 			fiftyoneDegreesDataReset(&item.data);
+			item.handle = nullptr;
 			const void* text = fiftyoneDegreesStoredBinaryValueGet(
 				dataSet->strings, offset, type, &item, exception);
 			EXCEPTION_THROW;
@@ -1633,6 +1656,7 @@ TEST_F(IpiPresetTests, ReloadHoldsTheSame) {
 }
 
 TEST_F(IpiPresetTests, TemporaryFileHoldsTheSame) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const string smallFile = GetFilePath(_dataFolderName, presetAsnFileName);
 	if (smallFile.empty()) {
 		GTEST_SKIP() << "The small data file was not found.";
@@ -1988,6 +2012,7 @@ protected:
 };
 
 TEST_F(IpiPresetFileTests, DefaultValueOutsideItsPropertyIsHeld) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const string smallFile = GetFilePath(_dataFolderName, presetAsnFileName);
 	if (smallFile.empty()) {
 		GTEST_SKIP() << "The small data file was not found.";
@@ -2023,6 +2048,7 @@ TEST_F(IpiPresetFileTests, DefaultValueOutsideItsPropertyIsHeld) {
 			EXCEPTION_CREATE;
 			fiftyoneDegreesCollectionItem item;
 			fiftyoneDegreesDataReset(&item.data);
+			item.handle = nullptr;
 			ASSERT_NE(nullptr, fiftyoneDegreesValueGet(
 				dataSet->values,
 				outside,
@@ -2104,6 +2130,7 @@ TEST_F(IpiPresetFileTests, FailedLargeAllocationFreesEverything) {
 }
 
 TEST_F(IpiPresetFileTests, FailedAllocationAfterTheScanBeginsFreesEverything) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	// The scan buffer is the first allocation of its size.
 	const size_t scanBufferBytes = 65536;
 	vector<size_t> sizes;

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -49,6 +49,11 @@ public:
 			i < _IpiFileNamesLength && dataFilePath == "";
 			i++) {
 			dataFilePath = GetFilePath(_dataFolderName, _IpiFileNames[i]);
+		}
+		if (dataFilePath.empty()) {
+			SKIP_NO_DATA_FILE() << "No Enterprise or Lite data file was found in '" <<
+				_dataFolderName << "'. Run data/get-data-files.sh or .ps1 to "
+				"download the Lite file.";
 		}
 		config = new Ipi::ConfigIpi();
 		// Balanced rather than the in memory default, so a test does not

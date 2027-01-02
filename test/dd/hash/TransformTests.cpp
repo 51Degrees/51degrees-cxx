@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -192,6 +192,7 @@ TEST_F(Transform, GHEVIterativeJSON) {
 }
 
 TEST_F(Transform, IncompleteJSON) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	size_t bufferLength = 4096;
 	char *buffer = (char *)fiftyoneDegreesMalloc(bufferLength);
 	
@@ -301,6 +302,7 @@ TEST_F(Transform, IncompleteJSON) {
 }
 
 TEST_F(Transform, IncompleteSUA) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	size_t bufferLength = 4096;
 	char *buffer = (char *)fiftyoneDegreesMalloc(bufferLength);
 	
@@ -412,6 +414,7 @@ TEST_F(Transform, IncompleteSUA) {
 }
 
 TEST_F(Transform, GHEVIncorrectBool) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"{\"architecture\":\"x86\","
 	"\"brands\":[{\"brand\": null, \"version\":\"8\"},"
@@ -437,6 +440,7 @@ TEST_F(Transform, GHEVIncorrectBool) {
 }
 
 TEST_F(Transform, SUAIncorrectBool) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *json = "{\"mobile\": false,\"model\":\"\"}";
 	
 	size_t bufferLength = 512;
@@ -574,6 +578,7 @@ TEST_F(Transform, GHEVIterativeBase64) {
 }
 
 TEST_F(Transform, GHEVBase64CorruptedLen) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"eyJicmFuZHMiOlt7ImJyYW5kIjoiTm90L0EpQnJhbmQiLCJ2ZXJzaW9uIjoiOCJ9LHsiYnJh"
 	"bmQiOiJDaHJvbWl1bSIsInZlcnNpb24iOiIxMjYifSx7ImJyYW5kIjoiR29vZ2xlIENocm9t"
@@ -599,6 +604,7 @@ TEST_F(Transform, GHEVBase64CorruptedLen) {
 }
 
 TEST_F(Transform, GHEVBase64CorruptedSymbol) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"====cmFuZHMiOlt7ImJyYW5kIjoiTm90L0EpQnJhbmQiLCJ2ZXJzaW9uIjoiOCJ9LHsiYnJh"
 	"bmQiOiJDaHJvbWl1bSIsInZlcnNpb24iOiIxMjYifSx7ImJyYW5kIjoiR29vZ2xlIENocm9t"
@@ -624,6 +630,7 @@ TEST_F(Transform, GHEVBase64CorruptedSymbol) {
 }
 
 TEST_F(Transform, GHEVBase64CorruptedSymbol2) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"&&&&cmFuZHMiOlt7ImJyYW5kIjoiTm90L0EpQnJhbmQiLCJ2ZXJzaW9uIjoiOCJ9LHsiYnJh"
 	"bmQiOiJDaHJvbWl1bSIsInZlcnNpb24iOiIxMjYifSx7ImJyYW5kIjoiR29vZ2xlIENocm9t"
@@ -826,6 +833,7 @@ TEST_F(Transform, GHEVArrayJSON) {
 }
 
 TEST_F(Transform, GHEVArrayInsufficientCapacity) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":"
 	"\"Not/"
@@ -869,6 +877,7 @@ TEST_F(Transform, GHEVArrayInsufficientCapacity) {
 }
 
 TEST_F(Transform, GHEVBase64InsufficientCapacity) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"eyJiaXRuZXNzIjoiNjQiLCJicmFuZHMiOlt7ImJyYW5kIjoiTm90L0EpQnJhbmQiLCJ2ZXJz"
 	"aW9uIjoiOCJ9LHsiYnJhbmQiOiJDaHJvbWl1bSIsInZlcnNpb24iOiIxMjYifSx7ImJyYW5k"
@@ -899,6 +908,7 @@ TEST_F(Transform, GHEVBase64InsufficientCapacity) {
 }
 
 TEST_F(Transform, SUAInsufficientCapacity) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *sua =
 	"{\"source\": 2,\"browsers\": [{\"brand\": \"Not A;Brand\",\"version\":"
 	"[\"99\",\"0\",\"0\",\"0\"]},{\"brand\": \"Chromium\",\"version\": "
@@ -1040,6 +1050,7 @@ static void checkEveryBufferLength(
 }
 
 TEST_F(Transform, GHEVJsonEveryBufferLength) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	checkEveryBufferLength(
 		fiftyoneDegreesTransformIterateGhevFromJson,
 		"{\"architecture\":\"x86\",\"bitness\":\"64\",\"brands\":[{\"brand\":"
@@ -1052,6 +1063,7 @@ TEST_F(Transform, GHEVJsonEveryBufferLength) {
 }
 
 TEST_F(Transform, GHEVBase64EveryBufferLength) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	// {"mobile":true,"model":"Pixel 8","platform":"Android"}, which is 54
 	// characters. They have to fit before any header is read.
 	checkEveryBufferLength(
@@ -1063,6 +1075,7 @@ TEST_F(Transform, GHEVBase64EveryBufferLength) {
 // Until the decoded JSON fits, no header is read, and the length asked for is
 // the one the JSON needs.
 TEST_F(Transform, GHEVBase64ShorterThanTheJson) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *base64 =
 		"eyJtb2JpbGUiOnRydWUsIm1vZGVsIjoiUGl4ZWwgOCIsInBsYXRmb3JtIjoiQW5kcm9pZCJ9";
 	EXCEPTION_CREATE;
@@ -1106,6 +1119,7 @@ TEST_F(Transform, CppGrowsTheBuffer) {
 }
 
 TEST_F(Transform, SUAEveryBufferLength) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	checkEveryBufferLength(
 		fiftyoneDegreesTransformIterateSua,
 		"{\"source\":2,\"platform\":{\"brand\":\"macOS\",\"version\":[\"14\","
@@ -1117,6 +1131,7 @@ TEST_F(Transform, SUAEveryBufferLength) {
 }
 
 TEST_F(Transform, GHEVBase64NotEnoughMemory) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"eyJicmFuZHMiOlt7ImJyYW5kIjoiTm90L0EpQnJhbmQiLCJ2ZXJzaW9uIjoiOCJ9LHsiYnJh"
 	"bmQiOiJDaHJvbWl1bSIsInZlcnNpb24iOiIxMjYifSx7ImJyYW5kIjoiR29vZ2xlIENocm9t"
@@ -1156,6 +1171,7 @@ TEST_F(Transform, GHEVBase64NotEnoughMemory) {
 }
 
 TEST_F(Transform, SUANotEnoughMemory) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *sua =
 	"{\"source\":2,\"platform\":{\"brand\":\"macOS\",\"version\":[\"14\","
 	"\"5\",\"0\"]},\"browsers\":[{\"brand\":\"Not/"
@@ -1223,6 +1239,7 @@ TEST_F(Transform, GHEVArraySua) {
 }
 
 TEST_F(Transform, SUAArrayNotEnoughMemory) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *sua =
 	"{\"source\":2,\"browsers\":[{\"brand\":\"Not/"
 	"A)Brand\",\"version\":[\"8\",\"0\",\"0\",\"0\"]},{\"brand\":"
@@ -1351,6 +1368,7 @@ TEST_F(Transform, GHEVIgnoreUnused) {
 }
 
 TEST_F(Transform, GHEVCorruptInput) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"{\"brands\":[{\"brand\":\"Not/"
 	"A)Brand\",\"version\":\"8\"},{\"brand\":\"Chromium\",\"version\":"
@@ -1374,6 +1392,7 @@ TEST_F(Transform, GHEVCorruptInput) {
 }
 
 TEST_F(Transform, GHEVBufferTooSmall) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"{\"brands\":[{\"brand\":\"Not/"
 	"A)Brand\",\"version\":\"8\"},{\"brand\":\"Chromium\",\"version\":"
@@ -1411,6 +1430,7 @@ TEST_F(Transform, GHEVBufferTooSmall) {
 }
 
 TEST_F(Transform, GHEVEvidenceLowCapacity) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *ghev =
 	"{\"brands\":[{\"brand\":\"Not/"
 	"A)Brand\",\"version\":\"8\"},{\"brand\":\"Chromium\",\"version\":"
@@ -1641,6 +1661,7 @@ TEST_F(Transform, SUATolerableCorrupt) {
 }
 
 TEST_F(Transform, SUACorrupt2) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *sua =
 	"{\"source\": 2,\"platform\": {\"brand\": \"Android\",\"version\": "
 	"[12\"]},\"mobile\": 1,\"architecture\": \"arm\",\"bitness\": "
@@ -1659,6 +1680,7 @@ TEST_F(Transform, SUACorrupt2) {
 }
 
 TEST_F(Transform, SUACorrupt3) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *sua =
 	"{\"source\": 2,\"platform\": {\"brand\": \"Android\",\"version\": "
 	"\"12\"]},\"mobile\": 1,\"architecture\": \"arm\",\"bitness\": "
@@ -1676,6 +1698,7 @@ TEST_F(Transform, SUACorrupt3) {
 }
 
 TEST_F(Transform, SUABufferTooSmall) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *sua =
 	"{\"source\": 2,\"browsers\": [{\"brand\": \"Not A;Brand\",\"version\": "
 	"[\"99\",\"0\",\"0\",\"0\"]},{\"brand\": \"Chromium\",\"version\": "
@@ -1712,6 +1735,7 @@ TEST_F(Transform, SUABufferTooSmall) {
 }
 
 TEST_F(Transform, SUAEvidenceLowCapacity) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const char *sua =
 	"{\"source\": 2,\"browsers\": [{\"brand\": \"Not A;Brand\",\"version\": "
 	"[\"99\",\"0\",\"0\",\"0\"]},{\"brand\": \"Chromium\",\"version\": "
@@ -1887,6 +1911,7 @@ TEST_F(Transform, CPPWrapperSUA) {
 }
 
 TEST_F(Transform, emptycases) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	FiftyoneDegrees::DeviceDetection::Transform t;
 	auto result = t.fromJsonGHEV("{}");
 	EXPECT_EQ(result.size(), 0u);
@@ -1902,6 +1927,7 @@ TEST_F(Transform, emptycases) {
 }
 
 TEST_F(Transform, CPPWrapperBase64Corrupt) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	FiftyoneDegrees::DeviceDetection::Transform t;
 	bool thrown = false;
 	try {
@@ -1960,6 +1986,7 @@ TEST_F(Transform, GHEVBrandsEmptyArrays) {
 }
 
 TEST_F(Transform, NULLInput) {
+    SKIP_WITHOUT_EXCEPTIONS();
     const char *ghev = NULL;
     
     size_t bufferLength = 10;

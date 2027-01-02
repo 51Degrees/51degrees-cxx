@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is the subject of the following patents and patent
@@ -407,8 +407,7 @@ typedef fiftyoneDegreesResultHashArray fiftyoneDegreesResultsHash;
  * Configuration to be used where the data set is being created using a buffer
  * in memory and concepts like caching are not required. The concurrency
  * setting is ignored as there are no critical sections with this configuration.
- * In this configuration, only the performance optimised graph is enabled for
- * processing to give the fastest operation.
+ * In this configuration, only the predictive graph is enabled.
  */
 EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashInMemoryConfig;
 
@@ -417,8 +416,7 @@ EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashInMemoryConfig;
  * not maintain a connection to the source data file used to build the data
  * set. The concurrency setting is ignored as there are no critical sections
  * with this configuration.
- * In this configuration, only the performance optimised graph is enabled for
- * processing to give the fastest operation.
+ * In this configuration, only the predictive graph is enabled.
  *
  * It sets loadRequiredPropertiesOnly, so when the required properties name
  * some but not all of the properties in the data file, only the values they
@@ -433,10 +431,7 @@ EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashHighPerformanceConfig;
  * No caching is used resulting in the lowest memory footprint at the expense
  * of performance. The concurrency of each collection must be set to the
  * maximum number of concurrent operations to optimize file reads.
- * In this configuration, both the performance and predictive graphs are
- * enabled, as performance is not as big of a concern in this configuration, so
- * falling back to the more predictive graph if nothing is found on the first
- * pass can be afforded.
+ * In this configuration, only the predictive graph is enabled.
  */
 EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashLowMemoryConfig;
 
@@ -448,20 +443,14 @@ EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashLowMemoryConfig;
  * The concurrency of each collection must be set to the maximum number of
  * concurrent operations to optimize file reads. This is the default
  * configuration.
- * In this configuration, both the performance and predictive graphs are
- * enabled, as performance is not as big of a concern in this configuration, so
- * falling back to the more predictive graph if nothing is found on the first
- * pass can be afforded.
+ * In this configuration, only the predictive graph is enabled.
  */
 EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashBalancedConfig;
 
 /**
  * Balanced configuration modified to create a temporary file copy of the
  * source data file to avoid locking the source data file.
- * In this configuration, both the performance and predictive graphs are
- * enabled, as performance is not as big of a concern in this configuration, so
- * falling back to the more predictive graph if nothing is found on the first
- * pass can be afforded.
+ * In this configuration, only the predictive graph is enabled.
  */
 EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashBalancedTempConfig;
 
@@ -469,10 +458,7 @@ EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashBalancedTempConfig;
  * Default detection configuration. This configures the data set to not create
  * a temp file, make no allowance for drift and difference and record the
  * matched User-Agent substrings.
- * In this configuration, both the performance and predictive graphs are
- * enabled, as performance is not as big of a concern in this configuration, so
- * falling back to the more predictive graph if nothing is found on the first
- * pass can be afforded.
+ * In this configuration, only the predictive graph is enabled.
  */
 EXTERNAL_VAR fiftyoneDegreesConfigHash fiftyoneDegreesHashDefaultConfig;
 
@@ -784,9 +770,8 @@ EXTERNAL void fiftyoneDegreesResultsHashFree(
  * When no properties were named, the first read of a property of a component
  * walks the component's graph, unless the property has an override value or
  * the evidence overrides the component's profile. A failure to read the graph
- * from the data file is reported by that read, and the component is not walked
- * again until the results are next populated, so its properties then read as
- * if it had no profile.
+ * from the data file is reported by that read, and by each later read that
+ * needs the graph until it can be read.
  * @param results pointer to the results to check
  * @param requiredPropertyIndex index of the property in the names given
  * when the data set was created, which a reload does not change. With no
@@ -810,8 +795,7 @@ EXTERNAL bool fiftyoneDegreesResultsHashGetHasValues(
  * profile. Then, when unmatched results are not allowed, every graph still to
  * be walked is walked, as the reason depends on the results the walks of other
  * components set. A failure to read a graph from the data file is reported by
- * that read, and the component is not walked again until the results are next
- * populated, so its properties then read as if it had no profile.
+ * that read, and by each later read that needs the graph until it can be read.
  * @param results pointer to the results to check
  * @param requiredPropertyIndex index of the property in the names given
  * when the data set was created, which a reload does not change. With no
@@ -845,9 +829,8 @@ EXTERNAL const char* fiftyoneDegreesResultsHashGetNoValueReasonMessage(
   * When no properties were named, the first read of a property of a component
   * walks the component's graph, unless the property has an override value or
   * the evidence overrides the component's profile. A failure to read the graph
-  * from the data file is reported by that read, and the component is not
-  * walked again until the results are next populated, so its properties then
-  * read as if it had no profile.
+  * from the data file is reported by that read, and by each later read that
+  * needs the graph until it can be read.
   * @param results pointer to the results structure to release
   * @param requiredPropertyIndex index of the property in the names given
   * when the data set was created, which a reload does not change. With no

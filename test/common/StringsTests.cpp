@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -595,6 +595,7 @@ TEST_F(Strings, StringBuilder_AddStringValue_Valid) {
 }
 
 TEST_F(Strings, StringBuilder_AddStringValue_Invalid) {
+    SKIP_WITHOUT_EXCEPTIONS();
     EXCEPTION_CREATE;
     {
         EXCEPTION_CLEAR;
@@ -606,7 +607,7 @@ TEST_F(Strings, StringBuilder_AddStringValue_Invalid) {
             0,
             exception);
         EXPECT_FALSE(EXCEPTION_OKAY) << "Exception not thrown";
-        EXPECT_EQ(exception->status, INCORRECT_IP_ADDRESS_FORMAT);
+        EXPECT_EQ(exceptionStatus(exception), INCORRECT_IP_ADDRESS_FORMAT);
     }
 }
 

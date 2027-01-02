@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -44,7 +44,10 @@
  *
  * It's important to understand the trade-offs between performance, memory usage and accuracy, that
  * the 51Degrees pipeline configuration makes available, and this example shows a range of
- * different configurations to illustrate the difference in performance.
+ * different configurations to illustrate the difference in performance. Run with no arguments
+ * it measures InMemory, Balanced, and LowMemory on the free data file. Run with any argument, or
+ * with another data file, it measures only InMemory, or the configuration named with
+ * --profile, as the others can take minutes with a large data file.
  *
  * Requesting properties from a single component
  * reduces lookup time compared with requesting properties from multiple components. If you
@@ -137,9 +140,18 @@ typedef struct performanceSettings_t {
 static performanceSettings settings = {
 	NULL, NULL, READ_VALUES, 1, false, NULL };
 
+// Number of entries at the start of performanceConfigs that are always run.
+#define DEFAULT_CONFIGS 2
+
+// True to run every entry in performanceConfigs rather than the first
+// DEFAULT_CONFIGS. Set by main when the example is run with no arguments on the
+// free data file, which is small enough for the slower configurations.
+static bool everyConfig = false;
+
 /**
- * Dataset configurations to run benchmarking against. Only InMemory is used
- * in default performance example, and --profile runs another in its place.
+ * Dataset configurations to run benchmarking against. The first
+ * DEFAULT_CONFIGS are run unless --profile names another to run in their
+ * place, and the rest only when everyConfig is set.
  * 
  * The compiler directive FIFTYONE_DEGREES_MEMORY_ONLY (which is not part of 
  * configuration) to compile out considerations for file based operation and 
@@ -155,6 +167,10 @@ static performanceSettings settings = {
 performanceConfig performanceConfigs[] = {
 	{ &IpiInMemoryConfig, "RegisteredName,AsnName" },
 	{ &IpiInMemoryConfig, NULL },
+	{ &IpiBalancedConfig, "RegisteredName,AsnName" },
+	{ &IpiBalancedConfig, NULL },
+	{ &IpiLowMemoryConfig, "RegisteredName,AsnName" },
+	{ &IpiLowMemoryConfig, NULL },
 };
 
 /**
@@ -219,6 +235,8 @@ typedef struct performanceState_t {
 	int iterations;
 	// Location of the 51Degrees data file
 	const char* dataFileLocation;
+	// True once the data file has been reported
+	bool dataFileReported;
 	// File pointer to write output to, usually stdout
 	FILE* output;
 	// File pointer to write results to, usually null
@@ -740,7 +758,13 @@ void executeBenchmark(
 		stdout,
 		dataset,
 		properties.string);
-	fiftyoneDegreesExampleCheckDataFile(dataset, FIFTYONE_DEGREES_EXAMPLE_FILE);
+	// Every configuration uses the same data file, so report it once.
+	if (state->dataFileReported == false) {
+		fiftyoneDegreesExampleCheckDataFile(
+			dataset,
+			FIFTYONE_DEGREES_EXAMPLE_FILE);
+		state->dataFileReported = true;
+	}
 	DataSetIpiRelease(dataset);
 
 	// Normally the benchmark is run twice, the first pass warming the caches.
@@ -834,6 +858,7 @@ void fiftyoneDegreesIpiPerformance(
 	}
 
 	state.dataFileLocation = dataFilePath;
+	state.dataFileReported = false;
 	state.output = output;
 	state.resultsOutput = resultsOutput;
 	state.evidenceCount = 0;
@@ -900,8 +925,9 @@ void fiftyoneDegreesIpiPerformance(
 	// The configuration chosen on the command line replaces the list.
 	performanceConfig chosen = { settings.config, settings.properties };
 	performanceConfig *configs = performanceConfigs;
-	int configsCount =
-		(int)(sizeof(performanceConfigs) / sizeof(performanceConfig));
+	int configsCount = everyConfig ?
+		(int)(sizeof(performanceConfigs) / sizeof(performanceConfig)) :
+		DEFAULT_CONFIGS;
 	if (settings.config != NULL) {
 		configs = &chosen;
 		configsCount = 1;
@@ -1223,6 +1249,10 @@ int main(int argc, char* argv[]) {
 			return 1;
 		}
 	}
+
+	// The slower configurations are only run on the free data file, and only
+	// when nothing else was asked for.
+	everyConfig = argc == 1 && strstr(dataFilePath, dataFileName) != NULL;
 
 	ExampleParameters params;
 	params.dataFilePath = dataFilePath;

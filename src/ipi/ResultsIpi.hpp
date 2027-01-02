@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -58,8 +58,8 @@ namespace FiftyoneDegrees {
 		 * evidence, and a walk that fails throws from the process call.
 		 * Otherwise the first read of a property of a component walks the
 		 * component's graph, against the data set the results hold. A walk
-		 * that fails throws from that read and is not repeated, so later
-		 * reads of the component's properties read as if it had no profile.
+		 * that fails throws from that read, and the next read of a property
+		 * of the component walks it again.
 		 *
 		 * A results instance is used by one thread at a time, because
 		 * reading a value writes into the results and, when no properties

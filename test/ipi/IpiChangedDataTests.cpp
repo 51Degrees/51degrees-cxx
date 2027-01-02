@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -188,7 +188,7 @@ protected:
 		for (int i = 0; i < count && FIFTYONE_DEGREES_EXCEPTION_OKAY; i++) {
 			fiftyoneDegreesResultsIpiGetValues(results, i, exception);
 		}
-		const fiftyoneDegreesStatusCode status = exception->status;
+		const fiftyoneDegreesStatusCode status = exceptionStatus(exception);
 		fiftyoneDegreesResultsIpiFree(results);
 		return status;
 	}
@@ -242,6 +242,7 @@ TEST_F(IpiChangedDataTests, PropertyComponent) {
 
 /** Values with less room than a value takes. */
 TEST_F(IpiChangedDataTests, ValueSize) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	fiftyoneDegreesCollectionHeader * const values =
 		(fiftyoneDegreesCollectionHeader*)&header().values;
 	values->count *= 2;
@@ -256,6 +257,7 @@ TEST_F(IpiChangedDataTests, ValueSize) {
 
 /** Two components with the same id, each with a property that is named. */
 TEST_F(IpiChangedDataTests, ComponentIds) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	fiftyoneDegreesCollectionHeader * const components =
 		(fiftyoneDegreesCollectionHeader*)&header().components;
 	ASSERT_EQ(1u, (uint32_t)components->count);
@@ -373,6 +375,7 @@ TEST_F(IpiChangedDataTests, ClusterSize) {
 
 /** A node that takes the span after the last one of its cluster. */
 TEST_F(IpiChangedDataTests, ClusterSpan) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachGraph([](fiftyoneDegreesIpiCgInfo *info) {
 		const uint32_t spans =
 			(info->clusters.length / info->clusters.count - 8) / 4;
@@ -387,6 +390,7 @@ TEST_F(IpiChangedDataTests, ClusterSpan) {
 
 /** Spans with a limit of more bits than an address has. */
 TEST_F(IpiChangedDataTests, SpanLength) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachGraph([this](fiftyoneDegreesIpiCgInfo *info) {
 		const size_t size = info->spans.length / info->spans.count;
 		for (uint32_t i = 0; i < info->spans.count; i++) {
@@ -403,6 +407,7 @@ TEST_F(IpiChangedDataTests, SpanLength) {
 
 /** Node values with no bits. */
 TEST_F(IpiChangedDataTests, NodeValueMask) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachGraph([](fiftyoneDegreesIpiCgInfo *info) {
 		info->nodes.value.mask = 0;
 	});
@@ -429,6 +434,7 @@ TEST_F(IpiChangedDataTests, ClusterStartWithoutAnException) {
 
 /** No clusters at all, which loads, although every node needs one. */
 TEST_F(IpiChangedDataTests, NoClusters) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachGraph([](fiftyoneDegreesIpiCgInfo *info) {
 		info->clusters.count = 0;
 	});
@@ -447,6 +453,7 @@ TEST_F(IpiChangedDataTests, GroupIndexWithoutAnException) {
 
 /** Values whose text is after the end of the strings. */
 TEST_F(IpiChangedDataTests, ValueText) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	for (uint32_t i = 0; i < header().values.count; i++) {
 		fiftyoneDegreesValue * const value =
 			item<fiftyoneDegreesValue>(header().values, i);
@@ -473,7 +480,9 @@ TEST_F(IpiChangedDataTests, AddressLength) {
 		exception);
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_INCORRECT_IP_ADDRESS_FORMAT,
-		exception->status);
+		exceptionStatusOr(
+			exception,
+			FIFTYONE_DEGREES_STATUS_INCORRECT_IP_ADDRESS_FORMAT));
 	EXPECT_EQ(0u, results->count);
 	fiftyoneDegreesResultsIpiFree(results);
 

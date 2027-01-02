@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -158,7 +158,11 @@ static StatusCode reload(
 			reader->length,
 			exception);
 	}
-	EXCEPTION_THROW;
+	if (status != SUCCESS) {
+		// The caller counts the failure, and the next reload needs an
+		// exception that is not set.
+		EXCEPTION_CLEAR;
+	}
 	return status;
 }
 
@@ -266,8 +270,6 @@ void memReloadRun(
 			reader.length,
 			exception);
 	}
-	EXCEPTION_THROW;
-
 	// Free the memory used for the required properties if allocated.
 	if (requiredProperties != reqProps.string) {
 		free((void*)reqProps.string);
@@ -320,6 +322,7 @@ public:	\
 			}	\
 			requiredProperties = "RegisteredName,AsnName";	\
 		}	\
+		SKIP_WITHOUT_DATA_FILE();	\
 		MemoryTrackingReset();	\
 		Malloc = MemoryTrackingMalloc;	\
 		MallocAligned = MemoryTrackingMallocAligned;	\

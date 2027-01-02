@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -231,6 +231,7 @@ void failWalk(
 	fiftyoneDegreesResultsBase*,
 	unsigned char,
 	fiftyoneDegreesException* exception) {
+	(void)exception;
 	FIFTYONE_DEGREES_EXCEPTION_SET(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA);
 }
 
@@ -548,6 +549,7 @@ TEST_F(HashMatchMetricsCTests, Readers_WalkEveryGraphNotYetWalked) {
  * is none and there is no matched User-Agent.
  */
 TEST_F(HashMatchMetricsCTests, Readers_GiveNothingWhenAWalkFails) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (managerReady == false) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}

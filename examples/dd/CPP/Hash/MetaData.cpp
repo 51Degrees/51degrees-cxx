@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -24,6 +24,7 @@
 // which requires to be included before 'malloc.h'.
 #include "../../C/Hash/ExampleBase.h"
 #include "ExampleBase.hpp"
+#include <map>
 
 /**
  * This example's source file, which every link it prints names as its
@@ -37,6 +38,8 @@ using namespace FiftyoneDegrees::Examples::Hash;
 @example Hash/MetaData.cpp
 Meta data example of using 51Degrees device detection.
 
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/CPP/Hash/MetaData.cpp).
+
 The example shows how to:
 
 1. Specify the name of the data file, properties the data set should be
@@ -44,12 +47,12 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.hash";
+string dataFilePath = "51Degrees-LiteV4.1.hash";
 string propertiesString = "ScreenPixelsWidth,HardwareModel,IsMobile,BrowserName";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
-DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash *config =
-	new DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash();
+DeviceDetection::Hash::ConfigHash *config =
+	new DeviceDetection::Hash::ConfigHash();
 ```
 
 2. Construct a new engine from the specified data file with the required
@@ -69,7 +72,7 @@ engine's data set.
 ```
 using namespace FiftyoneDegrees;
 
-Common::Collection<string, Common::PropertyMetaData> *properties =
+Common::Collection<string, Common::PropertyMetaData> *allProperties =
 	engine->getMetaData()->getProperties();
 ```
 
@@ -80,8 +83,8 @@ responsibility of the caller to delete it once it is no longer needed.
 ```
 using namespace FiftyoneDegrees;
 
-for (uint32_t i = 0; i < properties->getSize(); i++){
-	Common::PropertyMetaData *property = properties->getByIndex(i);
+for (uint32_t i = 0; i < allProperties->getSize(); i++){
+	Common::PropertyMetaData *property = allProperties->getByIndex(i);
 	cout << property->getName() << " - " << property->getDescription() << "\n";
 	delete property;
 }
@@ -90,7 +93,24 @@ for (uint32_t i = 0; i < properties->getSize(); i++){
 5. Release the memory used by the properties collection, and its reference to
 the engine's underlying data set.
 ```
-delete properties;
+delete allProperties;
+```
+
+6. Get the evidence keys the engine accepts. The list belongs to the engine, so
+it is not deleted. The components and the profiles are fetched, iterated over,
+and released in the same way as the properties.
+```
+using namespace FiftyoneDegrees;
+
+for (const string &key : *engine->getKeys()) {
+	cout << key << "\n";
+}
+Common::Collection<unsigned char, Common::ComponentMetaData> *components =
+	engine->getMetaData()->getComponents();
+Common::Collection<uint32_t, Common::ProfileMetaData> *profiles =
+	engine->getMetaData()->getProfiles();
+delete profiles;
+delete components;
 ```
 
 7. Finally release the memory used by the engine.
@@ -111,8 +131,63 @@ namespace FiftyoneDegrees {
 				 * @copydoc ExampleBase::ExampleBase(string)
 				 */
 				MetaDataExample(string dataFilePath, DeviceDetection::Hash::ConfigHash *config)
-					: ExampleBase(dataFilePath, config)
+					: ExampleBase(dataFilePath, config, FIFTYONE_DEGREES_EXAMPLE_FILE)
 				{};
+
+				/**
+				 * Prints each component, such as the hardware or the browser,
+				 * with its properties, the number of profiles the data file
+				 * has for it and the profile used when nothing else matches.
+				 */
+				void printComponents() {
+					// Count the profiles of each component in one pass.
+					std::map<int, uint32_t> profileCounts;
+					std::unique_ptr<Collection<uint32_t, ProfileMetaData>>
+						profiles(engine->getMetaData()->getProfiles());
+					for (uint32_t i = 0; i < profiles->getSize(); i++) {
+						std::unique_ptr<ProfileMetaData> profile(
+							profiles->getByIndex(i));
+						profileCounts[(int)profile->getComponentId()]++;
+					}
+
+					cout << "\nComponents\n";
+					std::unique_ptr<Collection<byte, ComponentMetaData>>
+						components(engine->getMetaData()->getComponents());
+					for (uint32_t i = 0; i < components->getSize(); i++) {
+						std::unique_ptr<ComponentMetaData> component(
+							components->getByIndex(i));
+						cout << "   " << component->getName() << "\n";
+						cout << "      Profiles: " <<
+							profileCounts[component->getComponentIdAsInt()] <<
+							"\n";
+						cout << "      Default profile: " <<
+							component->getDefaultProfileId() << "\n";
+						cout << "      Properties:";
+						std::unique_ptr<Collection<string, PropertyMetaData>>
+							componentProperties(engine->getMetaData()->
+								getPropertiesForComponent(component.get()));
+						for (uint32_t j = 0;
+							j < componentProperties->getSize();
+							j++) {
+							std::unique_ptr<PropertyMetaData> property(
+								componentProperties->getByIndex(j));
+							cout << (j == 0 ? " " : ", ") <<
+								property->getName();
+						}
+						cout << "\n";
+					}
+				}
+
+				/**
+				 * Prints the keys the engine accepts as evidence. Evidence
+				 * with any other key is ignored.
+				 */
+				void printEvidenceKeys() {
+					cout << "\nAccepted evidence keys\n";
+					for (const string &key : *engine->getKeys()) {
+						cout << "   " << key << "\n";
+					}
+				}
 
 				/**
 				 * @copydoc ExampleBase::run
@@ -129,6 +204,10 @@ namespace FiftyoneDegrees {
 							localProperties->getByIndex(i));
 						cout << property->getName() << " - " << property->getDescription() << "\n";
 					}
+
+					printComponents();
+					printEvidenceKeys();
+					cout << "\n";
 
 					// On the free Lite data file, say what the Enterprise data
 					// file adds and where to ask for a copy.

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -62,16 +62,26 @@ typedef struct fileIteratorState_t {
 						 file */
 } fileIteratorState;
 
+/**
+ * State used to open the file for each handle in a pool.
+ */
+typedef struct file_pool_state_t {
+	const char *fileName; /* Full path to the file to open */
+	StatusCode status; /* SUCCESS, or why a handle could not be opened */
+} filePoolState;
+
 static void* createFileHandle(Pool *pool, void *state, Exception *exception) {
+	filePoolState *poolState = (filePoolState*)state;
 	FILE *fileHandle;
 	StatusCode status;
 	(void)pool; // Required by the pool's resource method signature.
 	(void)exception; // Not used when exceptions are disabled.
 	status = FileOpen(
-		(const char*)state,
+		poolState->fileName,
 		&fileHandle);
 	if (status != SUCCESS) {
 		EXCEPTION_SET(status)
+		poolState->status = status;
 		fileHandle = NULL;
 	}
 	return (void*)fileHandle;
@@ -1043,23 +1053,33 @@ fiftyoneDegreesStatusCode fiftyoneDegreesFilePoolInit(
 	uint16_t concurrency,
 	fiftyoneDegreesException *exception) {
 	StatusCode status = SUCCESS;
+	filePoolState state;
 	if (concurrency <= 0) {
 		return INVALID_COLLECTION_CONFIG;
 	}
 	if (concurrency > FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES) {
 		concurrency = FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES;
 	}
+	state.fileName = fileName;
+	state.status = SUCCESS;
 	if (PoolInit(
 			&filePool->pool,
 			concurrency,
-			(void*)fileName,
+			&state,
 			createFileHandle,
 			freeFileHandle,
 			exception) != NULL &&
-		EXCEPTION_OKAY) {
-		if (setLength(filePool, exception) == 0) {
+		EXCEPTION_OKAY &&
+		filePool->pool.stack != NULL &&
+		state.status == SUCCESS) {
+		if (setLength(filePool, exception) <= 0) {
 			status = FILE_FAILURE;
 		}
+	}
+	else if (state.status != SUCCESS) {
+		// The status is the only report of a file that did not open when
+		// exceptions are disabled.
+		status = state.status;
 	}
 	else if (EXCEPTION_FAILED) {
 #ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED

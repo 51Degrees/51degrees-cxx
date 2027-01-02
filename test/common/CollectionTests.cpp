@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -307,7 +307,9 @@ public:
 			&item,
 			exception), nullptr) << "Returned pointer should always be "
 			"null if out of range";
+#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED);
+#endif
 		EXPECT_EQ(item.data.ptr, nullptr) << "Item data pointer should be "
 			"null when an invalid index or offset is provided";
 		EXPECT_EQ(item.data.allocated, 0u) << "Item data allocation should be "

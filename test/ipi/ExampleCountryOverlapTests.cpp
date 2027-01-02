@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -62,6 +62,8 @@ static const int testFirstChunk = 256;
 class ExampleTestCountryOverlap : public ExampleIpIntelligenceTest {
 public:
     void run(fiftyoneDegreesConfigIpi config) {
+        SKIP_WITHOUT_DATA_FILE();
+
         // Capture stdout for the test.
         testing::internal::CaptureStdout();
 
@@ -170,6 +172,7 @@ TEST_F(ExampleTestCountryOverlap, UnwritableOutputFails) {
     if (fiftyoneDegreesCollectionGetIsMemoryOnly() == true) {
         GTEST_SKIP() << "Requires a file based configuration.";
     }
+    SKIP_WITHOUT_DATA_FILE();
     testing::internal::CaptureStdout();
     const int result = fiftyoneDegreesIpiCountryOverlap(
         dataFilePath.c_str(),

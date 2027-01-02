@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -81,7 +81,27 @@ EngineIpIntelligenceTests::~EngineIpIntelligenceTests() {
 EngineBase* EngineIpIntelligenceTests::getEngine() { return (EngineBase*)engine; }
 
 void EngineIpIntelligenceTests::SetUp() {
+	string names;
+	bool found = false;
+	for (int i = 0; i < fileNamesLength && found == false; i++) {
+		names += (i == 0 ? "'" : " or '") + string(fileNames[i]) + "'";
+		found = GetFilePath(directory, fileNames[i]).empty() == false;
+	}
+	if (found == false) {
+		SKIP_NO_DATA_FILE() << "The file " << names << " was not found in '" <<
+			directory << "'. Run data/get-data-files.sh or .ps1 to download "
+			"the Lite file.";
+	}
 	EngineTests::SetUp();
+}
+
+bool EngineIpIntelligenceTests::isStopped() {
+#ifdef GTEST_SKIP_
+	if (IsSkipped()) {
+		return true;
+	}
+#endif
+	return HasFatalFailure();
 }
 
 void EngineIpIntelligenceTests::TearDown() {

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -119,6 +119,7 @@ TEST_F(EngineIpiInitTests, Garbage_Memory_FreesCopy) {
  * in the exception, and so reports as the status.
  */
 TEST_F(EngineIpiInitTests, ComponentMissing_Memory_FreesCopy) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	TestMemory memory = emptyDataSet();
 	setCollection(
 		memory,

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -19,6 +19,20 @@
  * in the end user terms of the application under an appropriate heading,
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
+
+/**
+@example IpIntelligence/MemIpi.c
+Memory usage example of using 51Degrees IP intelligence.
+
+The example shows how to measure the peak memory IP intelligence uses while
+several threads process the IP addresses in an evidence file.
+
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/ipi/C/IpIntelligence/MemIpi.c).
+
+@include{doc} example-require-datafile-ipi.txt
+
+@include{doc} example-how-to-run-ipi.txt
+*/
 
 #include <stdlib.h>
 #include <string.h>
@@ -439,9 +453,9 @@ int main(int argc, char* argv[]) {
 	printf("\t#                  the peak memory usage.                   #\n");
 	printf("\t#                                                           #\n");
 	printf("\t# Command line arguments should be a IP Intelligence format #\n");
-	printf("\t#data file and a CSV file containing a list of IP Addresses.#\n");
-	printf("\t#      A test file of 1 million can be downloaded from      #\n");
-	printf("\t#            http://51degrees.com/million.zip               #\n");
+	printf("\t#  data file and a YAML evidence file holding IP Addresses. #\n");
+	printf("\t#  Without them the free data file and evidence.yml, in the #\n");
+	printf("\t#           data/ip-intelligence folder, are used.          #\n");
 	printf("\t#                                                           #\n");
 	printf("\t#############################################################\n");
 

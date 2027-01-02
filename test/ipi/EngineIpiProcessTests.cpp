@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -46,6 +46,7 @@ class EngineIpiProcessTests : public Base {};
 
 // With no memory for the results the caller gets an exception, not a crash.
 TEST_F(EngineIpiProcessTests, noMemoryForResultsThrows) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const std::string path = GetFilePath(_dataFolderName, processAsnFileName);
 	if (path.empty()) {
 		GTEST_SKIP() << "The file '" << processAsnFileName << "' was not found.";

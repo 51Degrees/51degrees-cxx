@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -628,7 +628,8 @@ uint32_t fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffs
 				profileOffsets->elementSize < sizeof(ProfileOffset) ?
 					CollectionKeyType_Integer :
 					CollectionKeyType_ProfileOffset;
-			for (i = 0; i < profileOffsetsCount; i++) {
+			// Stops at the first error.
+			for (i = 0; i < profileOffsetsCount && EXCEPTION_OKAY; i++) {
 				const CollectionKey rawOffsetKey = {
 					{ i },
 					rawOffsetKeyType,
@@ -673,6 +674,9 @@ uint32_t fiftyoneDegreesProfileIterateProfilesForPropertyWithTypeAndValueAndOffs
 				}
 			}
 		}
+	}
+	if (property != NULL) {
+		// Released once, here.
 		COLLECTION_RELEASE(properties, &propertyItem);
 	}
 	return count;

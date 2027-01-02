@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -74,6 +74,27 @@ fiftyoneDegreesResultsIpiFromIpAddressString(
 	exception);
 ```
 
+An IP address can also be given as evidence, which is how an address that
+comes with a web request is given. Each item of evidence has a key, made of a
+prefix and a name, such as `query.client-ip` for an address being asked about,
+or `server.client-ip` for the address a request came from. When both are given
+the query one is used. The evidence holds pointers to the strings, so they must
+last until it is freed.
+```
+fiftyoneDegreesEvidenceKeyValuePairArray *evidence =
+	fiftyoneDegreesEvidenceCreate(1);
+fiftyoneDegreesEvidenceAddString(
+	evidence,
+	FIFTYONE_DEGREES_EVIDENCE_QUERY,
+	"client-ip",
+	ipv4Address);
+fiftyoneDegreesResultsIpiFromEvidence(
+	results,
+	evidence,
+	exception);
+fiftyoneDegreesEvidenceFree(evidence);
+```
+
 5. Extract the value of a property as a string from the results.
 ```
 fiftyoneDegreesResultsIpiGetValuesString(
@@ -95,41 +116,36 @@ fiftyoneDegreesResultsIpiFree(results);
 fiftyoneDegreesResourceManagerFree(&manager);
 ```
 
-Expected output:
+Expected output with the free data file:
 ```
 ...
 Ipv4 Address: 185.28.167.77
-IpRangeStart: "185.28.167.0":1
-IpRangeEnd: "185.28.167.127":1
-AccuracyRadiusMin: "147033":1
-RegisteredCountry: "GB":1
-RegisteredName: "CUSTOMERS-Subnet9":1
-Longitude: "5.789971617786187":1
-Latitude: "43.828547013763846":1
-Areas: "POLYGON((6.839197973570971 43.240760521256142,6.800744651631215 43.227027191991944,6.762291329691458 43.21878719
-4433425,6.718344676046022 43.216040528580585,6.679891354106266 43.218787194433425,6.635944700460829 43.227027191991944,6
-.602984710226752 43.240760521256142,5.619678334910123 43.682973723563343,5.586718344676046 43.702200384533221,5.55925168
-6147649 43.726920377208778,5.53727835932493 43.754387035737174,5.520798364207892 43.784600360118411,5.515305032502212 43
-.814813684499647,5.520798364207892 43.847773674733723,5.531785027619251 43.877986999114967,5.54826502273629 43.908200323
-496203,5.575731681264687 43.93292031617176,5.614185003204444 43.952146977141638,5.630664998321482 43.963133640552996,5.6
-526383251442 43.974120303964355,5.691091647083956 43.987853633228553,5.735038300729393 43.998840296639912,5.784478286080
-508 44.001586962492752,7.234717856379895 43.990600299081393,7.27866451002533 43.987853633228553,7.328104495376445 43.976
-866969817195,7.366557817316203 43.957640308847317,7.525864436780908 43.867000335703601,7.558824427014985 43.845027008880
-884,7.586291085543382 43.817560350352487,7.60277108066042 43.787347025971251,7.61375774407178 43.754387035737174,7.61375
-774407178 43.724173711355938,7.60277108066042 43.691213721121862,7.586291085543382 43.661000396740626,7.558824427014985
-43.633533738212229,7.49839777825251 43.584093752861108,7.459944456312754 43.556627094332711,6.938077944273202 43.2874538
-40754416,6.927091280861843 43.281960509048737,6.839197973570971 43.240760521256142,6.839197973570971 43.240760521256142)
-)":1
 
-Ipv6 Address: fdaa:bbcc:ddee:0:995f:d63a:f2a1:f189
-IpRangeStart: "fc00:0000:0000:0000:0000:0000:0000:0000":1
-IpRangeEnd: "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff":1
-AccuracyRadiusMin: "-1":1
-RegisteredCountry: "Unknown":1
-RegisteredName: "IANA-V6-ULA":1
-Longitude: "0":1
-Latitude: "0.00274666585284":1
-Areas: "POLYGON EMPTY":1
+- IpRangeStart: needs the Enterprise data file
+- IpRangeEnd: needs the Enterprise data file
+- AccuracyRadiusMin: needs the Enterprise data file
+- RegisteredCountry: "GB":1
+- RegisteredName: "CUSTOMERS-Subnet9":1
+- Longitude: needs the Enterprise data file
+- Latitude: needs the Enterprise data file
+- Areas: needs the Enterprise data file
+
+(Results using ResultsIpiGetValuesCollection):
+- [RegisteredCountry] (string) <x1> GB
+- [RegisteredName] (string) <x1> CUSTOMERS-Subnet9
+
+...
+
+Evidence: query.client-ip = 185.28.167.77
+
+- IpRangeStart: needs the Enterprise data file
+- IpRangeEnd: needs the Enterprise data file
+- AccuracyRadiusMin: needs the Enterprise data file
+- RegisteredCountry: "GB":1
+- RegisteredName: "CUSTOMERS-Subnet9":1
+- Longitude: needs the Enterprise data file
+- Latitude: needs the Enterprise data file
+- Areas: needs the Enterprise data file
 ...
 ```
 
@@ -303,6 +319,39 @@ static void printPropertyValueFromResults2(ResultsIpi *results) {
 	}
 }
 
+/**
+ * Carries out a match for an IP address given as evidence, rather than
+ * straight to the lookup, and prints the results.
+ * @param results instance to populate
+ * @param ipAddress to add to the evidence
+ */
+static void matchEvidence(ResultsIpi *results, const char *ipAddress) {
+	EXCEPTION_CREATE;
+
+	// Create evidence with room for one item, and add the address to it. The
+	// prefix and the name make the key query.client-ip.
+	EvidenceKeyValuePairArray *evidence = EvidenceCreate(1);
+	if (evidence == NULL) {
+		printf("There was not enough memory for the evidence.\n");
+		return;
+	}
+	fiftyoneDegreesEvidenceAddString(
+		evidence,
+		FIFTYONE_DEGREES_EVIDENCE_QUERY,
+		"client-ip",
+		ipAddress);
+
+	printf("\nEvidence: query.client-ip = %s\n\n", ipAddress);
+	ResultsIpiFromEvidence(results, evidence, exception);
+	if (EXCEPTION_FAILED) {
+		printf("%s\n", ExceptionGetMessage(exception));
+	}
+	printPropertyValueFromResults(results);
+
+	// The results do not use the evidence once they are populated.
+	EvidenceFree(evidence);
+}
+
 void fiftyoneDegreesIpiGettingStarted(
 	const char* dataFilePath,
 	ConfigIpi* config) {
@@ -365,6 +414,10 @@ void fiftyoneDegreesIpiGettingStarted(
 	}
 	printPropertyValueFromResults(results);
 	printPropertyValueFromResults2(results);
+
+	// Carries out the match for the ipv4 address again, this time giving it as
+	// evidence, which finds the same values
+	matchEvidence(results, ipv4Address);
 
 	// Report the data file, and on a free one what the Enterprise data file
 	// adds and where to ask for a copy.

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -535,7 +535,11 @@ TEST_F(IpiDataFileDateTests, Engine_FromFile_MatchesTheLoadedEngine) {
 		EXPECT_EQ(loaded.getMonth(), fromFile.getMonth()) << _IpiFileNames[i];
 		EXPECT_EQ(loaded.getDay(), fromFile.getDay()) << _IpiFileNames[i];
 	}
-	EXPECT_LT(0, found) << "No data file was found.";
+	if (found == 0) {
+		GTEST_SKIP() << "No Enterprise or Lite data file was found in '" <<
+			_dataFolderName << "'. Run data/get-data-files.sh or .ps1 to "
+			"download the Lite file.";
+	}
 }
 
 /**

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -34,6 +34,8 @@ using namespace FiftyoneDegrees::Examples::Hash;
 @example Hash/StronglyTyped.cpp
 Strongly typed example of using 51Degrees device detection.
 
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/CPP/Hash/StronglyTyped.cpp).
+
 The example shows how to:
 
 1. Specify the name of the data file, properties the data set should be
@@ -41,7 +43,7 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.hash";
+string dataFilePath = "51Degrees-LiteV4.1.hash";
 string propertiesString = "ScreenPixelsWidth,HardwareModel,IsMobile,BrowserName";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
@@ -61,7 +63,7 @@ DeviceDetection::Hash::EngineHash *engine =
 		properties);
 ```
 
-3. Create a evidence instance and add a single HTTP User-Agent string to be
+3. Create an evidence instance and add a single HTTP User-Agent string to be
 processed.
 ```
 using namespace FiftyoneDegrees;
@@ -81,7 +83,9 @@ DeviceDetection::Hash::ResultsHash *results = engine->process(evidence);
 
 5. Extract the value of a property as a boolean from the results.
 ```
-Value<bool> value = results->getValueAsBool("IsMobile");
+using namespace FiftyoneDegrees;
+
+Common::Value<bool> value = results->getValueAsBool("IsMobile");
 if (value.hasValue()) {
     bool isMobile = *value;
 }
@@ -113,7 +117,7 @@ namespace FiftyoneDegrees {
 				StronglyTyped(
 					string dataFilePath, 
 					DeviceDetection::Hash::ConfigHash *config)
-					: ExampleBase(dataFilePath, config)
+					: ExampleBase(dataFilePath, config, FIFTYONE_DEGREES_EXAMPLE_FILE)
 				{};
 
 				/**

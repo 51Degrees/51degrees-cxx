@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -103,9 +103,11 @@ namespace FiftyoneDegrees {
 			public:
 				/**
 				 * @copydoc ExampleBase::ExampleBase(string)
+				 * Standard output is the response, so the data file in use is
+				 * reported to standard error.
 				 */
 				GettingStartedWeb(string dataFilePath)
-					: ExampleBase(dataFilePath) {
+					: ExampleBase(dataFilePath, FIFTYONE_DEGREES_EXAMPLE_FILE, stderr) {
 				};
 
 				/**

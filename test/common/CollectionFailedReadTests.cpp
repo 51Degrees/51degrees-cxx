@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -140,7 +140,7 @@ protected:
 		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED);
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_COLLECTION_FILE_READ_FAIL,
-			exception->status);
+			exceptionStatus(exception));
 		EXPECT_EQ(nullptr, item.data.ptr);
 		EXPECT_EQ(0U, item.data.allocated);
 		EXPECT_EQ(0U, item.data.used);
@@ -199,7 +199,9 @@ TEST_F(CollectionFailedReadTests, File_ReadVariable_DataHoldsNothing) {
 		exception));
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_COLLECTION_FILE_READ_FAIL,
-		exception->status);
+		exceptionStatusOr(
+			exception,
+			FIFTYONE_DEGREES_STATUS_COLLECTION_FILE_READ_FAIL));
 	EXPECT_EQ(nullptr, itemData.ptr) <<
 		"The data still points to the memory the failed read freed.";
 	EXPECT_EQ(0U, itemData.allocated) <<
@@ -233,6 +235,7 @@ TEST_F(CollectionFailedReadTests, File_ReadVariable_DataHoldsNothing) {
  * the LowMemory configuration does, and releases it.
  */
 TEST_F(CollectionFailedReadTests, File_GetAndRelease) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (fiftyoneDegreesCollectionGetIsMemoryOnly()) {
 		return;
 	}
@@ -247,6 +250,7 @@ TEST_F(CollectionFailedReadTests, File_GetAndRelease) {
  * releases it. The node the load failed on is used again for the next load.
  */
 TEST_F(CollectionFailedReadTests, Cache_GetAndRelease) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (fiftyoneDegreesCollectionGetIsMemoryOnly()) {
 		return;
 	}

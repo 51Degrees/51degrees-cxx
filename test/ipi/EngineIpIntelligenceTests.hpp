@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -128,7 +128,16 @@ public:
 		int fileNamesLength,
 		const char *evidenceFileName);
 	~EngineIpIntelligenceTests() override;
+	/**
+	 * Skips the test when none of its data files is present. A class that
+	 * sets up more after this checks isStopped first.
+	 */
 	void SetUp() override;
+	/**
+	 * True when the test has been skipped or has failed, so nothing more is
+	 * set up for it.
+	 */
+	static bool isStopped();
 	void TearDown() override;
 	void verifyValueMetaDataIpAddress();
 	void metaData();

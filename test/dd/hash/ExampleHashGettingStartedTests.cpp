@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -54,4 +54,42 @@ TEST_F(ExampleHashTestGettingStarted, LiteDataFile) {
 		GTEST_SKIP() << "The Lite data file is not present.";
 	}
 	run(fiftyoneDegreesHashInMemoryConfig);
+}
+
+// Runs the data file report with a file published the number of days ago.
+static std::string reportDataFileAged(int days, const char *example) {
+	const time_t published = time(NULL) - (time_t)days * 24 * 60 * 60;
+	struct tm local;
+#ifdef _MSC_VER
+	localtime_s(&local, &published);
+#else
+	localtime_r(&published, &local);
+#endif
+	const fiftyoneDegreesDate date = {
+		(int16_t)(local.tm_year + 1900),
+		(::byte)(local.tm_mon + 1),
+		(::byte)local.tm_mday };
+	testing::internal::CaptureStdout();
+	fiftyoneDegreesExampleReportDataFile(
+		stdout, "Lite", date, "data.file", example);
+	return testing::internal::GetCapturedStdout();
+}
+
+// A data file is reported as old once it is more than 28 days old. The link to
+// the contact page names the example, and is left out when there is no name.
+TEST(ExampleHashDataFileReport, AgeWarning) {
+	const std::string recent = reportDataFileAged(27, "example.c");
+	EXPECT_NE(std::string::npos, recent.find(
+		"Using a Lite data file created ")) << recent;
+	EXPECT_NE(std::string::npos, recent.find(
+		" from location data.file\n")) << recent;
+	EXPECT_EQ(std::string::npos, recent.find("days old")) << recent;
+	const std::string old = reportDataFileAged(30, "example.c");
+	EXPECT_NE(std::string::npos, old.find("more than 28 days old")) << old;
+	EXPECT_NE(std::string::npos, old.find(
+		"utm_content=example.c&utm_term=data-file-age-warning")) << old;
+	const std::string unnamed = reportDataFileAged(30, NULL);
+	EXPECT_NE(std::string::npos, unnamed.find(
+		"more than 28 days old")) << unnamed;
+	EXPECT_EQ(std::string::npos, unnamed.find("https://")) << unnamed;
 }

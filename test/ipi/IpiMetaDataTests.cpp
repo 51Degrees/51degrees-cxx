@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -142,6 +142,7 @@ static string ipiMetaDataTake(
 	char *text,
 	const char *buffer,
 	fiftyoneDegreesException *exception) {
+	(void)exception;
 	EXPECT_TRUE(text == nullptr || EXCEPTION_OKAY);
 	string result = text == nullptr ? string("<null>") : string(text);
 	if (text != nullptr && text != buffer) {
@@ -873,6 +874,7 @@ TEST_F(IpiMetaDataTests, ComponentsAndProfilesOfEachDataFile) {
  * not have, gives no answer rather than one of another property.
  */
 TEST_F(IpiMetaDataTests, NoPropertyPastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openIpiMetaData(path, nullptr);
 		IpiMetaDataDataSet scope(manager.get());
@@ -932,6 +934,7 @@ TEST_F(IpiMetaDataTests, NoPropertyPastTheEnd) {
  * no answer rather than another value.
  */
 TEST_F(IpiMetaDataTests, NoValuePastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openIpiMetaData(path, nullptr);
 		IpiMetaDataDataSet scope(manager.get());
@@ -972,6 +975,7 @@ TEST_F(IpiMetaDataTests, NoValuePastTheEnd) {
  * has, gives no answer rather than another component or profile.
  */
 TEST_F(IpiMetaDataTests, NoComponentPastTheEnd) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	eachDataFile([](const string &path) {
 		const auto manager = openIpiMetaData(path, nullptr);
 		IpiMetaDataDataSet scope(manager.get());
@@ -1379,6 +1383,7 @@ TEST_F(IpiMetaDataTests, NullArgumentThrows) {
  * runtime_error, and they are given once the cache has room again.
  */
 TEST_F(IpiMetaDataTests, ValuesForProfileFromAFullCache) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const uint32_t capacity = 4;
 	eachDataFile([capacity](const string &path) {
 		const auto manager = openIpiMetaData(path, nullptr, capacity);

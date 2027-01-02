@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -30,6 +30,7 @@ public:
 		if (config.b.allInMemory == false && config.profiles.loaded == false) {
 			useLiteDataFileWithAsan();
 		}
+		SKIP_WITHOUT_DATA_FILE();
 
 		// Capture stdout for the test.
 		testing::internal::CaptureStdout();
@@ -98,9 +99,7 @@ static std::vector<uint32_t> countProfilesForEachCountry(
  * needed finds the same profiles for each value as one held in memory.
  */
 TEST_F(ExampleTestFindProfiles, LowMemoryFindsTheSameProfilesAsInMemory) {
-	if (dataFilePath.empty()) {
-		GTEST_SKIP() << "The data file is not present.";
-	}
+	SKIP_WITHOUT_DATA_FILE();
 	if (fiftyoneDegreesCollectionGetIsMemoryOnly()) {
 		GTEST_SKIP() << "Reading from a file is not built.";
 	}

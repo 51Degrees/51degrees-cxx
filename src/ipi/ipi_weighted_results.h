@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -128,9 +128,7 @@ typedef struct fiftyone_degrees_weighted_values_collection_t {
  *
  * When no properties were named, the first read of a property of a component
  * walks the component's graph for the results. If the walk fails the exception
- * is set, and the component is not walked again until the results are next
- * populated, so later reads of its properties read as if it had no profile for
- * the address.
+ * is set, and the next read of a property of the component walks it again.
  * @param results Pointer to the IP Intelligence results
  * @param requiredPropertyIndexes Array of required property indexes to extract,
  * each the index of a property in the names given when the data set was

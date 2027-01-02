@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -220,14 +220,13 @@ namespace FiftyoneDegrees {
 			virtual Date getUpdateAvailableTime() const = 0;
 
 			/**
-			 * Get the name of the data set being used e.g. Pattern or Hash.
-			 * @return product name
+			 * Get the tier of the data set being used e.g. Lite or Enterprise.
+			 * @return the tier, which is the product in the data file's header
 			 */
 			virtual string getProduct() const = 0;
 
 			/**
-			 * Get the tier of the data set being used e.g. Premium or
-			 * Enterprise.
+			 * Get the type of the data set being used e.g. HashV41 or IPIV41.
 			 * @return data set type
 			 */
 			virtual string getType() const = 0;

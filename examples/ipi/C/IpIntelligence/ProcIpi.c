@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -19,6 +19,20 @@
  * in the end user terms of the application under an appropriate heading,
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
+
+/**
+@example IpIntelligence/ProcIpi.c
+Command line example of using 51Degrees IP intelligence.
+
+The example reads IP addresses from standard input, one on each line, and writes
+the properties of each to standard output.
+
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/ipi/C/IpIntelligence/ProcIpi.c).
+
+@include{doc} example-require-datafile-ipi.txt
+
+@include{doc} example-how-to-run-ipi.txt
+*/
 
 #include <stdio.h>
 #include <stdlib.h>

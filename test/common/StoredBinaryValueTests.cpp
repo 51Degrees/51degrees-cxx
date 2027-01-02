@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -1284,6 +1284,7 @@ TEST_F(StoredBinaryValues, StoredBinaryValue_Get_Byte_FromFileCache) {
 }
 
 TEST_F(StoredBinaryValues, StoredBinaryValue_Get_Object_FromFileCache) {
+    SKIP_WITHOUT_EXCEPTIONS();
     EXCEPTION_CREATE;
     ItemBox item;
     const StoredBinaryValue * const value = StoredBinaryValueGet(
@@ -1293,7 +1294,7 @@ TEST_F(StoredBinaryValues, StoredBinaryValue_Get_Object_FromFileCache) {
         *item,
         exception);
     ASSERT_FALSE(EXCEPTION_OKAY);
-    ASSERT_EQ(UNSUPPORTED_STORED_VALUE_TYPE, exception->status);
+    ASSERT_EQ(UNSUPPORTED_STORED_VALUE_TYPE, exceptionStatus(exception));
     ASSERT_FALSE(value);
 }
 
@@ -1513,6 +1514,7 @@ TEST_F(StoredBinaryValues, StoredBinaryValue_Get_Byte_FromFileNoCache) {
 }
 
 TEST_F(StoredBinaryValues, StoredBinaryValue_Get_Object_FromFileNoCache) {
+    SKIP_WITHOUT_EXCEPTIONS();
     EXCEPTION_CREATE;
     ItemBox item;
     const StoredBinaryValue * const value = StoredBinaryValueGet(
@@ -1522,7 +1524,7 @@ TEST_F(StoredBinaryValues, StoredBinaryValue_Get_Object_FromFileNoCache) {
         *item,
         exception);
     ASSERT_FALSE(EXCEPTION_OKAY);
-    ASSERT_EQ(UNSUPPORTED_STORED_VALUE_TYPE, exception->status);
+    ASSERT_EQ(UNSUPPORTED_STORED_VALUE_TYPE, exceptionStatus(exception));
     ASSERT_FALSE(value);
 }
 
@@ -2418,6 +2420,7 @@ TEST_F(StoredBinaryValues, StoredBinaryValue_ToText_LongArea) {
 }
 
 TEST_F(StoredBinaryValues, StoredBinaryValue_ToText_NoValue) {
+    SKIP_WITHOUT_EXCEPTIONS();
     EXCEPTION_CREATE;
     char buffer[REASONABLE_WKT_STRING_LENGTH];
     EXPECT_EQ(nullptr, StoredBinaryValueToText(
@@ -2742,6 +2745,7 @@ TEST_F(StoredBinaryValueDefaults, ValueGetDefaultIndex_WithNoPropertyTypes) {
 }
 
 TEST_F(StoredBinaryValueDefaults, ValueGetText_EmptyWhenNotWritable) {
+    SKIP_WITHOUT_EXCEPTIONS();
     // A string read as the IP address that property 4 is stored as has a
     // length no IP address has, so it is read but cannot be written.
     const Value unwritable = {

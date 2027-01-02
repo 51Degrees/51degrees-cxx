@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -231,7 +231,7 @@ protected:
 			&properties,
 			fileName,
 			exception);
-		*status = exception->status;
+		*status = exceptionStatus(exception);
 		return size;
 	}
 
@@ -323,7 +323,10 @@ private:
 		fiftyoneDegreesException* exception,
 		fiftyoneDegreesResourceManager* manager,
 		Use use) {
-		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+		const fiftyoneDegreesStatusCode expected =
+			status == FIFTYONE_DEGREES_STATUS_SUCCESS ?
+				FIFTYONE_DEGREES_STATUS_NOT_SET : status;
+		EXPECT_EQ(expected, exceptionStatusOr(exception, expected));
 		if (status == FIFTYONE_DEGREES_STATUS_SUCCESS &&
 			FIFTYONE_DEGREES_EXCEPTION_OKAY) {
 			use(manager);
@@ -444,6 +447,7 @@ TEST_F(DataFileHeaderTests, Version45WithInvalidShift_ReturnsIncorrectVersion) {
  * refuses leaves nothing behind that changes the size of the next one.
  */
 TEST_F(DataFileHeaderTests, SizeManagerFromFile_UnchangedCopy_IsAccepted) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	ASSERT_NO_FATAL_FAILURE(writeTempFile());
 	expectSizeStatus(FIFTYONE_DEGREES_STATUS_NOT_SET, tempFilePath.c_str());
 
@@ -469,6 +473,7 @@ TEST_F(DataFileHeaderTests, SizeManagerFromFile_UnchangedCopy_IsAccepted) {
  * Test that the size method reports a file that is not there.
  */
 TEST_F(DataFileHeaderTests, SizeManagerFromFile_MissingFile_ReportsStatus) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	expectSizeStatus(
 		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
 		"51Degrees-NoSuchFile.ipi");
@@ -478,6 +483,7 @@ TEST_F(DataFileHeaderTests, SizeManagerFromFile_MissingFile_ReportsStatus) {
  * Test that the size method reports a shift the header cannot declare.
  */
 TEST_F(DataFileHeaderTests, SizeManagerFromFile_ShiftAboveLimit_ReportsStatus) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	setHeaderField(shiftPosition, 9);
 	ASSERT_NO_FATAL_FAILURE(writeTempFile());
 	expectSizeStatus(invalidShiftStatus, tempFilePath.c_str());
@@ -487,6 +493,7 @@ TEST_F(DataFileHeaderTests, SizeManagerFromFile_ShiftAboveLimit_ReportsStatus) {
  * Test that the size method reports a version it does not read.
  */
 TEST_F(DataFileHeaderTests, SizeManagerFromFile_Version45_ReportsStatus) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	setHeaderField(versionMinorPosition, 5);
 	setHeaderField(shiftPosition, 0);
 	ASSERT_NO_FATAL_FAILURE(writeTempFile());
@@ -499,6 +506,7 @@ TEST_F(DataFileHeaderTests, SizeManagerFromFile_Version45_ReportsStatus) {
  * Test that the size method reports a file too short to hold a header.
  */
 TEST_F(DataFileHeaderTests, SizeManagerFromFile_NoFullHeader_ReportsStatus) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	data.resize(16);
 	ASSERT_NO_FATAL_FAILURE(writeTempFile());
 	expectSizeStatus(FIFTYONE_DEGREES_STATUS_CORRUPT_DATA, tempFilePath.c_str());
@@ -510,6 +518,7 @@ TEST_F(DataFileHeaderTests, SizeManagerFromFile_NoFullHeader_ReportsStatus) {
  * needs some status to be reported, and the data to be freed on that exit.
  */
 TEST_F(DataFileHeaderTests, SizeManagerFromFile_CutShort_ReportsStatus) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	data.resize(4096);
 	ASSERT_NO_FATAL_FAILURE(writeTempFile());
 	checkSizeStatus(
@@ -525,6 +534,7 @@ TEST_F(DataFileHeaderTests, SizeManagerFromFile_CutShort_ReportsStatus) {
  * have, which fails only once the whole file has been read.
  */
 TEST_F(DataFileHeaderTests, SizeManagerFromFile_NoSuchProperty_ReportsStatus) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	ASSERT_NO_FATAL_FAILURE(writeTempFile());
 	expectSizeStatus(
 		FIFTYONE_DEGREES_STATUS_REQ_PROP_NOT_PRESENT,
@@ -546,13 +556,13 @@ TEST_F(DataFileHeaderTests, SizeManagerFromFile_NullConfig_SameAsBalanced) {
 		&properties,
 		tempFilePath.c_str(),
 		exception);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 	const size_t balanced = fiftyoneDegreesIpiSizeManagerFromFile(
 		&fiftyoneDegreesIpiBalancedConfig,
 		&properties,
 		tempFilePath.c_str(),
 		exception);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 	EXPECT_GT(size, (size_t)0);
 	EXPECT_EQ(balanced, size);
 }
@@ -571,14 +581,14 @@ TEST_F(DataFileHeaderTests, SizeManagerFromMemory_NullConfig_SameAsBalanced) {
 		data.data(),
 		(fiftyoneDegreesFileOffset)data.size(),
 		exception);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 	const size_t balanced = fiftyoneDegreesIpiSizeManagerFromMemory(
 		&fiftyoneDegreesIpiBalancedConfig,
 		&properties,
 		data.data(),
 		(fiftyoneDegreesFileOffset)data.size(),
 		exception);
-	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+	EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 	EXPECT_GT(size, (size_t)0);
 	EXPECT_EQ(balanced, size);
 }
@@ -598,7 +608,7 @@ TEST_F(DataFileHeaderTests, SizeManagerFromFile_OtherThreadNotCounted) {
 			&properties,
 			tempFilePath.c_str(),
 			exception);
-		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 		return size;
 	});
 }
@@ -618,7 +628,7 @@ TEST_F(DataFileHeaderTests, SizeManagerFromMemory_OtherThreadNotCounted) {
 			data.data(),
 			(fiftyoneDegreesFileOffset)data.size(),
 			exception);
-		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exception->status);
+		EXPECT_EQ(FIFTYONE_DEGREES_STATUS_NOT_SET, exceptionStatus(exception));
 		return size;
 	});
 }

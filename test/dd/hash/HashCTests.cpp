@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -799,6 +799,7 @@ TEST_F(HashCTests, InitFromFile_NoMemoryForHandle) {
  * status correctly if an error occurred during the sizing.
  */
 TEST_F(HashCTests, HashSizeManagerFromFileException) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	// fiftyoneDegreesHashSizeManagerFromFile use memory tracking to size the
 	// memory space that will be allocated. This would cause the memory
 	// check for this test to fail due to tracked memory allocated in SetUp
@@ -912,6 +913,7 @@ TEST_F(HashCTests, BalancedPresetsHoldThePropertiesInMemory) {
  * an approriate error is set, and there is no segfault.
  */
 TEST_F(HashCTests, HashResultsGetValuesNoPropertyIndex) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	ResultsHash* results = ResultsHashCreate(&manager, 0);
 
 	EXCEPTION_CREATE;
@@ -936,6 +938,7 @@ TEST_F(HashCTests, HashResultsGetValuesNoPropertyIndex) {
  * an approriate error is set, and there is no segfault.
  */
 TEST_F(HashCTests, HashResultsGetValuesOutOfRangePropertyIndex) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	ResultsHash* results = ResultsHashCreate(&manager, 0);
 	DataSetHash* dataSet = (DataSetHash*)DataSetGet(&manager);
 
@@ -971,6 +974,7 @@ static void* getFail(
 	(void)collection;
 	(void)key;
 	(void)item;
+	(void)exception;
 	EXCEPTION_SET(CORRUPT_DATA);
 	return nullptr;
 }
@@ -980,6 +984,7 @@ static void* getFail(
  * an approriate error is set, and there is no segfault.
  */
 TEST_F(HashCTests, HashResultsGetValuesNoProfileValues) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	ResultsHash* results = ResultsHashCreate(&manager, 0);
 
 	EXCEPTION_CREATE;
@@ -1280,6 +1285,25 @@ protected:
 		return names;
 	}
 
+	/*
+	 * The names of the properties that a script measures in the browser, such
+	 * as the width of the screen, and sends back as evidence.
+	 */
+	vector<string> getMeasuredNames() {
+		vector<string> names;
+		DataSetHash* dataSet = (DataSetHash*)DataSetGet(&manager);
+		for (const string& name : getOverridableNamesNotEmptied()) {
+			const string script = name + "JavaScript";
+			if (PropertiesGetRequiredPropertyIndexFromName(
+				dataSet->b.b.available,
+				script.c_str()) >= 0) {
+				names.push_back(name);
+			}
+		}
+		DataSetHashRelease(dataSet);
+		return names;
+	}
+
 	string dataFilePath;
 	PropertiesRequired properties = PropertiesDefault;
 	ConfigHash configHash = HashDefaultConfig;
@@ -1384,7 +1408,7 @@ TEST_F(HashCOverridesTests, EveryJavaScriptPropertyCanBeOverridden) {
  */
 TEST_F(HashCOverridesTests, EveryValueTheEvidenceCarriesIsApplied) {
 	EXCEPTION_CREATE;
-	vector<string> names = getOverridableNamesNotEmptied();
+	vector<string> names = getMeasuredNames();
 	if (names.empty()) {
 		GTEST_SKIP() << "The data file offers no properties that evidence can "
 			"override without the engine emptying them again, so there is "
@@ -1638,7 +1662,6 @@ TEST_F(HashDeviceIdPropertyTests, DeviceIdWithStoredPropertySurvivesReload) {
  * properties - the caller asked for one thing and must not be given others.
  */
 TEST_F(HashDeviceIdPropertyTests, DeviceIdAddsNoAvailableProperties) {
-	EXCEPTION_CREATE;
 	ResourceManager deviceIdManager;
 	PropertiesRequired required = PropertiesDefault;
 	required.string = "DeviceId";
@@ -2042,6 +2065,7 @@ TEST_F(HashSpecialEvidencePrecedenceTests, LongQueryGhevLeavesTheCookie) {
 // The same for a query value that can only be read in part. It's used if no
 // other value can be read whole, and nothing of the other is used with it.
 TEST_F(HashSpecialEvidencePrecedenceTests, PartQuerySuaLeavesTheCookie) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	const Item query = {
 		FIFTYONE_DEGREES_EVIDENCE_QUERY,
 		"51D_StructuredUserAgent",

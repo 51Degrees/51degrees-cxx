@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -43,6 +43,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <thread>
@@ -285,7 +286,7 @@ std::string readAt(
 		buffer.size(),
 		separator,
 		exception);
-	return std::to_string((int)exception->status) + " " +
+	return std::to_string((int)exceptionStatus(exception)) + " " +
 		std::string(buffer.data());
 }
 
@@ -590,6 +591,21 @@ protected:
 		std::filesystem::resize_file(copyPath, cut);
 	}
 
+	/**
+	 * Puts back the bytes #initWithGraphsCut took off the end of the copy, so
+	 * that every read of a graph succeeds again.
+	 */
+	void restoreGraphs() {
+		const std::streamoff cut =
+			(std::streamoff)std::filesystem::file_size(copyPath);
+		std::ifstream from(dataFilePath, std::ios::binary);
+		std::ofstream to(copyPath, std::ios::binary | std::ios::app);
+		from.seekg(cut);
+		to << from.rdbuf();
+		ASSERT_TRUE(from.good() && to.good()) <<
+			"The copy of the data file was not put back.";
+	}
+
 	/** Removes the copy of the data file, if one was made. */
 	void removeCopy() {
 		if (copyPath.empty() == false) {
@@ -605,8 +621,7 @@ protected:
 	 * that could not be copied, the status of the override values, or every
 	 * answer must be the one given with no allocation failing. Nothing may
 	 * crash, and nothing may be left allocated. Once a failure is reported
-	 * the results are freed, as a component whose walk failed reads as
-	 * having no profile.
+	 * the results are freed.
 	 */
 	void expectEveryAllocationFailureReported(
 		fiftyoneDegreesPropertiesRequired properties) {
@@ -1036,6 +1051,8 @@ TEST_F(HashFirstReadRuleTests, Named_PopulatingAllocatesNothing) {
  * results, which reports it as before first reads.
  */
 TEST_F(HashFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}
@@ -1055,11 +1072,13 @@ TEST_F(HashFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
 }
 
 /**
- * With no properties named, populating the results reads no graph, the first
- * read of a property reports the failed graph read, and the component is not
- * walked again for the results, so later reads find no profile.
+ * With no properties named, populating the results reads no graph. Every read
+ * of a property whose graph cannot be read reports it, not only the first,
+ * and the graph is walked once it can be read.
  */
-TEST_F(HashFirstReadRuleTests, NoneNamed_GraphCannotBeRead_FirstReadReportsIt) {
+TEST_F(HashFirstReadRuleTests, NoneNamed_GraphCannotBeRead_EveryReadReportsIt) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}
@@ -1078,20 +1097,37 @@ TEST_F(HashFirstReadRuleTests, NoneNamed_GraphCannotBeRead_FirstReadReportsIt) {
 	fiftyoneDegreesResultsHashGetValues(results, position, exception);
 	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) <<
 		"The first read did not report the failed graph read.";
-	FIFTYONE_DEGREES_EXCEPTION_CLEAR;
-	EXPECT_FALSE(fiftyoneDegreesResultsHashGetHasValues(
-		results,
-		position,
-		exception)) << "A later read did not read as if there were no profile.";
-	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY) <<
-		"A later read walked the graph again.";
-	EXPECT_EQ(
-		FIFTYONE_DEGREES_RESULTS_NO_VALUE_REASON_NULL_PROFILE,
-		fiftyoneDegreesResultsHashGetNoValueReason(
+
+	// Every later read of the component needs the same graph.
+	const fiftyoneDegreesPropertiesAvailable* available =
+		dataSetOf(results)->b.b.available;
+	for (int i = 0; i < positionCount(results); i++) {
+		if (available->items[i].componentIndex !=
+			available->items[position].componentIndex) {
+			continue;
+		}
+		const char* name =
+			FIFTYONE_DEGREES_STRING(available->items[i].name.data.ptr);
+		FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+		EXPECT_FALSE(fiftyoneDegreesResultsHashGetHasValues(
 			results,
-			position,
-			exception));
-	EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_OKAY);
+			i,
+			exception)) << name;
+		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) << name <<
+			" read as having no value, and not as a failed graph read.";
+		FIFTYONE_DEGREES_EXCEPTION_CLEAR;
+		readAt(results, i, exception);
+		EXPECT_TRUE(FIFTYONE_DEGREES_EXCEPTION_FAILED) << name <<
+			" was read without its graph.";
+	}
+
+	// Once the graphs can be read, the same results answer as new ones do.
+	ASSERT_NO_FATAL_FAILURE(restoreGraphs());
+	const std::vector<std::string> values = describeAll(results);
+	fiftyoneDegreesResultsHashFree(results);
+	results = fiftyoneDegreesResultsHashCreate(&m.manager, 0, 0);
+	populate(results, userAgent(iPhoneUserAgent));
+	EXPECT_EQ(describeAll(results), values);
 	fiftyoneDegreesResultsHashFree(results);
 	m.release();
 	removeCopy();
@@ -1115,6 +1151,7 @@ TEST_F(HashFirstReadRuleTests, Named_EveryAllocationFails_IsReported) {
  * the evidence and the first reads walk the graphs.
  */
 TEST_F(HashFirstReadRuleTests, NoneNamed_EveryAllocationFails_IsReported) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	if (dataFilePath.empty()) {
 		GTEST_SKIP() << "The set up did not finish.";
 	}

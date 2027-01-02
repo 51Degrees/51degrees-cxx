@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -26,6 +26,8 @@
 class ExampleTestReloadFromMemory : public ExampleIpIntelligenceTest {
 public:
     void run(fiftyoneDegreesConfigIpi config) {
+        SKIP_WITHOUT_DATA_FILE();
+
         // Capture stdout for the test.
         testing::internal::CaptureStdout();
 
@@ -54,4 +56,12 @@ TEST_F(ExampleTestReloadFromMemory, AsnDataFile) {
     }
     requiredProperties = "RegisteredName,AsnName";
     run(fiftyoneDegreesIpiInMemoryConfig);
+}
+
+// The hash code of a property is that of the text of its values.
+TEST_F(ExampleTestReloadFromMemory, HashCodeOfValues) {
+    if (dataFilePath.empty()) {
+        GTEST_SKIP() << "No data file is present.";
+    }
+    expectHashOfValueText(getHashCode, generateHash);
 }

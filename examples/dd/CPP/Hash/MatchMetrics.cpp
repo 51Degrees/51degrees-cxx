@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -24,6 +24,7 @@
 // which requires to be included before 'malloc.h'.
 #include "../../C/Hash/ExampleBase.h"
 #include "ExampleBase.hpp"
+#include <chrono>
 
 /**
  * This example's source file, which every link it prints names as its
@@ -37,6 +38,14 @@ using namespace FiftyoneDegrees::Examples::Hash;
 @example Hash/MatchMetrics.cpp
 Getting started example of using 51Degrees device detection.
 
+The example also shows that asking for fewer properties can make detection
+faster. Each property belongs to a component, such as the hardware or the
+browser, and only the components of the required properties are matched. So when
+the properties asked for all belong to one component the detection needs fewer
+iterations, and less time, than when they belong to several.
+
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/CPP/Hash/MatchMetrics.cpp).
+
 The example shows how to:
 
 1. Specify the name of the data file, properties the data set should be
@@ -44,12 +53,12 @@ initialised with, and the configuration.
 ```
 using namespace FiftyoneDegrees;
 
-string fileName = "51Degrees-V4.1.hash";
+string dataFilePath = "51Degrees-LiteV4.1.hash";
 string propertiesString = "ScreenPixelsWidth,HardwareModel,IsMobile,BrowserName";
 Common::RequiredPropertiesConfig *properties =
 	new Common::RequiredPropertiesConfig(&propertiesString);
-DeviceDetection::Hash DeviceDetection::Hash::ConfigHash *config =
-	new DeviceDetection::Hash::DeviceDetection::Hash::ConfigHash();
+DeviceDetection::Hash::ConfigHash *config =
+	new DeviceDetection::Hash::ConfigHash();
 ```
 
 2. Construct a new engine from the specified data file with the required
@@ -64,7 +73,7 @@ DeviceDetection::Hash::EngineHash *engine =
 		properties);
 ```
 
-3. Create a evidence instance and add a single HTTP User-Agent string to be
+3. Create an evidence instance and add a single HTTP User-Agent string to be
 processed.
 ```
 using namespace FiftyoneDegrees;
@@ -79,7 +88,7 @@ with the User-Agent for the selected properties.
 ```
 using namespace FiftyoneDegrees;
 
-DeviceDetection::Hash::DeviceDetection::Hash::ResultsHash *results = engine->process(evidence);
+DeviceDetection::Hash::ResultsHash *results = engine->process(evidence);
 ```
 
 5. Obtain the drift, which is the largest number of characters a matched
@@ -88,7 +97,6 @@ over the results, one for each component. The maximum drift to allow when
 finding a match can be set through the configuration structure.
 ```
 int drift = results->getDrift();
-
 ```
 
 6. Obtain the difference, which is the total difference in hash code values
@@ -113,7 +121,7 @@ please see:
 <a href="https://51degrees.com/documentation/_device_detection__hash.html?utm_source=code&utm_medium=example&utm_campaign=51degrees-cxx&utm_content=examples-cpp-hash-matchmetrics.cpp&utm_term=header">
 How device detection works</a>.
 ```
-fiftyoneDegreesHashMatchMethod method = results->getMethod();
+int method = results->getMethod();
 ```
 
 9. Obtain the matched User-Agent of the first result, which holds the matched
@@ -146,7 +154,7 @@ namespace FiftyoneDegrees {
 				 * @copydoc ExampleBase::ExampleBase(string)
 				 */
 				MatchMetrics(string dataFilePath, DeviceDetection::Hash::ConfigHash *config)
-					: ExampleBase(dataFilePath, config)
+					: ExampleBase(dataFilePath, config, FIFTYONE_DEGREES_EXAMPLE_FILE)
 				{};
 
 				const char* getMethodString(int method) {
@@ -161,6 +169,66 @@ namespace FiftyoneDegrees {
 					default:
 						return "NONE";
 					}
+				}
+
+				/**
+				 * Processes the example User-Agents and prints the iterations
+				 * and the time they took with the properties the engine was
+				 * created with.
+				 * @param timedEngine engine to process the User-Agents with
+				 */
+				static void printDetectionCost(const EngineHash &timedEngine) {
+					// Number of times each User-Agent is processed.
+					const int passes = 1000;
+					const std::vector<const char*> userAgents {
+						mobileUserAgent, desktopUserAgent, mediaHubUserAgent };
+					int iterations = 0;
+					EvidenceDeviceDetection evidence;
+					const auto start = std::chrono::steady_clock::now();
+					for (int pass = 0; pass < passes; pass++) {
+						iterations = 0;
+						for (const char *userAgent : userAgents) {
+							evidence["header.user-agent"] = userAgent;
+							std::unique_ptr<DeviceDetection::Hash::ResultsHash>
+								results(timedEngine.process(&evidence));
+							// Getting the metric completes the match of every
+							// component.
+							iterations += results->getIterations();
+						}
+					}
+					const std::chrono::duration<double, std::milli> elapsed =
+						std::chrono::steady_clock::now() - start;
+					cout << "   Properties:  ";
+					bool first = true;
+					for (const string &name :
+						timedEngine.getRequiredProperties()) {
+						cout << (first ? "" : ",") << name;
+						first = false;
+					}
+					cout << "\n   Iterations:  " << iterations << "\n" <<
+						"   Average ms per detection: " << elapsed.count() /
+						((double)passes * userAgents.size()) << "\n";
+				}
+
+				/**
+				 * Shows that asking for fewer properties can reduce the time
+				 * for detection, by processing the same User-Agents with the
+				 * properties the example used and then with one property.
+				 */
+				void compareRequiredProperties() const {
+					cout << "\n\nAsking for fewer properties can make "
+						"detection faster, as only the components they belong "
+						"to are matched.\n";
+					printDetectionCost(*engine);
+
+					// The required properties are set when the engine is
+					// created, so a second one is needed to change them.
+					RequiredPropertiesConfig fewer("IsMobile");
+					const EngineHash fewerEngine(
+						engine->getDataFilePath(),
+						config.get(),
+						&fewer);
+					printDetectionCost(fewerEngine);
 				}
 
 				/**
@@ -229,6 +297,10 @@ namespace FiftyoneDegrees {
 						"   Method:      " <<
 						getMethodString(results->getMethod()) << "\n" <<
 						"   Sub Strings: " << results->getUserAgent(0);
+
+					// Show the effect of the number of properties on the time
+					// taken.
+					compareRequiredProperties();
 
 					// On the free Lite data file, say what the Enterprise data
 					// file adds and where to ask for a copy.

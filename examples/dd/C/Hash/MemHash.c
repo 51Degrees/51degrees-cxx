@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -19,6 +19,18 @@
  * in the end user terms of the application under an appropriate heading,
  * such notice(s) shall fulfill the requirements of that article.
  * ********************************************************************* */
+
+/**
+@example Hash/MemHash.c
+Memory usage example of using 51Degrees device detection.
+
+The example shows how to measure the peak memory the Hash algorithm uses while
+several threads process the User-Agents in an evidence file.
+
+This example is available in full on [GitHub](https://github.com/51Degrees/51degrees-cxx/blob/main/examples/dd/C/Hash/MemHash.c).
+
+@include{doc} example-require-datafile.txt
+*/
 
 #include <stdlib.h>
 #include <string.h>

@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -282,10 +282,12 @@ TEST_F(HashGraphCycleTests, CycleEndsWithCorruptData)
 	// The status starts as not set, as the library treats any other status,
 	// success included, as an exception already raised and does nothing.
 	fiftyoneDegreesException detectionException;
+#ifndef FIFTYONE_DEGREES_EXCEPTIONS_DISABLED
 	detectionException.file = NULL;
 	detectionException.func = NULL;
 	detectionException.line = -1;
 	detectionException.status = FIFTYONE_DEGREES_STATUS_NOT_SET;
+#endif
 	// With the properties named, the graphs are walked as the evidence is
 	// added. The device id is read as well, which walks any graph left for
 	// the first read.
@@ -296,7 +298,8 @@ TEST_F(HashGraphCycleTests, CycleEndsWithCorruptData)
 			userAgent.c_str(),
 			userAgent.length(),
 			&detectionException);
-		if (detectionException.status == FIFTYONE_DEGREES_STATUS_NOT_SET) {
+		if (exceptionStatus(&detectionException) ==
+			FIFTYONE_DEGREES_STATUS_NOT_SET) {
 			fiftyoneDegreesHashGetDeviceIdFromResults(
 				results,
 				deviceId,
@@ -317,7 +320,9 @@ TEST_F(HashGraphCycleTests, CycleEndsWithCorruptData)
 
 	EXPECT_EQ(
 		FIFTYONE_DEGREES_STATUS_CORRUPT_DATA,
-		detectionException.status) <<
+		exceptionStatusOr(
+			&detectionException,
+			FIFTYONE_DEGREES_STATUS_CORRUPT_DATA)) <<
 		"A walk which visits more nodes than the graph holds must report "
 		"corrupt data.";
 	fiftyoneDegreesResultsHashFree(results);

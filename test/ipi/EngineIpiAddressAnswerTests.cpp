@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -244,7 +244,7 @@ protected:
 			exception);
 		*resultCount = results->count;
 		fiftyoneDegreesResultsIpiFree(results);
-		return exception->status;
+		return exceptionStatus(exception);
 	}
 
 	// The status the C lookup of an address held as text raised.
@@ -258,7 +258,7 @@ protected:
 			strlen(ipAddress),
 			exception);
 		fiftyoneDegreesResultsIpiFree(results);
-		return exception->status;
+		return exceptionStatus(exception);
 	}
 
 	void expectNoProfile(initializer_list<const char*> ipAddresses) {
@@ -527,6 +527,7 @@ TEST_F(IpiAddressAnswerTests, ClientIpReadKeepsTheOrderOfPrecedence) {
 // The call that takes one address as text has no key to try next, so a value
 // that is not read is an error.
 TEST_F(IpiAddressAnswerTests, AddressTextNotReadIsAnError) {
+	SKIP_WITHOUT_EXCEPTIONS();
 	for (const char* value : notReadValues) {
 		EXPECT_EQ(
 			FIFTYONE_DEGREES_STATUS_INCORRECT_IP_ADDRESS_FORMAT,

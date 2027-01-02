@@ -1,6 +1,6 @@
 /* *********************************************************************
  * This Original Work is copyright of 51 Degrees Mobile Experts Limited.
- * Copyright 2026 51 Degrees Mobile Experts Limited, Davidson House,
+ * Copyright 2027 51 Degrees Mobile Experts Limited, Davidson House,
  * Forbury Square, Reading, Berkshire, United Kingdom RG1 3EU.
  *
  * This Original Work is licensed under the European Union Public Licence
@@ -72,7 +72,8 @@ const fiftyoneDegreesCollectionIndexOrOffset
 
 static fiftyoneDegreesCollection* collectionCreateFromMemory(
 	fiftyoneDegreesMemoryReader *reader,
-	fiftyoneDegreesCollectionHeader header
+	fiftyoneDegreesCollectionHeader header,
+	fiftyoneDegreesStatusCode *status
 	COLLECTION_SHIFT_PARAM);
 
 #ifdef FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT
@@ -572,12 +573,19 @@ static bool isCountInLength(const CollectionHeader *header) {
 		header->length % header->count == 0);
 }
 
+/**
+ * The create methods below return NULL when they fail, having set the status to
+ * why. The status means nothing when they work.
+ */
+
 static Collection* createCollection(
 	size_t sizeOfState,
 	CollectionHeader *header,
-	const char * const typeName
+	const char * const typeName,
+	StatusCode *status
 	COLLECTION_SHIFT_PARAM) {
 	if (isCountInLength(header) == false) {
+		*status = CORRUPT_DATA;
 		return NULL;
 	}
 	Collection *collection = (Collection*)Malloc(sizeof(Collection));
@@ -597,6 +605,9 @@ static Collection* createCollection(
 			Free(collection);
 			collection = NULL;
 		}
+	}
+	if (collection == NULL) {
+		*status = INSUFFICIENT_MEMORY;
 	}
 	return collection;
 }
@@ -633,14 +644,16 @@ static Collection* createFromFile(
 	FILE *file,
 	FilePool *reader,
 	CollectionHeader *header,
-	CollectionFileRead read
+	CollectionFileRead read,
+	StatusCode *status
 	COLLECTION_SHIFT_PARAM) {
 
 	// Allocate the memory for the collection and file implementation.
 	Collection *collection = createCollection(
 		sizeof(CollectionFile),
 		header,
-		"CollectionFile"
+		"CollectionFile",
+		status
 		COLLECTION_SHIFT_ARG(offsetShift));
 	if (collection == NULL) {
 		return NULL;
@@ -654,6 +667,7 @@ static Collection* createFromFile(
 
 	// Read the file data into the structure.
 	if (readFile(fileCollection, file) == NULL) {
+		*status = FILE_READ_ERROR;
 		freeFileCollection(collection);
 		return NULL;
 	}
@@ -670,16 +684,24 @@ static Collection* createFromFile(
 
 static Collection* createFromFileToMemory(
 	FILE *file,
-	CollectionHeader header
+	CollectionHeader header,
+	StatusCode *status
 	COLLECTION_SHIFT_PARAM) {
-	const size_t lengthInBytes = (size_t)COLLECTION_UNITS_TO_BYTES(
+	const uint64_t length = (uint64_t)COLLECTION_UNITS_TO_BYTES(
 		offsetShift,
 		header.length);
+	const size_t lengthInBytes = (size_t)length;
+	if (lengthInBytes != length) {
+		// More than can be asked for, where a size has 32 bits.
+		*status = INSUFFICIENT_MEMORY;
+		return NULL;
+	}
 	byte * const data = (byte*)Malloc(lengthInBytes * sizeof(byte));
 	MemoryReader memory;
 
 	memory.current = data;
 	if (memory.current == NULL) {
+		*status = INSUFFICIENT_MEMORY;
 		Free(data);
 		return NULL;
 	}
@@ -690,12 +712,14 @@ static Collection* createFromFileToMemory(
 
 	// Position the file reader at the start of the collection.
 	if (FileSeek(file, (FileOffset)header.startPosition, SEEK_SET) != 0) {
+		*status = FILE_READ_ERROR;
 		Free(data);
 		return NULL;
 	}
 
 	// Read the portion of the file into memory.
 	if (fread(memory.startByte, 1, lengthInBytes, file) != lengthInBytes) {
+		*status = FILE_READ_ERROR;
 		Free(data);
 		return NULL;
 	}
@@ -703,7 +727,8 @@ static Collection* createFromFileToMemory(
 	header.startPosition = 0;
 	Collection * const result = collectionCreateFromMemory(
 		&memory,
-		header
+		header,
+		status
 		COLLECTION_SHIFT_ARG(offsetShift));
 
 	if (result == NULL) {
@@ -724,14 +749,16 @@ static Collection* createFromFileCached(
 	CollectionHeader *header,
 	uint32_t capacity,
 	uint16_t concurrency,
-	CollectionFileRead read
+	CollectionFileRead read,
+	StatusCode *status
 	COLLECTION_SHIFT_PARAM) {
 
 	// Allocate the memory for the collection and implementation.
 	Collection *collection = createCollection(
 		sizeof(CollectionFile),
 		header,
-		"CollectionCache"
+		"CollectionCache",
+		status
 		COLLECTION_SHIFT_ARG(offsetShift));
 	if (collection == NULL) {
 		return NULL;
@@ -744,7 +771,8 @@ static Collection* createFromFileCached(
 		file,
 		reader,
 		header,
-		read
+		read,
+		status
 		COLLECTION_SHIFT_ARG(offsetShift));
 	if (cache->source == NULL) {
 		freeCacheCollection(collection);
@@ -760,6 +788,8 @@ static Collection* createFromFileCached(
 		cache->source);
 
 	if (cache->cache == NULL) {
+		*status = fiftyoneDegreesCacheIsCapacityValid(capacity, concurrency) ?
+			INSUFFICIENT_MEMORY : INVALID_COLLECTION_CONFIG;
 		// Only a cache owns its source, so with no cache it is freed here.
 		cache->source->freeCollection(cache->source);
 		freeCacheCollection(collection);
@@ -786,7 +816,8 @@ static Collection* createFromFileMaybeCached(
 	FilePool *reader,
 	const CollectionConfig *config,
 	CollectionHeader header,
-	CollectionFileRead read
+	CollectionFileRead read,
+	StatusCode *status
 	COLLECTION_SHIFT_PARAM) {
 
 	// Return the file position to the start of the collection ready to
@@ -804,7 +835,8 @@ static Collection* createFromFileMaybeCached(
 				&header,
 				config->capacity,
 				config->concurrency,
-				read
+				read,
+				status
 				COLLECTION_SHIFT_ARG(offsetShift));
 		}
 		else {
@@ -815,11 +847,13 @@ static Collection* createFromFileMaybeCached(
 				file,
 				reader,
 				&header,
-				read
+				read,
+				status
 				COLLECTION_SHIFT_ARG(offsetShift));
 		}
 	}
 
+	*status = FILE_READ_ERROR;
 	return NULL;
 }
 
@@ -871,12 +905,14 @@ fiftyoneDegreesCollectionHeader fiftyoneDegreesCollectionHeaderFromMemory(
 
 static fiftyoneDegreesCollection* collectionCreateFromMemory(
 	fiftyoneDegreesMemoryReader *reader,
-	fiftyoneDegreesCollectionHeader header
+	fiftyoneDegreesCollectionHeader header,
+	fiftyoneDegreesStatusCode *status
 	COLLECTION_SHIFT_PARAM) {
 
 	// Validate the header and the reader are in sync at the correct position.
 	if ((FileOffsetUnsigned)(reader->current - reader->startByte) !=
 		header.startPosition) {
+		*status = CORRUPT_DATA;
 		return NULL;
 	}
 
@@ -885,6 +921,7 @@ static fiftyoneDegreesCollection* collectionCreateFromMemory(
 	if (reader->current > reader->lastByte ||
 		(uint64_t)COLLECTION_UNITS_TO_BYTES(offsetShift, header.length) >
 			(uint64_t)(reader->lastByte - reader->current)) {
+		*status = CORRUPT_DATA;
 		return NULL;
 	}
 
@@ -892,7 +929,8 @@ static fiftyoneDegreesCollection* collectionCreateFromMemory(
 	Collection *collection = createCollection(
 		sizeof(CollectionMemory),
 		&header,
-		"CollectionMemory"
+		"CollectionMemory",
+		status
 		COLLECTION_SHIFT_ARG(offsetShift));
 	if (collection == NULL) {
 		return NULL;
@@ -933,6 +971,7 @@ static fiftyoneDegreesCollection* collectionCreateFromMemory(
 		(size_t)COLLECTION_UNITS_TO_BYTES(
 			offsetShift,
 			memory->collection->size)) == false) {
+		*status = CORRUPT_DATA;
 		collection->freeCollection(collection);
 		collection = NULL;
 	}
@@ -943,7 +982,32 @@ static fiftyoneDegreesCollection* collectionCreateFromMemory(
 fiftyoneDegreesCollection* fiftyoneDegreesCollectionCreateFromMemory(
 	fiftyoneDegreesMemoryReader *reader,
 	fiftyoneDegreesCollectionHeader header) {
-	return collectionCreateFromMemory(reader, header COLLECTION_SHIFT_ARG(0));
+	StatusCode status;
+	return collectionCreateFromMemory(
+		reader,
+		header,
+		&status
+		COLLECTION_SHIFT_ARG(0));
+}
+
+fiftyoneDegreesCollection* fiftyoneDegreesCollectionCreateFromMemoryWithStatus(
+	fiftyoneDegreesMemoryReader *reader,
+	fiftyoneDegreesCollectionHeader header,
+	byte offsetShift,
+	fiftyoneDegreesStatusCode *status) {
+#ifdef FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT
+	if (collectionOffsetShiftIsValid(header, offsetShift) == false) {
+		*status = CORRUPT_DATA;
+		return NULL;
+	}
+#else
+	(void)offsetShift;
+#endif
+	return collectionCreateFromMemory(
+		reader,
+		header,
+		status
+		COLLECTION_SHIFT_ARG(offsetShift));
 }
 
 #ifdef FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT
@@ -953,13 +1017,12 @@ fiftyoneDegreesCollectionCreateFromMemoryWithOffsetShift(
 	fiftyoneDegreesMemoryReader *reader,
 	fiftyoneDegreesCollectionHeader header,
 	byte offsetShift) {
-	if (collectionOffsetShiftIsValid(header, offsetShift) == false) {
-		return NULL;
-	}
-	return collectionCreateFromMemory(
+	StatusCode status;
+	return fiftyoneDegreesCollectionCreateFromMemoryWithStatus(
 		reader,
-		header
-		COLLECTION_SHIFT_ARG(offsetShift));
+		header,
+		offsetShift,
+		&status);
 }
 
 #endif
@@ -995,12 +1058,15 @@ fiftyoneDegreesCollectionHeader fiftyoneDegreesCollectionHeaderFromFile(
 
 /**
  * True if the file holds every byte of the collection the header describes.
- * The position in the file is left unchanged.
+ * The position in the file is left unchanged. The status is why not, and says
+ * nothing where it does.
  */
 static bool isInFile(
 	FILE *file,
-	const CollectionHeader *header
+	const CollectionHeader *header,
+	StatusCode *status
 	COLLECTION_SHIFT_PARAM) {
+	*status = FILE_READ_ERROR;
 	const FileOffset position = FileTell(file);
 	if (position < 0 || FileSeek(file, 0, SEEK_END) != 0) {
 		return false;
@@ -1009,9 +1075,10 @@ static bool isInFile(
 	if (FileSeek(file, position, SEEK_SET) != 0 || length < 0) {
 		return false;
 	}
-	return (uint64_t)header->startPosition +
+	*status = CORRUPT_DATA;
+	return (uint64_t)header->startPosition <= (uint64_t)length &&
 		(uint64_t)COLLECTION_UNITS_TO_BYTES(offsetShift, header->length) <=
-		(uint64_t)length;
+			(uint64_t)length - (uint64_t)header->startPosition;
 }
 
 static fiftyoneDegreesCollection* collectionCreateFromFile(
@@ -1019,12 +1086,17 @@ static fiftyoneDegreesCollection* collectionCreateFromFile(
 	fiftyoneDegreesFilePool *reader,
 	const fiftyoneDegreesCollectionConfig *config,
 	fiftyoneDegreesCollectionHeader header,
-	fiftyoneDegreesCollectionFileRead read
+	fiftyoneDegreesCollectionFileRead read,
+	fiftyoneDegreesStatusCode *status
 	COLLECTION_SHIFT_PARAM) {
 
 	// A collection kept on file is not read until an item is fetched, so one
 	// the file is too short to hold fails here, whatever the configuration.
-	if (isInFile(file, &header COLLECTION_SHIFT_ARG(offsetShift)) == false) {
+	if (isInFile(
+		file,
+		&header,
+		status
+		COLLECTION_SHIFT_ARG(offsetShift)) == false) {
 		return NULL;
 	}
 
@@ -1035,7 +1107,8 @@ static fiftyoneDegreesCollection* collectionCreateFromFile(
 			reader,
 			config,
 			header,
-			read
+			read,
+			status
 			COLLECTION_SHIFT_ARG(offsetShift));
 	}
 #else
@@ -1044,7 +1117,11 @@ static fiftyoneDegreesCollection* collectionCreateFromFile(
 	(void)read;
 #endif
 
-	return createFromFileToMemory(file, header COLLECTION_SHIFT_ARG(offsetShift));
+	return createFromFileToMemory(
+		file,
+		header,
+		status
+		COLLECTION_SHIFT_ARG(offsetShift));
 }
 
 fiftyoneDegreesCollection* fiftyoneDegreesCollectionCreateFromFile(
@@ -1053,13 +1130,41 @@ fiftyoneDegreesCollection* fiftyoneDegreesCollectionCreateFromFile(
 	const fiftyoneDegreesCollectionConfig *config,
 	fiftyoneDegreesCollectionHeader header,
 	fiftyoneDegreesCollectionFileRead read) {
+	StatusCode status;
 	return collectionCreateFromFile(
 		file,
 		reader,
 		config,
 		header,
-		read
+		read,
+		&status
 		COLLECTION_SHIFT_ARG(0));
+}
+
+fiftyoneDegreesCollection* fiftyoneDegreesCollectionCreateFromFileWithStatus(
+	FILE *file,
+	fiftyoneDegreesFilePool *reader,
+	const fiftyoneDegreesCollectionConfig *config,
+	fiftyoneDegreesCollectionHeader header,
+	fiftyoneDegreesCollectionFileRead read,
+	byte offsetShift,
+	fiftyoneDegreesStatusCode *status) {
+#ifdef FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT
+	if (collectionOffsetShiftIsValid(header, offsetShift) == false) {
+		*status = CORRUPT_DATA;
+		return NULL;
+	}
+#else
+	(void)offsetShift;
+#endif
+	return collectionCreateFromFile(
+		file,
+		reader,
+		config,
+		header,
+		read,
+		status
+		COLLECTION_SHIFT_ARG(offsetShift));
 }
 
 #ifdef FIFTYONE_DEGREES_LARGE_DATA_FILE_SUPPORT
@@ -1072,16 +1177,15 @@ fiftyoneDegreesCollectionCreateFromFileWithOffsetShift(
 	fiftyoneDegreesCollectionHeader header,
 	fiftyoneDegreesCollectionFileRead read,
 	byte offsetShift) {
-	if (collectionOffsetShiftIsValid(header, offsetShift) == false) {
-		return NULL;
-	}
-	return collectionCreateFromFile(
+	StatusCode status;
+	return fiftyoneDegreesCollectionCreateFromFileWithStatus(
 		file,
 		reader,
 		config,
 		header,
-		read
-		COLLECTION_SHIFT_ARG(offsetShift));
+		read,
+		offsetShift,
+		&status);
 }
 
 #endif
