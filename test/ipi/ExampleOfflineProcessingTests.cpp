@@ -73,6 +73,13 @@ TEST(ExampleOfflineProcessing, DefaultOutputPath) {
     EXPECT_EQ("evidence.processed.csv", outputFor("evidence.yml"));
     EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_PATH_TOO_LONG,
         getDefaultOutputPath("evidence.yml", path, 10));
+    // The terminator needs a byte as well.
+    const size_t length = strlen("evidence.processed.csv");
+    EXPECT_EQ(FIFTYONE_DEGREES_STATUS_FILE_PATH_TOO_LONG,
+        getDefaultOutputPath("evidence.yml", path, length));
+    EXPECT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS,
+        getDefaultOutputPath("evidence.yml", path, length + 1));
+    EXPECT_STREQ("evidence.processed.csv", path);
 }
 
 // A column with commas, quotes, and more than one value is one CSV column.
