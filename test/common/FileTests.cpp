@@ -219,6 +219,25 @@ TEST_F(File, PoolInit) {
 	fiftyoneDegreesFilePoolRelease(&pool);
 }
 
+/**
+ * Check that a file pool for a file that does not exist returns the status of
+ * the open, with an exception and without one, and can then be released.
+ */
+TEST_F(File, PoolInit_MissingFile) {
+	const std::string missing = testProcessName("missing-pool-file");
+	FIFTYONE_DEGREES_EXCEPTION_CREATE
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
+		fiftyoneDegreesFilePoolInit(&pool, missing.c_str(), 2, exception));
+	fiftyoneDegreesFilePoolRelease(&pool);
+	// With no exception the returned status is the only report, as it is when
+	// exceptions are disabled.
+	EXPECT_EQ(
+		FIFTYONE_DEGREES_STATUS_FILE_NOT_FOUND,
+		fiftyoneDegreesFilePoolInit(&pool, missing.c_str(), 2, NULL));
+	fiftyoneDegreesFilePoolRelease(&pool);
+}
+
 TEST_F(File, TempCreateFileNameWithoutExtension) {
 	char tempFileName[FIFTYONE_DEGREES_FILE_MAX_PATH];
 	createTempFileName(fileName, tempFileName, FIFTYONE_DEGREES_FILE_MAX_PATH);
