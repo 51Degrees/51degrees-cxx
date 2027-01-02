@@ -282,18 +282,22 @@ protected:
 };
 
 TEST_F(HashFailedReadTests, LowMemory_FileCut_ReadsReportTheFailure) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	readAfterCut(fiftyoneDegreesHashLowMemoryConfig);
 }
 
 TEST_F(HashFailedReadTests, Balanced_FileCut_ReadsReportTheFailure) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	readAfterCut(fiftyoneDegreesHashBalancedConfig);
 }
 
 TEST_F(HashFailedReadTests, LowMemory_ProfileCut_ReadsReportTheFailure) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	readAfterProfileCut(fiftyoneDegreesHashLowMemoryConfig);
 }
 
 TEST_F(HashFailedReadTests, CachedProfiles_ProfileCut_ReadsReportTheFailure) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	fiftyoneDegreesConfigHash config = fiftyoneDegreesHashLowMemoryConfig;
 	config.profiles.capacity = 100;
 	readAfterProfileCut(config);

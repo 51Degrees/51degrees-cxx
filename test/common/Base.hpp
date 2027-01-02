@@ -44,6 +44,7 @@
 #include "../../src/common/Exceptions.hpp"
 #include "../../src/common/memory.h"
 #include "../../src/common/file.h"
+#include "../../src/common/collection.h"
 
 /*
  * The return type of a test thread routine, and the value it returns, so that
@@ -87,6 +88,16 @@ typedef struct memoryStates_t {
 #define TEST_COLLECTION_RELEASE(c,i) \
 if (c->release != NULL) {\
     FIFTYONE_DEGREES_COLLECTION_RELEASE(c, &i);\
+}
+
+/**
+ * Skips a test that needs the data file to be read after it has loaded. A
+ * memory only build always loads the whole of the file, so it has no other
+ * kind of collection, no cache and no pool of file handles.
+ */
+#define SKIP_IN_MEMORY_ONLY_BUILD() \
+if (fiftyoneDegreesCollectionGetIsMemoryOnly()) {\
+    GTEST_SKIP() << "A memory only build loads the whole data file.";\
 }
 
 using std::stringstream;

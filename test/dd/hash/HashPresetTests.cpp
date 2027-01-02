@@ -507,6 +507,9 @@ TEST_F(HashPresetTests, ReportsTheMemoryUsed) {
 			peak[0],
 			steady[1],
 			peak[1]);
-		EXPECT_LT(steady[1], steady[0]) << path;
+		// A memory only build loads the whole file with or without the setting.
+		if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+			EXPECT_LT(steady[1], steady[0]) << path;
+		}
 	}
 }

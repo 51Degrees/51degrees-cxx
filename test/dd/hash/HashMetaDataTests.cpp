@@ -1265,6 +1265,7 @@ TEST_F(HashMetaDataTests, NullArgumentThrows) {
  * released, the same profile loads.
  */
 TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const uint32_t capacity = 4;
 	eachDataFile([capacity](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr, capacity);
@@ -1304,6 +1305,7 @@ TEST_F(HashMetaDataTests, ProfileFromAFullCache) {
  * runtime_error, and they are given once the cache has room again.
  */
 TEST_F(HashMetaDataTests, ValuesForProfileFromAFullCache) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	const uint32_t capacity = 4;
 	eachDataFile([capacity](const string &path) {
 		const auto manager = openHashMetaData(path, nullptr, capacity);

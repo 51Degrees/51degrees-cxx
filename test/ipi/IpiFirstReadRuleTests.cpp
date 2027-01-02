@@ -1036,6 +1036,7 @@ TEST_F(IpiFirstReadRuleTests, Named_PopulatingAllocatesNothing) {
  * results, which reports it.
  */
 TEST_F(IpiFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	ASSERT_FALSE(smallFilePath.empty()) << "The file '" << smallFileName <<
 		"' was not found.";
 	const std::string list = join(onePerComponent(propertiesOf(smallFilePath)));
@@ -1062,6 +1063,7 @@ TEST_F(IpiFirstReadRuleTests, Named_GraphCannotBeRead_ProcessReportsIt) {
  * and the graph is walked once it can be read.
  */
 TEST_F(IpiFirstReadRuleTests, NoneNamed_GraphCannotBeRead_EveryReadReportsIt) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	Manager m;
 	ASSERT_NO_FATAL_FAILURE(
 		initWithGraphsCut(m, fiftyoneDegreesPropertiesDefault));

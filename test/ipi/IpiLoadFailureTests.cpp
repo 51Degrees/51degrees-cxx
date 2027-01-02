@@ -272,6 +272,7 @@ TEST_F(
  * configuration, for a collection of the data set and for those of each graph.
  */
 TEST_F(IpiLoadFailureTests, FromFile_CapacityTooLarge_IsInvalidConfig) {
+	SKIP_IN_MEMORY_ONLY_BUILD();
 	fiftyoneDegreesConfigIpi strings = fiftyoneDegreesIpiLowMemoryConfig;
 	strings.strings.capacity = UINT32_MAX;
 	strings.strings.concurrency = 1;

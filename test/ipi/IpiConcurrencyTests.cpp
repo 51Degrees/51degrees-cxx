@@ -148,11 +148,13 @@ TEST_F(IpiConcurrencyTests, DefaultConfig_FilePoolFollowsTheProcessorCount) {
 	fiftyoneDegreesConfigIpi config = fiftyoneDegreesIpiBalancedConfig;
 	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, init(&config));
 	fiftyoneDegreesDataSetIpi* dataSet = fiftyoneDegreesDataSetIpiGet(&manager);
-	EXPECT_EQ(
-		std::min<uint16_t>(
-			fiftyoneDegreesThreadingGetProcessorCount(),
-			FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES),
-		dataSet->b.b.filePool.pool.count);
+	if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+		EXPECT_EQ(
+			std::min<uint16_t>(
+				fiftyoneDegreesThreadingGetProcessorCount(),
+				FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES),
+			dataSet->b.b.filePool.pool.count);
+	}
 	EXPECT_EQ(
 		fiftyoneDegreesThreadingGetProcessorCount(),
 		dataSet->config.values.concurrency);
@@ -179,10 +181,12 @@ TEST_F(IpiConcurrencyTests, HighConcurrency_Builds) {
 	config.graph.concurrency = highConcurrency;
 	ASSERT_EQ(FIFTYONE_DEGREES_STATUS_SUCCESS, init(&config));
 	fiftyoneDegreesDataSetIpi* dataSet = fiftyoneDegreesDataSetIpiGet(&manager);
-	EXPECT_EQ(
-		FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES,
-		dataSet->b.b.filePool.pool.count) <<
-		"The file pool should open no more than the most handles.";
+	if (fiftyoneDegreesCollectionGetIsMemoryOnly() == false) {
+		EXPECT_EQ(
+			FIFTYONE_DEGREES_FILE_POOL_MAX_HANDLES,
+			dataSet->b.b.filePool.pool.count) <<
+			"The file pool should open no more than the most handles.";
+	}
 	fiftyoneDegreesDataSetIpiRelease(dataSet);
 
 	fiftyoneDegreesResultsIpi* results =
