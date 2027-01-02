@@ -321,7 +321,9 @@ TEST_F(IpiLoadFailureTests, CountNotInLength_IsCorruptData) {
 		HEADER(profileOffsets) };
 #undef HEADER
 	for (const auto &item : headers) {
-		SCOPED_TRACE(item.name);
+		// The header is printed rather than added with SCOPED_TRACE, whose
+		// memory the base class's memory check counts.
+		printf("Checking %s\n", item.name);
 		fiftyoneDegreesCollectionHeader original;
 		memcpy(&original, data.data() + item.offset, sizeof(original));
 		fiftyoneDegreesCollectionHeader damaged = original;
