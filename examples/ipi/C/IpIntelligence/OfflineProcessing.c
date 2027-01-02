@@ -233,8 +233,8 @@ static StatusCode getDefaultOutputPath(
 	const char* evidenceFilePath,
 	char* destination,
 	size_t size) {
+	static const char ending[] = ".processed.csv";
 	size_t i, length = strlen(evidenceFilePath);
-	int written;
 	for (i = length; i > 0; i--) {
 		const char current = evidenceFilePath[i - 1];
 		if (current == '/' || current == '\\') {
@@ -245,14 +245,13 @@ static StatusCode getDefaultOutputPath(
 			break;
 		}
 	}
-	written = Snprintf(
-		destination,
-		size,
-		"%.*s.processed.csv",
-		(int)length,
-		evidenceFilePath);
-	return written < 0 || (size_t)written >= size ?
-		FILE_PATH_TOO_LONG : SUCCESS;
+	// The size of the ending includes its terminator.
+	if (length + sizeof(ending) > size) {
+		return FILE_PATH_TOO_LONG;
+	}
+	memcpy(destination, evidenceFilePath, length);
+	memcpy(destination + length, ending, sizeof(ending));
+	return SUCCESS;
 }
 
 /**
